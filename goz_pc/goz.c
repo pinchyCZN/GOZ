@@ -5,6 +5,7 @@ typedef unsigned short    undefined2;
 typedef unsigned char byte;
 typedef unsigned short *pointer16;
 typedef unsigned short ushort;
+typedef unsigned char bool;
 #define true 1
 
 undefined1 DAT_36a8;
