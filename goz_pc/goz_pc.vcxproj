@@ -149,6 +149,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="goz.c" />
     <ClCompile Include="goz_pc.c" />
   </ItemGroup>
   <ItemGroup>
