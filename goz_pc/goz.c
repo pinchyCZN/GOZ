@@ -7,6 +7,8 @@ typedef unsigned short *pointer16;
 typedef unsigned short ushort;
 typedef unsigned char bool;
 #define true 1
+/* Ghidra: pack high,low bytes into a 16-bit word */
+#define CONCAT11(hi, lo) ((ushort)((((ushort)(byte)(hi)) << 8) | (byte)(lo)))
 
 byte DAT_36a8;
 byte DAT_fc92;
@@ -166,14 +168,13 @@ undefined DAT_14e7;
 undefined1 DAT_14e6;
 undefined1 DAT_14f1;
 short DAT_004a;
-undefined DAT_002d;
+ushort DAT_002d;
 byte DAT_000a;
 char DAT_00ba;
 char DAT_0065;
 char DAT_0061;
 undefined1 DAT_00bd;
 byte DAT_35f6;
-undefined *DAT_002d;
 byte DAT_00e8;
 byte DAT_00e9;
 byte DAT_00ea;
@@ -2018,8 +2019,8 @@ void FUN_15cc(void)
 		do {
 			FUN_15b5(*(undefined1 *)(DAT_003d + 2));
 			DAT_004a = *_DAT_004c;
-			DAT_002d._0_1_ = *(undefined1 *)(DAT_004a + 2);
-			DAT_002d._1_1_ = *(undefined1 *)(DAT_004a + 3);
+			/* Guest LE address at +2/+3 — same as ._0_1_ / ._1_1_ stores */
+			DAT_002d = *(ushort *)(DAT_004a + 2);
 			if((DAT_0062 == '\0') && ((DAT_000a & 4) == 0)) {
 				FUN_1b02(0xff);
 			}
@@ -2061,7 +2062,13 @@ void FUN_165f(void)
 {
 	// WARNING: Could not recover jumptable at 0x165f. Too many branches
 	// WARNING: Treating indirect jump as call
-	(*DAT_002d)();
+	/* Guest JMP (DAT_002d) — map 6502 addr to C when targets are known */
+	// (*DAT_002d)();
+	switch(DAT_002d) {
+	default:
+		/* TODO: add case 0x....: FUN_....(); break; */
+		break;
+	}
 	return;
 }
 
