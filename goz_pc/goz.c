@@ -401,16 +401,16 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3);
 void FUN_41fe(void);
 void FUN_428d(byte param_1);
 byte FUN_42c9(char param_1);
-#pragma warning(disable:4101)
+//#pragma warning(disable:4101)
 
 void FUN_0400(void)
 
 {
 	byte bVar1;
 	char cVar2;
-	short sVar3;
-	short sVar4;
-	undefined1 uVar5;
+	// short sVar3; /* fake 6502 stack — used by commented JSR return pushes */
+	// short sVar4;
+	// undefined1 uVar5;
 
 	bVar1 = 0;
 	do {
@@ -597,7 +597,7 @@ void FUN_0619(void)
 	undefined1 uVar3;
 	byte bVar4;
 	char cVar5;
-	short sVar6;
+	// short sVar6; /* fake 6502 stack — used by commented JSR return pushes */
 	char in_stack_00000000;
 
 	bVar4 = FUN_0715();
@@ -764,7 +764,7 @@ byte FUN_0699(void)
 {
 	byte bVar1;
 	char cVar2;
-	short sVar3;
+	// short sVar3; /* fake 6502 stack — used by commented JSR return pushes */
 	char in_stack_00000000;
 
 	if((DAT_fcb1 & 1) == 0) {
@@ -1363,7 +1363,7 @@ void FUN_0dc2(void)
 
 {
 	char cVar1;
-	short sVar2;
+	// short sVar2; /* fake 6502 stack — used by commented JSR return pushes */
 	char cStack0000;
 
 	/* ASM JMP FUN_0dc2 (e.g. LAB_0572) restarts here — not JSR */
@@ -1742,7 +1742,7 @@ void FUN_1064(void)
 
 {
 	char cVar1;
-	short sVar2;
+	// short sVar2; /* fake 6502 stack — used by commented JSR return pushes */
 	char cStack0000;
 
 	DAT_0029 = DAT_0029 + 1;
@@ -2208,7 +2208,7 @@ void FUN_1784(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
-	byte *pbVar1;
+	// byte *pbVar1; /* Ghidra stack pointer — used by commented BADSPACEBASE */
 	byte bVar2;
 	char cVar3;
 	undefined1 uVar4;
@@ -2502,7 +2502,7 @@ void FUN_19c2(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
-	byte *pbVar1;
+	// byte *pbVar1; /* Ghidra stack pointer — used by commented BADSPACEBASE */
 	byte bVar2;
 	char cVar3;
 	undefined1 uVar4;
@@ -2708,7 +2708,7 @@ void FUN_19d1(char param_1)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
-	byte *pbVar1;
+	// byte *pbVar1; /* Ghidra stack pointer — used by commented BADSPACEBASE */
 	byte bVar2;
 	char cVar3;
 	undefined1 uVar4;
@@ -2916,7 +2916,7 @@ void FUN_19e5(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
-	byte *pbVar1;
+	// byte *pbVar1; /* Ghidra stack pointer — used by commented BADSPACEBASE */
 	char cVar2;
 	undefined1 uVar3;
 	char cVar4;
@@ -3133,7 +3133,7 @@ void FUN_1a04(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
-	byte *pbVar1;
+	// byte *pbVar1; /* Ghidra stack pointer — used by commented BADSPACEBASE */
 	byte bVar2;
 	char cVar3;
 	undefined1 uVar4;
@@ -3350,7 +3350,7 @@ void FUN_1a4c(char param_1)
 {
 	char cVar1;
 	byte bVar2;
-	short sVar3;
+	// short sVar3; /* fake 6502 stack — used by commented JSR return pushes */
 	bool bVar4;
 
 	DAT_00e2 = param_1;
@@ -3468,7 +3468,7 @@ void FUN_1a58(void)
 {
 	char cVar1;
 	byte bVar2;
-	short sVar3;
+	// short sVar3; /* fake 6502 stack — used by commented JSR return pushes */
 	bool bVar4;
 
 	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
