@@ -223,7 +223,7 @@ char DAT_0034;
 undefined1 DAT_0035;
 byte DAT_00bf;
 byte DAT_0036;
-undefined DAT_0037;
+ushort DAT_0037; /* guest object cursor $37/$38 */
 byte DAT_35c9;
 undefined DAT_35f1;
 undefined DAT_003b;
@@ -381,7 +381,7 @@ void FUN_366b(void);
 void FUN_368a(void);
 void FUN_36b5(void);
 void FUN_36c6(void);
-void FUN_36e4(undefined1 param_1, byte param_2);
+void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3);
 void FUN_371f(char param_1);
 undefined1 FUN_3763(undefined1 param_1);
 void FUN_382c(byte param_1);
@@ -3689,15 +3689,23 @@ void FUN_2203(void)
 
 	DAT_00e6 = DAT_0021;
 	DAT_00e7 = DAT_0022;
-	if((((DAT_0068 & 3) == 1) && (DAT_001b == 0)) && (DAT_0067 != 2)) goto LAB_2221;
-	do {
-		do {
-			DAT_006b = 200;
+	/* Skip force DAT_006b=200 when (flags&3)==1 && !DAT_001b && DAT_0067!=2 */
+	if((((DAT_0068 & 3) == 1) && (DAT_001b == 0)) && (DAT_0067 != 2)) {
+		goto LAB_2221;
+	}
+LAB_221d:
+	DAT_006b = 200;
 LAB_2221:
-		} while(200 < DAT_006b);
-		*(byte *)(DAT_0054 + 7) = DAT_006b;
-		bVar1 = DAT_006b - *(byte *)(DAT_0052 + 7);
-	} while(((*(byte *)(DAT_0052 + 7) & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) == 0);
+	/* CMP #$C9 / BCS LAB_221d */
+	if(0xc8 < DAT_006b) {
+		goto LAB_221d;
+	}
+	*(byte *)(DAT_0054 + 7) = DAT_006b;
+	bVar1 = DAT_006b - *(byte *)(DAT_0052 + 7);
+	/* SBC borrow -> LAB_221d */
+	if(((*(byte *)(DAT_0052 + 7) & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) == 0) {
+		goto LAB_221d;
+	}
 	*(byte *)(DAT_0052 + 0xc) = bVar1 >> 1;
 	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) & 0xfb;
 	*(undefined1 *)(DAT_0054 + 9) = *(undefined1 *)(DAT_0052 + 9);
@@ -3762,7 +3770,8 @@ void FUN_23a1(void)
 
 	pcVar1 = (char *)(_DAT_00f6 + 3);
 	pcVar2 = (char *)(_DAT_00f6 + 4);
-	_DAT_00f6 = *(undefined2 *)pcVar1;
+	/* Follow next-object link at +3/+4 into ZP $F6/$F7 */
+	_DAT_00f6 = (undefined1 *)(ushort)*(undefined2 *)pcVar1;
 	if(*pcVar1 != 0 || *pcVar2 != 0) {
 		return;
 	}
@@ -3817,8 +3826,7 @@ void FUN_23ba(byte param_1)
 void FUN_2ff4(void)
 
 {
-	DAT_003d._0_1_ = 0x50;
-	DAT_003d._1_1_ = 0x44;
+	DAT_003d = 0x4450; /* LDX #$50 / LDY #$44 */
 	return;
 }
 
@@ -3837,44 +3845,47 @@ void FUN_33d8(void)
 	char cVar6;
 	byte bVar7;
 	bool bVar8;
+	byte *obj;
+	byte *src;
 
-	cVar6 = -0x38;
+	cVar6 = -0x38; /* 0xC8 */
 	DAT_0036 = -0x38;
-	DAT_0037 = (byte *)0x4450;
+	DAT_0037 = 0x4450;
 	do {
-		if((byte)DAT_0037 == -0x15) {
+		obj = GUEST_PTR(DAT_0037);
+		if((byte)DAT_0037 == (byte)0xeb) {
 			DAT_0036 = DAT_0036 + -1;
 			uVar4 = 0x46;
 		}
 		else {
 			uVar4 = 0xff;
 		}
-		*(undefined1 *)((short)DAT_0037 + 4) = uVar4;
-		if(0xd8 < (byte)DAT_0037) {
-			DAT_0037._1_1_ = DAT_0037._1_1_ + 1;
-		}
-		DAT_0037 = (byte *)CONCAT11(DAT_0037._1_1_, (byte)DAT_0037 + 0x27);
+		obj[4] = uVar4;
+		DAT_0037 = DAT_0037 + 0x27; /* CLC / ADC #$27 */
 		cVar6 = cVar6 + -1;
 	} while(cVar6 != 0);
-	DAT_003d._0_1_ = 0x50;
-	DAT_0037 = (byte *)0x4450;
-	DAT_003d._1_1_ = 0x44;
-	_DAT_00f6 = (byte *)0x33d0;
+	DAT_003d = 0x4450;
+	DAT_0037 = 0x4450;
+	DAT_00f6 = 0xd0;
+	DAT_00f7 = 0x33;
+	_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
+	src = GUEST_PTR((ushort)_DAT_00f6);
 	DAT_35c9 = 0;
+	obj = GUEST_PTR(DAT_0037);
 	bVar7 = 0x26;
 	do {
-		DAT_0037[bVar7] = *(byte *)(bVar7 + 0x35ca);
+		obj[bVar7] = *(byte *)(bVar7 + 0x35ca);
 		bVar7 = bVar7 - 1;
 	} while(-1 < (char)bVar7);
-	DAT_0037[5] = *_DAT_00f6;
-	DAT_0037[6] = _DAT_00f6[1];
-	DAT_0037[2] = DAT_35c9;
+	obj[5] = src[0];
+	obj[6] = src[1];
+	obj[2] = DAT_35c9;
 	DAT_0046 = 5;
-	if(_DAT_00f6[4] != 0xff) {
-		DAT_0037[0x1b] = _DAT_00f6[4];
-		DAT_0037[0x1c] = _DAT_00f6[5];
-		DAT_0037[0x1d] = _DAT_00f6[6];
-		DAT_0037[0x1e] = _DAT_00f6[7];
+	if(src[4] != 0xff) {
+		obj[0x1b] = src[4];
+		obj[0x1c] = src[5];
+		obj[0x1d] = src[6];
+		obj[0x1e] = src[7];
 		DAT_0046 = 8;
 	}
 	do {
@@ -3882,9 +3893,9 @@ void FUN_33d8(void)
 			bVar3 = DAT_0046;
 			bVar2 = DAT_0046 + 1;
 			DAT_0046 = bVar2;
-			bVar7 = _DAT_00f6[bVar3];
+			bVar7 = src[bVar3];
 			if(bVar7 == 0xff) {
-				_DAT_00f6 = DAT_0037;
+				_DAT_00f6 = GUEST_PTR(DAT_0037);
 				DAT_0036 = DAT_0036 + -1;
 				return;
 			}
@@ -3893,12 +3904,13 @@ void FUN_33d8(void)
 			bVar7 = bVar7 & 0xf | 0x80;
 			cVar6 = 3;
 LAB_3572:
-			*DAT_0037 = bVar7;
+			obj = GUEST_PTR(DAT_0037);
+			obj[0] = bVar7;
 			bVar7 = 0xf;
 			do {
 				uVar1 = (ushort)DAT_0046;
 				DAT_0046 = DAT_0046 + 1;
-				DAT_0037[bVar7] = _DAT_00f6[uVar1];
+				obj[bVar7] = src[uVar1];
 				bVar7 = bVar7 + 1;
 				cVar6 = cVar6 + -1;
 			} while(-1 < cVar6);
@@ -3913,20 +3925,21 @@ LAB_3572:
 			cVar6 = 0;
 			goto LAB_3572;
 		}
+		obj = GUEST_PTR(DAT_0037);
 		if((bVar7 & 0x80) == 0) {
 			DAT_0046 = bVar3 + 2;
-			DAT_0037[bVar7] = _DAT_00f6[bVar2];
+			obj[bVar7] = src[bVar2];
 		}
 		else {
 			bVar7 = bVar7 & 0x7f;
-			DAT_0047 = _DAT_00f6[bVar2];
+			DAT_0047 = src[bVar2];
 			DAT_0046 = bVar3 + 3;
-			DAT_0037[(byte)(bVar7 + 1)] = _DAT_00f6[(byte)(bVar3 + 2)];
-			DAT_0037[bVar7] = DAT_0047;
+			obj[(byte)(bVar7 + 1)] = src[(byte)(bVar3 + 2)];
+			obj[bVar7] = DAT_0047;
 			if(bVar7 == 0x19) {
-				bVar8 = CARRY1(DAT_0037[0x19], DAT_00f6);
-				DAT_0037[0x19] = DAT_0037[0x19] + DAT_00f6;
-				DAT_0037[0x1a] = (DAT_0037[0x1a] + DAT_00f7 + bVar8) - 1;
+				bVar8 = CARRY1(obj[0x19], DAT_00f6);
+				obj[0x19] = obj[0x19] + DAT_00f6;
+				obj[0x1a] = (obj[0x1a] + DAT_00f7 + bVar8) - 1;
 			}
 		}
 	} while(true);
@@ -4024,35 +4037,36 @@ void FUN_34b1(void)
 	char cVar5;
 	byte bVar6;
 	bool bVar7;
+	byte *obj;
+	byte *src;
 
 	if(DAT_0036 < (byte)(&DAT_35f1)[DAT_35f6]) {
-		_DAT_00f6 = (byte *)((ushort)_DAT_00f6 & 0xff);
+		_DAT_00f6 = (undefined1 *)((ushort)_DAT_00f6 & 0xff);
 		return;
 	}
 	do {
-		cVar5 = (byte)DAT_0037 + 0x27;
-		if(0xd8 < (byte)DAT_0037) {
-			DAT_0037._1_1_ = DAT_0037._1_1_ + 1;
+		DAT_0037 = DAT_0037 + 0x27;
+		/* wrap scan when lo==$C8 and hi==$62 */
+		if(((byte)DAT_0037 == 0xc8) && ((DAT_0037 >> 8) == 0x62)) {
+			DAT_0037 = 0x4450;
 		}
-		DAT_0037 = (byte *)CONCAT11(DAT_0037._1_1_, cVar5);
-		if((cVar5 == -0x38) && (DAT_0037._1_1_ == 98)) {
-			DAT_0037 = (byte *)0x4450;
-		}
-	} while(DAT_0037[4] != 0xff);
+	} while(GUEST_PTR(DAT_0037)[4] != 0xff);
+	obj = GUEST_PTR(DAT_0037);
+	src = GUEST_PTR((ushort)_DAT_00f6);
 	bVar6 = 0x26;
 	do {
-		DAT_0037[bVar6] = *(byte *)(bVar6 + 0x35ca);
+		obj[bVar6] = *(byte *)(bVar6 + 0x35ca);
 		bVar6 = bVar6 - 1;
 	} while(-1 < (char)bVar6);
-	DAT_0037[5] = *_DAT_00f6;
-	DAT_0037[6] = _DAT_00f6[1];
-	DAT_0037[2] = DAT_35c9;
+	obj[5] = src[0];
+	obj[6] = src[1];
+	obj[2] = DAT_35c9;
 	DAT_0046 = 5;
-	if(_DAT_00f6[4] != 0xff) {
-		DAT_0037[0x1b] = _DAT_00f6[4];
-		DAT_0037[0x1c] = _DAT_00f6[5];
-		DAT_0037[0x1d] = _DAT_00f6[6];
-		DAT_0037[0x1e] = _DAT_00f6[7];
+	if(src[4] != 0xff) {
+		obj[0x1b] = src[4];
+		obj[0x1c] = src[5];
+		obj[0x1d] = src[6];
+		obj[0x1e] = src[7];
 		DAT_0046 = 8;
 	}
 	do {
@@ -4060,9 +4074,9 @@ void FUN_34b1(void)
 			bVar3 = DAT_0046;
 			bVar2 = DAT_0046 + 1;
 			DAT_0046 = bVar2;
-			bVar6 = _DAT_00f6[bVar3];
+			bVar6 = src[bVar3];
 			if(bVar6 == 0xff) {
-				_DAT_00f6 = DAT_0037;
+				_DAT_00f6 = GUEST_PTR(DAT_0037);
 				DAT_0036 = DAT_0036 - 1;
 				return;
 			}
@@ -4070,13 +4084,14 @@ void FUN_34b1(void)
 			if(bVar4 != 0xf0) break;
 			bVar6 = bVar6 & 0xf | 0x80;
 			cVar5 = 3;
-LAB_3572:
-			*DAT_0037 = bVar6;
+LAB_3572_34b1:
+			obj = GUEST_PTR(DAT_0037);
+			obj[0] = bVar6;
 			bVar6 = 0xf;
 			do {
 				uVar1 = (ushort)DAT_0046;
 				DAT_0046 = DAT_0046 + 1;
-				DAT_0037[bVar6] = _DAT_00f6[uVar1];
+				obj[bVar6] = src[uVar1];
 				bVar6 = bVar6 + 1;
 				cVar5 = cVar5 + -1;
 			} while(-1 < cVar5);
@@ -4084,27 +4099,28 @@ LAB_3572:
 		if(bVar4 == 0xe0) {
 			bVar6 = bVar6 & 0xf | 0x40;
 			cVar5 = 1;
-			goto LAB_3572;
+			goto LAB_3572_34b1;
 		}
 		if(bVar4 == 0xd0) {
 			bVar6 = bVar6 & 0xf;
 			cVar5 = 0;
-			goto LAB_3572;
+			goto LAB_3572_34b1;
 		}
+		obj = GUEST_PTR(DAT_0037);
 		if((bVar6 & 0x80) == 0) {
 			DAT_0046 = bVar3 + 2;
-			DAT_0037[bVar6] = _DAT_00f6[bVar2];
+			obj[bVar6] = src[bVar2];
 		}
 		else {
 			bVar6 = bVar6 & 0x7f;
-			DAT_0047 = _DAT_00f6[bVar2];
+			DAT_0047 = src[bVar2];
 			DAT_0046 = bVar3 + 3;
-			DAT_0037[(byte)(bVar6 + 1)] = _DAT_00f6[(byte)(bVar3 + 2)];
-			DAT_0037[bVar6] = DAT_0047;
+			obj[(byte)(bVar6 + 1)] = src[(byte)(bVar3 + 2)];
+			obj[bVar6] = DAT_0047;
 			if(bVar6 == 0x19) {
-				bVar7 = CARRY1(DAT_0037[0x19], DAT_00f6);
-				DAT_0037[0x19] = DAT_0037[0x19] + DAT_00f6;
-				DAT_0037[0x1a] = (DAT_0037[0x1a] + DAT_00f7 + bVar7) - 1;
+				bVar7 = CARRY1(obj[0x19], DAT_00f6);
+				obj[0x19] = obj[0x19] + DAT_00f6;
+				obj[0x1a] = (obj[0x1a] + DAT_00f7 + bVar7) - 1;
 			}
 		}
 	} while(true);
@@ -4228,7 +4244,7 @@ void FUN_36c6(void)
 
 
 
-void FUN_36e4(undefined1 param_1, byte param_2)
+void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
 	undefined1 uVar1;
@@ -4242,9 +4258,10 @@ void FUN_36e4(undefined1 param_1, byte param_2)
 	byte bStack0000;
 
 	bStack0000 = in_N << 7 | 0x20U | in_V << 6 | in_B << 4 | in_D << 3 | in_I << 2 | in_Z << 1 | in_C;
+	/* A/X -> $F8/$F9; Y passed through to FUN_3763 */
 	DAT_00f8._0_1_ = param_1;
 	DAT_00f8._1_1_ = param_2;
-	uVar1 = FUN_3763();
+	uVar1 = FUN_3763(param_3);
 	if(!(bool)in_C) {
 		return;
 	}
