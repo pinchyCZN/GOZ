@@ -18,6 +18,47 @@ typedef void code(void);
 #define GUEST_LO(p) ((byte)(ushort)(unsigned)(p))
 #define GUEST_HI(p) ((byte)((ushort)(unsigned)(p) >> 8))
 
+/*
+ * GoObj — object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
+ *
+ * Pool: GOZ_POOL_BASE ($4450), stride GOZ_OBJ_SIZE ($27).
+ * Cursor $3D, free count $36, scan $37. Links: +3/+4 next, +$17/+$18 back.
+ * Type $01 at $44C5 observed as player in stage $04.
+ *
+ * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad: Up +y, Down -y,
+ * Left +x, Right -x (X inverted vs screen-right; world/scroll frame TBD).
+ * A/B do not move x/y. +5/+6 is NOT per-frame velocity (stays flat while
+ * x accelerates on L/R); more like mode/ptr/anim — still open.
+ */
+#define GOZ_POOL_BASE   0x4450
+#define GOZ_OBJ_SIZE    0x27
+
+#pragma pack(push, 1)
+typedef struct GoObj {
+	byte flags0;      /* +0  seen $4B/$C5/$61/$71 */
+	byte flags1;      /* +1  often $10 */
+	byte type;        /* +2  $01 player, $11 other, $FF list end */
+	byte next_lo;     /* +3  LE next ptr */
+	byte next_hi;     /* +4 */
+	byte u05;         /* +5  vel/facing candidate (with +6) */
+	byte u06;         /* +6 */
+	byte x_lo;        /* +7  LE X — Left +, Right - */
+	byte x_hi;        /* +8 */
+	byte y_lo;        /* +9  LE Y — Up +, Down - */
+	byte y_hi;        /* +10 */
+	byte pad_0b[0x0c]; /* +11..+$16 — not frozen yet */
+	byte back_lo;     /* +$17 LE back/prev ptr */
+	byte back_hi;     /* +$18 */
+	byte pad_19[2];   /* +$19..+$1A */
+	byte ext_1b;      /* +$1B..+$1E extents / half-sizes (FUN_1662) */
+	byte ext_1c;
+	byte ext_1d;
+	byte ext_1e;
+	byte state;       /* +$1F */
+	byte pad_20[7];   /* +$20..+$26 to fill $27 */
+} GoObj;
+#pragma pack(pop)
+
 byte DAT_36a8;
 byte DAT_fc92;
 byte DAT_36aa;
@@ -61,9 +102,9 @@ byte DAT_0008;
 char DAT_005a;
 char DAT_0013;
 char DAT_0010;
-char DAT_0082;
+char DAT_0082; /* lives (ZP $82); init 4; DEC on death / $10 timeout */
 char DAT_0084;
-byte DAT_002f;
+byte DAT_002f; /* stage / mode id (ZP $2F); gameplay often $04 */
 byte DAT_00de;
 undefined1 DAT_40cd;
 undefined1 DAT_fc29;
@@ -115,6 +156,10 @@ char DAT_0043;
 undefined1 DAT_0092;
 undefined1 DAT_00ec;
 undefined1 DAT_036c;
+byte DAT_0368; /* collision box $0368..$036B (vs object extents $E8..$EB) */
+byte DAT_0369;
+byte DAT_036a;
+byte DAT_036b;
 undefined1 DAT_0371;
 undefined1 DAT_00ae;
 byte DAT_006b;
@@ -127,12 +172,13 @@ undefined1 *_DAT_004c;
 undefined1 DAT_0006;
 byte DAT_0098;
 char DAT_0099;
-ushort DAT_003d;
+ushort DAT_003d; /* current object ptr $3D/$3E — pool objs in $4450.. */
+ushort DAT_0041; /* $41/$42 — FUN_11a3 / FUN_2349 working object ptr */
 undefined1 DAT_1509;
 undefined1 DAT_150a;
 byte DAT_00f6;
 char DAT_00f7;
-undefined1 *_DAT_00f6;
+undefined1 *_DAT_00f6; /* alloc / link working ptr $F6/$F7 */
 ushort DAT_0054;
 ushort DAT_0052;
 undefined1 DAT_003f;
@@ -171,9 +217,9 @@ byte DAT_0087;
 undefined1 DAT_0089;
 undefined1 DAT_008a;
 undefined1 DAT_008b;
-char DAT_0088;
+char DAT_0088; /* death armed (ZP $88); non-zero -> FUN_0de7 DEC lives */
 undefined1 DAT_001d;
-undefined DAT_0fc6;
+undefined DAT_0fc6; /* password table $0FC6: packed nibbles, alphabet ABENORSTXYZ */
 char DAT_0029;
 byte DAT_0081;
 char DAT_0086;
@@ -226,8 +272,8 @@ byte DAT_0033;
 char DAT_0034;
 undefined1 DAT_0035;
 byte DAT_00bf;
-byte DAT_0036;
-ushort DAT_0037; /* guest object cursor $37/$38 */
+byte DAT_0036; /* free object-slot count */
+ushort DAT_0037; /* pool scan ptr $37/$38 (stride $27 from $4450) */
 byte DAT_35c9;
 undefined DAT_35f1;
 ushort DAT_003b; /* guest ptr $3B/$3C */
@@ -370,6 +416,8 @@ byte FUN_1cad(byte param_1);
 void FUN_2203(void);
 void FUN_225e(byte param_1);
 void FUN_2326(void);
+byte FUN_2349(void); /* returns 6502 C: SEC=hit, CLC=miss */
+void FUN_11a3(void); /* load/transform extents from ($41) into $E8..$EB */
 void FUN_2385(void);
 void FUN_23a1(void);
 void FUN_23b6(byte param_1);
@@ -611,9 +659,12 @@ void suzy_wait_blit(void)
 /*
  * poll_input — joypad / option-button handling for the frame.
  *
- * Guest: FUN_0619 ($0619). Edge-detects option via FUN_0715; may call
- * FUN_0699 (pause/option UI, flip Suzy SPRSYS bits). On some paths Ghidra
- * inlined JMP LAB_0501 (now main_loop_tick).
+ * Guest: FUN_0619 ($0619). Reads Suzy $FCB0/$FCB1 (DAT_fcb0/fcb1).
+ * $FCB0 bits: UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
+ * (OPT1=$08 OPT2=$04). Dpad drives type$01 GoObj x/y; A/B are fire, not
+ * motion. Edge-detects option via FUN_0715; may call FUN_0699 (pause /
+ * option UI). Some paths inlined JMP LAB_0501 (now main_loop_tick).
+ * Menus / option semantics still TBD — position mapping is enough for now.
  */
 // FUN_0619
 void poll_input(void)
@@ -1572,6 +1623,10 @@ void FUN_0fae(void)
 
 
 
+/*
+ * FUN_103c — unpack stage password from DAT_0fc6 into $78..$7B.
+ * Alphabet indices 0..10 = A B E N O R S T X Y Z. Stage $04 = BASE.
+ */
 void FUN_103c(char param_1)
 
 {
@@ -1876,6 +1931,9 @@ void FUN_15b5(char param_1)
  * Guest: FUN_15cc ($15cc). For each object (DAT_003d): resolve type table
  * (FUN_15b5), load AI vector into DAT_002d, dispatch FUN_165f, then cull /
  * unlink off-screen via FUN_1662 / FUN_362a.
+ *
+ * Record layout: see GoObj / GOZ_OBJ_SIZE. List ends when type (+2) == $FF.
+ * After a full walk DAT_003d may leave the pool (e.g. $1573) — ignore that.
  */
 // FUN_15cc
 void update_objects(void)
@@ -3511,6 +3569,41 @@ void FUN_2326(void)
 }
 
 
+/*
+ * FUN_2349 — AABB hit test vs box at $0368..$036B.
+ * Guest $2349. Copies $3D/$3E -> $41/$42, FUN_11a3 fills $E8..$EB,
+ * then compares. Returns 6502 carry: SEC=1 hit, CLC=0 miss.
+ * (Ghidra lost the SEC/CLC; restored from asm at $2381/$2383.)
+ */
+// FUN_2349
+byte FUN_2349(void)
+
+{
+	if(DAT_009a == '\0' && DAT_006f == '\0') {
+		/* LDA $3D / STA $41 ; LDA $3E / STA $42 */
+		DAT_0041 = DAT_003d;
+		FUN_11a3();
+		if((((DAT_00ec == '\0' && DAT_036c == '\0') && (DAT_0368 < DAT_00ea)) &&
+			(DAT_00e8 < DAT_036a)) &&
+			(((DAT_036b < DAT_00e9 && (DAT_00eb < DAT_0369)) && (DAT_0010 == '\0')))) {
+			return 1; /* SEC — hit */
+		}
+	}
+	return 0; /* CLC — miss / gated off */
+}
+
+
+
+/* FUN_11a3 ($11a3) — not yet brought over from Ghidra; stub for link.
+ * Reads GoObj at DAT_0041: extents +1B..+1E -> $E8..$EB, applies flags
+ * mirror and screen-space adjust into $46/$47. Needed for FUN_2349. */
+// FUN_11a3
+void FUN_11a3(void)
+{
+	return;
+}
+
+
 
 void FUN_2385(void)
 
@@ -3594,8 +3687,14 @@ void FUN_2ff4(void)
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_33d8 — reset object pool.
+ *
+ * Guest $33d8. Marks slots free (byte +4 = $FF), sets DAT_0036 free count,
+ * points DAT_003d / DAT_0037 / $F6 at GOZ_POOL_BASE ($4450), stride $27.
+ * Confirmed in Gearlynx: post_pool_init logs show $3D=$4450 (pool).
+ */
+// FUN_33d8
 void FUN_33d8(void)
 
 {

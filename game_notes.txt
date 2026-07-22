@@ -1,0 +1,140 @@
+Gates of Zendocon — game notes (RE / probe aids)
+================================================
+Evidence from disassembly (goz_pc/goz.c, main_menu.bin, guest asm)
+and Gearlynx goz_debug probes. Soft godmode also lives in
+Gearlynx_src/src/goz_debug.cpp (GOZ_GODMODE).
+
+
+-----------------------------------------------------------------------------
+INVINCIBILITY / DEATH HACKS
+-----------------------------------------------------------------------------
+
+Zero-page
+  $82  DAT_0082   lives (boot / FUN_0765 init = 4)
+  $88  DAT_0088   death armed; non-zero means ship destroyed this transition
+
+Death flow (main bank)
+  1. Something writes LDA #$01 / STA $88
+  2. FUN_0de7 ($0DE7): if $88 != 0 -> DEC $82, delay ($10=$13), then
+     reload stage or JMP FUN_0dc2 if lives went negative
+  3. main_loop_tick / LAB_0501 also DEC $82 when frame delay $10 expires
+     (guest ~$0560)
+
+Where $88 gets set (found so far)
+  - Collision path: JSR ... -> FUN_2349 ($2349) AABB test vs $0368..$036B
+      SEC = hit, CLC = miss; on hit: LDA #1 / STA $88
+      (banked writer also seen in cart / gates.lnx)
+  - Dock / knockback OOB: guest ~$8B5F (title_dump) — if player X
+      ( ($3F),Y=$07 ) outside $37..$4B during knockback -> STA $88
+
+Related (not instant kill)
+  FUN_1662 ($1662)  on-screen cull / unlink — not lives
+  update_objects / FUN_15cc ($15CC)  AI + cull
+
+
+Patch / cheat options (guest)
+
+  Priority  What                         Guest / how
+  --------  ---------------------------  ---------------------------------
+  1 BEST    Never arm death              NOP or skip STA $88 writers
+                                         (cart collision path; ~$8B5F dock)
+  2         Collisions never hit         FUN_2349 hit path ($2381): always
+                                         CLC / RTS (18 60) instead of SEC
+  3         Ignore $88 in transition     FUN_0de7 @ ~$0E44: force branch
+                                         past death, or NOP DEC $82 @ $0E46
+  4         No life loss from $10 timer  NOP DEC $82 @ ~$0560 (EA EA)
+  5 SOFT    Infinite lives (anim may     Keep writing $82 = $04 (and/or
+            still play if $88 set)       $88 = $00) every frame
+
+Soft godmode (emulator probe — already in goz_debug.cpp)
+  Each main_loop ($0515) while stage >= $04:
+    write $88 = 0
+    write $82 = 4
+  Enough to finish movement scripts; not a real collision NOP.
+
+
+-----------------------------------------------------------------------------
+LEVEL PASSWORDS
+-----------------------------------------------------------------------------
+
+How they work
+  Table:     $0FC6  DAT_0fc6  (packed nibbles in main_menu.bin)
+  Unpack:    FUN_103c / FUN_1044 ($103C / $1044) -> $78..$7B
+  Entry UI:  FUN_1064 ($1064)  digits in $74..$77, cursor $86
+  Menu:      FUN_0c4b ($0C4B)  Option -> password entry
+  Match:     trials index 58..1; on hit sets $2F / $87 / $84 / $80 = index
+
+Alphabet (nibble 0..10)
+  0 A   1 B   2 E   3 N   4 O   5 R   6 S   7 T   8 X   9 Y   10 Z
+  $0B = blank / unset (shown as ???? below)
+
+Encoding
+  For stage index i, two bytes at $0FC6 + (i * 2):
+    password letters = hi0, lo0, hi1, lo1  (each nibble = alphabet index)
+
+Boot default stage is $04 = BASE (FUN_0765).
+
+Index  Password  Table bytes   Notes
+-----  --------  ------------  -----
+  0    ????      BB BB         unset
+  1    ????      BB BB
+  2    ????      BB BB
+  3    ????      BB BB
+  4    BASE      10 62         first gameplay / boot default
+  5    ????      BB BB
+  6    ZORT      A4 57
+  7    STAR      67 05
+  8    NERB      32 51
+  9    TREY      75 29
+ 10    BRAN      15 03
+ 11    RAZE      50 A2
+ 12    ROXX      54 88
+ 13    YARB      90 51
+ 14    BETA      12 70
+ 15    ANEX      03 28
+ 16    BYTE      19 72
+ 17    XTNT      87 37
+ 18    TENT      72 37
+ 19    BOXX      14 88
+ 20    STAB      67 01
+ 21    STYX      67 98
+ 22    NEST      32 67
+ 23    NEXA      32 80
+ 24    ZEBA      A2 10
+ 25    SEBB      62 11
+ 26    ROXY      54 89
+ 27    SZZZ      6A AA
+ 28    TRAX      75 08
+ 29    EBYX      21 98
+ 30    TRYX      75 98
+ 31    RATT      50 77
+ 32    ZAXX      A0 88
+ 33    SNEX      63 28
+ 34    TERA      72 50
+ 35    XRXS      85 86
+ 36    EYES      29 26
+ 37    YARR      90 55
+ 38    NEAT      32 07
+ 39    SRYX      65 98
+ 40    ZYRB      A9 51
+ 41    NYET      39 27
+ 42    STAX      67 08
+ 43    XRAY      85 09
+ 44    NYXX      39 88
+ 45    ZEST      A2 67
+ 46    ZYBX      A9 18
+ 47    BARE      10 52
+ 48    BREX      15 28
+ 49    BROT      15 47
+ 50    SNAX      63 08
+ 51    ZETA      A2 70
+ 52    NEAR      32 05
+ 53    BOTZ      14 7A
+ 54    STOB      67 41
+ 55    ????      BB BB         unset
+ 56    ????      BB BB
+ 57    ????      BB BB
+ 58    SSSS      66 66
+
+RE tip: use a password (or a pre-ship savestate) plus soft godmode when
+probing movement / object fields so enemies do not end the run.

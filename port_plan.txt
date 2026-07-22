@@ -86,20 +86,19 @@ micro-fixes.
 
 PHASE 2 - Freeze one object record
 ----------------------------------
-Offsets seen on _DAT_003f / _DAT_00f6 (+1, +5..+10, +0x1f) strongly suggest
-one object/sprite record (~0x20 bytes).
+Record size $27 @ pool $4450 (not ~$20). Draft GoObj lives in goz_pc/goz.c.
 
-Draft a struct (fields can be wrong initially):
+Frozen from XY probe (type $01 @$44C5, stage $04):
+  +7/+8 = x (LE), +9/+10 = y (LE)
+  Dpad: Up +y, Down -y, Left +x, Right -x (X inverted vs screen-right)
+  A/B: fire, not position
 
-  typedef struct {
-      unsigned char flags;     /* +0 / +1 - guess */
-      /* ... fill as observed ... */
-      unsigned char x_lo, x_hi; /* often around +7..+10 */
-      unsigned char state;     /* +0x1f? */
-  } GoObj;
+Still open: flags, +5/+6 (vel/facing?), extents, type table.
 
-Refine using menu vs stage dumps and logs. Movement then becomes
-obj->x += vx instead of carry chains and CONCAT11.
+RE workflow: savestate just before ship boarding to skip the long
+unskippable walk-to-ship intro on repeat runs.
+
+Movement target later: obj->x += vx instead of carry chains / CONCAT11.
 
 
 PHASE 3 - Shadow state (dual-write)

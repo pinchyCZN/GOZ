@@ -153,6 +153,27 @@ LARGEST C BODIES
   FUN_0c4b       116  Menu / mode select
 
 
+PHASE 2 NOTES (from Gearlynx goz_debug log)
+-------------------------------------------
+Confirmed:
+  - Pool base $4450, stride $27, free count $36, scan $37, cursor $3D
+  - Doubly-linked: +3/+4 next, +$17/+$18 back
+  - +2 type: $01 player (seen @$44C5), $11 other; $FF = end
+  - +7/+8 = X (Left+, Right-), +9/+10 = Y (Up+, Down-); A/B no xy motion
+  - +5/+6 jumps on direction change (vel/facing candidate)
+  - $2F stage/mode: menus then gameplay often $04
+  - GoObj + GOZ_POOL_BASE / GOZ_OBJ_SIZE in goz_pc/goz.c (X/Y frozen)
+
+Not frozen yet: flags; +5/+6 meaning (NOT per-frame vx — flat during L/R
+accel); why X is inverted vs screen-right.
+
+Passwords (menu FUN_1064 / table $0FC6): 4-letter from ABENORSTXYZ.
+  $04 BASE, $06 ZORT, $07 STAR, $11 RAZE, $20 STAB, $58 SSSS, ...
+Death: $88 armed -> FUN_0de7 DEC $82; collision via FUN_2349 ($2349).
+RE tip: savestate pre-ship; or password a quieter stage; godmode poke
+  in goz_debug ($88=0, pin $82) for probe runs.
+
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
