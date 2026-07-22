@@ -309,7 +309,7 @@ byte DAT_4313;
 void FUN_0400(void);
 void FUN_0576(void);
 void FUN_0619(void);
-void FUN_0699(void);
+byte FUN_0699(void); /* returns 6502 C (SEC/CLC) */
 byte FUN_06ff(void);
 byte FUN_0715(void);
 undefined1 FUN_0765(void);
@@ -598,8 +598,6 @@ void FUN_0619(void)
 	byte bVar4;
 	char cVar5;
 	short sVar6;
-	char in_C;
-	undefined1 uVar7;
 	char in_stack_00000000;
 
 	bVar4 = FUN_0715();
@@ -608,12 +606,11 @@ void FUN_0619(void)
 		do {
 			in_stack_00000000 = cVar5;
 			FUN_0576();
-			FUN_0699();
-			if(in_C != 0) {
+			/* FUN_0699 returns C: BCC continue / BCS early RTS */
+			if(FUN_0699() != 0) {
 				return;
 			}
 			cVar5 = in_stack_00000000 + -1;
-			in_C = 0;
 		} while(-1 < cVar5);
 		FUN_3b16();
 		uVar3 = DAT_fdbc;
@@ -622,7 +619,6 @@ void FUN_0619(void)
 		DAT_1576 = 0x20;
 		DAT_1577 = 7;
 		DAT_0729 = DAT_00c8 + 0x26;
-		uVar7 = 0;
 		DAT_072a = DAT_00c9 + (0xd9 < DAT_00c8);
 		in_stack_00000000 = DAT_fdac;
 		DAT_fdac = 0xff;
@@ -632,8 +628,8 @@ void FUN_0619(void)
 		do {
 			DAT_00f5 = 1;
 			FUN_0576();
-			FUN_0699();
-			if((bool)uVar7) {
+			/* BCS LAB_067e — restore saved regs and exit */
+			if(FUN_0699() != 0) {
 				DAT_000d = 0;
 				DAT_00f5 = 0;
 				DAT_1576 = 0;
@@ -762,7 +758,8 @@ LAB_06a7:
 
 
 
-void FUN_0699(void)
+/* Returns 6502 carry: SEC=1 (option toggled), CLC=0 (no action / other paths). */
+byte FUN_0699(void)
 
 {
 	byte bVar1;
@@ -782,11 +779,11 @@ void FUN_0699(void)
 			if((DAT_fcb1 & 1) != 0) goto LAB_06a7;
 			DAT_00de = DAT_00de ^ 0x80;
 		}
-		return;
+		return 0; /* CLC */
 	}
 	if((DAT_fcb0 & 4) == 0) {
 		if((DAT_fcb0 & 8) == 0) {
-			return;
+			return 0; /* CLC */
 		}
 		FUN_0926();
 		do {
@@ -862,7 +859,7 @@ void FUN_0699(void)
 			cVar2 = DAT_0010;
 		}
 		FUN_0dc2();
-		return;
+		return 0; /* JMP LAB_0501 — does not RTS with C; Phase0 stub */
 	}
 LAB_06a7:
 	DAT_36a9 = DAT_36a9 ^ 2;
@@ -871,7 +868,7 @@ LAB_06a7:
 	do {
 		FUN_0576();
 	} while((DAT_fcb0 & 4) != 0);
-	return;
+	return 1; /* SEC */
 }
 
 
