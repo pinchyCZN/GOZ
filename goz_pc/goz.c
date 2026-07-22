@@ -3328,7 +3328,8 @@ void FUN_1a45(undefined1 param_1)
 
 {
 	DAT_00e2 = param_1;
-	FUN_15b5();
+	/* A still holds param_1 */
+	FUN_15b5(param_1);
 	FUN_1a58();
 	return;
 }
@@ -3346,7 +3347,7 @@ void FUN_1a4c(char param_1)
 	bool bVar4;
 
 	DAT_00e2 = param_1;
-	FUN_15b5();
+	FUN_15b5(param_1);
 	if(_DAT_004c[1] != 0) {
 		return;
 	}
@@ -3357,7 +3358,8 @@ void FUN_1a4c(char param_1)
 	bVar2 = DAT_004f;
 	_DAT_004c[1] = DAT_004f;
 	_DAT_00f6 = (char *)CONCAT11(bVar2, DAT_00f6);
-	FUN_41d3(1);
+	/* A=1, X/Y = DAT_004e/DAT_004f */
+	FUN_41d3(1, DAT_004e, bVar2);
 	DAT_004f = bVar2;
 	if(bVar2 == 0xc0) {
 		if(DAT_004e < 0x34) goto LAB_1a8c;
@@ -3468,7 +3470,8 @@ void FUN_1a58(void)
 	bVar2 = DAT_004f;
 	_DAT_004c[1] = DAT_004f;
 	_DAT_00f6 = (char *)CONCAT11(bVar2, DAT_00f6);
-	FUN_41d3(1);
+	/* A=1, X/Y = DAT_004e/DAT_004f */
+	FUN_41d3(1, DAT_004e, bVar2);
 	DAT_004f = bVar2;
 	if(bVar2 == 0xc0) {
 		if(DAT_004e < 0x34) goto LAB_1a8c;
@@ -3604,13 +3607,15 @@ void FUN_1c55(byte param_1, byte param_2)
 
 	DAT_00aa = param_1;
 	DAT_00ab = param_2;
-	DAT_00ac = FUN_1c98();
+	/* Y = DAT_00ab */
+	DAT_00ac = FUN_1c98(DAT_00ab);
 	bVar3 = DAT_00ab;
 	do {
-		cVar2 = bVar3 - 1;
-		FUN_1c98();
-		cVar2 = cVar2 + 1;
-		FUN_1c6f();
+		cVar2 = bVar3 - 1; /* DEY */
+		bVar1 = FUN_1c98(cVar2);
+		cVar2 = cVar2 + 1; /* INY */
+		/* A = nibble, Y = index */
+		FUN_1c6f(bVar1, cVar2);
 		bVar3 = cVar2 - 1;
 	} while(bVar3 != DAT_00aa);
 	DAT_00a9 = DAT_00ac;
