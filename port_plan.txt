@@ -1,0 +1,211 @@
+Gates of Zendocon - PC Port Plan
+================================
+Plain-text reference for converting Ghidra decompiled 6502/Lynx code into
+a semantic PC port (not a RAM-image emulator).
+
+
+GOAL
+----
+End state should look like normal game code:
+
+  load_level(...)
+  load_sprites(level)
+  move_player(x, y)
+  update_objects()
+  draw_frame()
+
+Preserve original gameplay feel (speeds, timing, spawn rules, collisions)
+WITHOUT preserving 6502 limitations (ZP words, CONCAT11, page wraps,
+Suzy register pokes as the long-term model).
+
+Ghidra export (goz_pc/goz.c) is TEMPORARY SCAFFOLDING: get it compiling,
+watch data move, discover meaning, then REPLACE clusters with semantic C.
+
+
+TARGET LAYERS
+-------------
+1) Gameplay API
+   - High-level functions named by behavior.
+
+2) Game state
+   - Real structs: Player, Enemy, Bullet, Object, etc.
+   - Use normal ints/floats as desired; do not force 8/16-bit math forever.
+
+3) Platform
+   - SDL window, input, blitting sprites, audio later.
+
+4) Eventually remove
+   - DAT_00xx globals as the design
+   - CONCAT11 / ._0_1_ / ._1_1_
+   - Guest pointer arithmetic (*(ptr + 9))
+   - Fake MMIO globals as the real draw path
+
+
+EMULATION vs PORT
+-----------------
+Emulation-style (avoid as end goal):
+  - uint8_t ram[0x10000]
+  - all vars index that image
+  - C "updates RAM" like a CPU
+  - indirect JMP via guest addresses as host function pointers
+
+Port-style (desired):
+  - player.x = ...
+  - objects[i].vx += ...
+  - preserve rules and feel via evidence (dumps, traces, side-by-side)
+  - replace indirect jumps with real C calls / tables that disappear later
+
+
+PHASE 0 - Compile scaffolding (now)
+-----------------------------------
+Goal: link, run, enter window loop; optionally call into init without
+host crashes.
+
+- Keep fixing declarations (ushort for address words, forward decls).
+- Stub hardware ($FCxx / $FDxx): no-op or log writes.
+- Stub cart/file loads: map file_*.bin ids to buffers (can be empty at first).
+- Prefer named globals + a few ushort "guest pointers" you will delete later.
+- Do NOT build a full 64K RAM image unless a specific problem forces it.
+- Indirect jumps (e.g. FUN_165f / DAT_002d): stub switch(guest_addr) to fill later.
+
+
+PHASE 1 - Identify engines, not every FUN_
+------------------------------------------
+From call graph + RAM dumps (main_menu.bin, first_stage.bin), label systems:
+
+  1. Boot / init          (FUN_0400 region)
+  2. Main loop
+  3. Input
+  4. Object update         (_DAT_003f / _DAT_00f6 + field offsets)
+  5. Cart file loader
+  6. Draw / Suzy kick
+
+Rename as you learn (in Ghidra and/or C). One solid rename beats dozens of
+micro-fixes.
+
+
+PHASE 2 - Freeze one object record
+----------------------------------
+Offsets seen on _DAT_003f / _DAT_00f6 (+1, +5..+10, +0x1f) strongly suggest
+one object/sprite record (~0x20 bytes).
+
+Draft a struct (fields can be wrong initially):
+
+  typedef struct {
+      unsigned char flags;     /* +0 / +1 - guess */
+      /* ... fill as observed ... */
+      unsigned char x_lo, x_hi; /* often around +7..+10 */
+      unsigned char state;     /* +0x1f? */
+  } GoObj;
+
+Refine using menu vs stage dumps and logs. Movement then becomes
+obj->x += vx instead of carry chains and CONCAT11.
+
+
+PHASE 3 - Shadow state (dual-write)
+-----------------------------------
+While old decompiled code still runs:
+
+  - New: GoObj objects[N] (and Player, etc.)
+  - When old code writes *(ptr + 9), ALSO update objects[i].field
+  - Or reverse: high-level update, then pack into whatever draw still needs
+
+This keeps motion parity while deleting 6502 pointer math.
+
+
+PHASE 4 - Replace call sites by behavior
+----------------------------------------
+When FUN_15cc (example) is known as "process object list":
+
+  void process_objects(void) {
+      for (int i = 0; i < obj_count; i++)
+          update_object(&objects[i]);
+  }
+
+Keep old FUN_* behind #if 0 or a runtime flag until parity checks pass.
+
+
+PHASE 5 - Assets as data, not addresses
+---------------------------------------
+Cart blobs (tools/_gates_blobs/file_*.bin) become:
+
+  SpriteSheet, LevelMap, SfxBank, etc.
+
+load_sprites(level) loads by id/name from dumps or a cooked PC format.
+Directory dest=0 files are mostly streamed content; file_001 @ $0400 is the
+resident engine (~16K).
+
+
+PHASE 6 - Drop Ghidra types
+---------------------------
+Delete CONCAT11, undefined1, _DAT_*, and guest pointer casts as each
+subsystem is replaced.
+
+
+NEAR-TERM CHECKLIST (compile and move data)
+-------------------------------------------
+1. Finish stubs so window_init -> main_loop works; optionally call FUN_0400.
+2. Log MMIO and interesting stores (_DAT_003f + 9, etc.) to see patterns.
+3. Pick ONE loop (menu idle) and make ONE value change visibly on screen.
+4. Introduce GoObj / Player and dual-write that one field.
+5. Only then chase full level load / full object system.
+
+
+NOTES ON _DAT_00f6 AND _DAT_003f
+--------------------------------
+These are NOT scratch byte arrays at ZP $F6 / $3F.
+
+Ghidra naming:
+  DAT_00f6 / DAT_00f7     = ZP lo/hi bytes
+  _DAT_00f6               = 16-bit POINTER made from those bytes
+  DAT_003f / DAT_0040     = ZP lo/hi bytes
+  _DAT_003f               = 16-bit POINTER made from those bytes
+
+*(ptr + 9) means "field of the object pointed to", not "ZP + 9".
+
+For scaffolding, ushort (or a small zp16 union) is fine.
+Long-term: replace with GoObj *current and real struct fields.
+
+
+NOTES ON DAT_002d / FUN_165f
+----------------------------
+ZP $2D/$2E holds a guest code address; original does JMP (indirect).
+
+Scaffolding already:
+  - ushort DAT_002d
+  - load via *(ushort *)(base + 2)
+  - FUN_165f: stub switch(DAT_002d) instead of calling as a host function pointer
+
+Later each case becomes a real C function; then delete the switch.
+
+
+MINDSET
+-------
+Every CONCAT11 / _DAT_xxxx + n is a code smell pointing at a STRUCT FIELD.
+Name the field, then delete the smell.
+
+Exact tracking comes from matching inputs -> state -> outputs (and feel),
+not from simulating 64KB of Lynx RAM.
+
+Evidence sources:
+  - tools/_gates_blobs (cart file dump)
+  - main_menu.bin / first_stage.bin (good 64K RAM dumps)
+  - file_001 is main code @ $0400 (~98% match in those dumps)
+  - title_dump.bin had a bad strided cart mirror; prefer menu/stage dumps
+
+
+RELATED PATHS
+-------------
+  goz_pc/                 PC MSVC + SDL project
+  goz_pc/goz.c            Current Ghidra export scaffolding
+  tools/_gates_blobs/     Extracted cart files
+  tools/lynx_dir_list.py  Directory lister / dumper
+  tools/lynx_sprite_browser.py
+  decompiled/             Prior export copies
+  gates.lnx               ROM
+
+
+REVISION
+--------
+Written as project reference from the conversion discussion.
+Update this file as systems get named and phases complete.
