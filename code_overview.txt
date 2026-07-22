@@ -1,0 +1,183 @@
+Gates of Zendocon - Code Overview (Phase 1 engines)
+====================================================
+Plain-text map of goz_pc/goz.c systems for the PC port.
+
+Sources: goz_pc/goz.c (~95 FUN_ defs), decompiled/main_menu.asm LAB_0501.
+Sizes are C line counts (Ghidra inflation included). Confidence: High =
+confirmed vs ASM/MMIO; Med = strong structure, name still provisional.
+
+See also: port_plan.txt
+
+
+QUICK STATS
+-----------
+  FUN_ definitions ......... 95
+  True main loop (ASM) ..... LAB_0501 ($0501)
+  Stream-VM clones ......... 5 bodies ~200 lines each
+  Steps per frame tick ..... 9
+
+
+IMPORTANT NOTE - THE "MASSIVE MIDDLE"
+------------------------------------
+The huge mid-file functions are mostly ONE shared cart/script bytecode
+engine (LAB_1794), duplicated by Ghidra into:
+
+  FUN_1784, FUN_19c2, FUN_19d1, FUN_19e5, FUN_1a04
+
+That is not five separate gameplay systems. Collapse those before
+renaming.
+
+
+WHERE IS THE MAIN LOOP?
+-----------------------
+Guest entry is JMP/fall into LAB_0501 ($0501).
+
+In C it is INLINED (not a named function) at the end of FUN_0400, again
+inside FUN_0dc2, and partially pasted into input paths (FUN_0699).
+
+Look for the fixed call chain below - that is the frame tick
+(LAB_0515 body; while(true) in FUN_0400).
+
+
+PER-FRAME TICK
+--------------
+  #  Call                        Role (working name)
+  -  --------------------------  -----------------------------------------------
+  1  FUN_1766                    Frame / camera / scroll tick (early)
+  2  FUN_190e                    Related update (often paired with 1766)
+  3  FUN_15cc                    Walk object list -> per-object AI dispatch
+  4  FUN_12cb                    Post-object pass (likely collision / cleanup)
+  5  FUN_0968 / 0954 / 0de7      Stage transition when DAT_0013 counts down
+  6  FUN_2203                    Player / camera Y clamp vs object fields
+  7  FUN_0b7f                    HUD / status (pre-blit)
+  8  FUN_0576                    Suzy blit handoff (wait SPRSYS, kick paint)
+  9  FUN_0619                    Input / pause / option (joypad + option)
+
+Outer control:
+  - DAT_0010 = frame delay
+  - when it hits 0 -> FUN_0954, then DEC DAT_0082 (lives/continues)
+  - BMI (DAT_0082 < 0) -> FUN_0dc2 restart
+  - else FUN_0f53 + FUN_07c3 reload stage
+
+Also note: FUN_0619 / FUN_0699 look huge because Ghidra inlined the same
+main-loop body used after JMP LAB_0501 (option->continue path). Treat the
+shared call chain as one engine, not three copies of "game logic."
+
+
+MAJOR ENGINES (RENAME TARGETS)
+------------------------------
+Engine                  Entry                      Size                 Conf
+----------------------  -------------------------  -------------------  ----
+Boot / hardware init    FUN_0400                   ~151 lines           High
+Main gameplay loop      LAB_0501 (inlined)         in FUN_0400/0dc2     High
+Title / game-over       FUN_0dc2                   ~96 lines            High
+Stage / level load      FUN_07c3                   ~107 lines           High
+Menu / attract          FUN_0c4b                   ~116 lines           Med
+Menu navigation UI      FUN_1064                   ~183 lines           Med
+Input / option          FUN_0619 + FUN_0699        ~166 + ~111          High
+Object list walk        FUN_15cc                   ~49 lines            High
+Per-object AI dispatch  FUN_165f                   stub switch          High
+Object pool alloc/free  FUN_33d8/34b1/3420/362a    cluster              High
+Cart stream / script VM FUN_1784 + clones          ~200 x 5             High
+Suzy math / blit setup  FUN_4161/4182/41fe/428d    cluster              Med
+Audio voices            FUN_36e4/3763/382c/3947    cluster              High
+IRQ vector table        FUN_40ca / FUN_40ce        stubs                Med
+
+Notes by engine:
+
+  Boot / hardware init (FUN_0400)
+    Zero pages, Suzy/Mikey regs, IRQ vector, palette stub; falls into
+    main loop.
+
+  Main gameplay loop (LAB_0501)
+    ASM $0501; Ghidra duplicated into several FUN_s. Tick DAT_0008 /
+    DAT_005a; lives in DAT_0082.
+
+  Title / game-over restart (FUN_0dc2)
+    Setup then JMP $0501; BMI lives -> JMP self (goto, not recurse).
+
+  Stage / level load (FUN_07c3)
+    Clear audio, reset ZP, FUN_33d8 pool, FUN_4161 Suzy math, spawn via
+    FUN_3420.
+
+  Menu / attract (FUN_0c4b)
+    Sets DAT_002f modes, waits joy (DAT_fcb0), can enter FUN_1064.
+
+  Menu navigation UI (FUN_1064)
+    Largest non-clone body; joy bits via FUN_1156; nested mode loops.
+
+  Input / option (FUN_0619 + FUN_0699)
+    Edge-detect joy/option (FUN_0715/06ff); option toggles Suzy SPRSYS
+    bits.
+
+  Object list walk (FUN_15cc)
+    Per object: type->table (FUN_15b5), load AI vector DAT_002d,
+    FUN_165f, cull FUN_1662/362a.
+
+  Per-object AI dispatch (FUN_165f)
+    JMP (DAT_002d) - fill cases from dumps; this is the AI engine entry.
+
+  Object pool alloc/free (FUN_33d8 / 34b1 / 3420 / 362a)
+    Slots stride $27 from $4450; free count DAT_0036; list links at
+    +3/+4 and +$17/+$18.
+
+  Cart stream / script VM (FUN_1784 + clones)
+    Shared LAB_1794 bytecode: FUN_19a5 fetch, opcodes (0xFB...); Ghidra
+    cloned into 19c2/19d1/19e5/1a04.
+
+  Suzy math / blit setup (FUN_4161 / 4182 / 41fe / 428d)
+    Programs Suzy multiply/math regs; used when loading stage geometry.
+
+  Audio voices (FUN_36e4 / 3763 / 382c / 3947)
+    4 slots DAT_39b9...; claim by priority; stream ptr $F8/$F9;
+    FUN_3b16 clears channels.
+
+  IRQ vector table (FUN_40ca / FUN_40ce)
+    JMP (DAT_0372,X); boot installs vector; Phase0 stub switch.
+
+
+LARGEST C BODIES
+----------------
+  Function     Lines  What it really is
+  -----------  -----  ------------------------------------
+  FUN_19e5       212  LAB_1794 clone (stream VM)
+  FUN_1784       203  LAB_1794 primary + clones call in
+  FUN_19d1       203  LAB_1794 clone
+  FUN_19c2       201  LAB_1794 clone
+  FUN_1a04       199  LAB_1794 clone
+  FUN_1064       183  Menu UI loop (real unique body)
+  FUN_0619       166  Input; also inlines 0699 + main-loop junk
+  FUN_0400       151  Boot + inlined main loop
+  FUN_0de7       128  Stage transition / continue
+  FUN_0c4b       116  Menu / mode select
+
+
+SUGGESTED PHASE 1 RENAMES
+-------------------------
+Do first:
+  FUN_0400              -> boot_and_run
+  (extract LAB_0501)    -> main_loop_tick
+  FUN_15cc              -> update_objects
+  FUN_0576              -> suzy_wait_blit
+  FUN_07c3              -> load_stage
+
+Next:
+  FUN_0619              -> poll_input
+  FUN_1784 cluster      -> cart_script_vm
+  FUN_36e4 cluster      -> audio_voice
+
+
+KEY GLOBALS TO CHASE
+--------------------
+  DAT_003d      current object pointer
+  DAT_0037      object pool scan pointer
+  _DAT_00f6     alloc / link pointer
+  DAT_002d      per-object AI vector (JMP target)
+  DAT_002f      mode / stage id
+  DAT_0082      lives / continues
+  DAT_fcb0/1    joypad / option MMIO
+  DAT_0010      frame delay counter
+  DAT_0013      stage-transition countdown
+  DAT_0008      frame tick counter
+  DAT_005a      related tick / divisor
+  DAT_0036      free object-slot count
