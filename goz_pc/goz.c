@@ -241,7 +241,7 @@ undefined1 DAT_fd3d;
 undefined1 DAT_39b4;
 undefined DAT_39b9;
 undefined DAT_3a52;
-undefined DAT_00f8;
+undefined1 *DAT_00f8; /* guest ptr / word at $F8/$F9 */
 undefined DAT_39be;
 undefined DAT_3a4a;
 undefined DAT_3a4e;
@@ -4261,7 +4261,8 @@ void FUN_36c6(void)
 void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
-	undefined1 uVar1;
+	byte slot;
+	byte bVar2;
 	char in_N;
 	char in_V;
 	char in_B;
@@ -4270,26 +4271,27 @@ void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3)
 	char in_Z;
 	byte in_C;
 	byte bStack0000;
+	ushort addr;
 
 	bStack0000 = in_N << 7 | 0x20U | in_V << 6 | in_B << 4 | in_D << 3 | in_I << 2 | in_Z << 1 | in_C;
-	/* A/X -> $F8/$F9; Y passed through to FUN_3763 */
-	DAT_00f8._0_1_ = param_1;
-	DAT_00f8._1_1_ = param_2;
-	uVar1 = FUN_3763(param_3);
+	/* A/X -> $F8/$F9; Y = voice id for FUN_3763; X out = free slot */
+	addr = CONCAT11(param_2, param_1);
+	DAT_00f8 = (undefined1 *)addr;
+	slot = FUN_3763(param_3);
 	if(!(bool)in_C) {
 		return;
 	}
-	(&DAT_39b9)[param_2] = uVar1;
-	(&DAT_3a4a)[param_2] = (undefined1)DAT_00f8;
-	(&DAT_3a4e)[param_2] = DAT_00f8._1_1_;
-	param_2 = param_2 + 0x38;
+	(&DAT_39b9)[slot] = param_3;
+	(&DAT_3a4a)[slot] = (byte)addr;
+	(&DAT_3a4e)[slot] = (byte)(addr >> 8);
+	bVar2 = slot + 0x38;
 	do {
-		(&DAT_39be)[param_2] = 0;
-		param_2 = param_2 - 4;
-	} while(3 < param_2);
-	FUN_382c();
-	FUN_3947();
-	(&DAT_3a52)[param_2] = 0x80;
+		(&DAT_39be)[bVar2] = 0;
+		bVar2 = bVar2 - 4;
+	} while(3 < bVar2);
+	FUN_382c(slot);
+	FUN_3947(slot);
+	(&DAT_3a52)[slot] = 0x80;
 	return;
 }
 
@@ -4331,7 +4333,8 @@ undefined1 FUN_3763(undefined1 param_1)
 		}
 		bVar2 = bVar2 - 1;
 	} while(-1 < (char)bVar2);
-	return param_1;
+	/* Guest leaves slot index in X */
+	return bVar1;
 }
 
 
