@@ -306,15 +306,16 @@ byte DAT_4313;
 
 
 /* Forward declarations */
-void FUN_0400(void);
-void FUN_0576(void);
-void FUN_0619(void);
+void boot_and_run(void);
+void suzy_wait_blit(void);
+void poll_input(void);
+void main_loop_tick(void); /* LAB_0501 */
 byte FUN_0699(void); /* returns 6502 C (SEC/CLC) */
 byte FUN_06ff(void);
 byte FUN_0715(void);
 undefined1 FUN_0765(void);
 void FUN_07bb(void);
-void FUN_07c3(void);
+void load_stage(void);
 void FUN_0906(char param_1);
 void FUN_0926(void);
 void FUN_0954(void);
@@ -343,20 +344,20 @@ void FUN_129d(byte param_1);
 void FUN_12a7(void);
 void FUN_12cb(void);
 void FUN_15b5(char param_1);
-void FUN_15cc(void);
+void update_objects(void);
 void FUN_165f(void);
 byte FUN_1662(void);
 void FUN_1729(void);
 void FUN_1766(void);
-void FUN_1784(void);
+void cart_script_vm(void);
 void FUN_190e(void);
 void FUN_191c(void);
 void FUN_1935(void);
 undefined1 FUN_19a5(void);
-void FUN_19c2(void);
-void FUN_19d1(char param_1);
-void FUN_19e5(void);
-void FUN_1a04(void);
+void cart_script_vm_19c2(void);
+void cart_script_vm_19d1(char param_1);
+void cart_script_vm_19e5(void);
+void cart_script_vm_1a04(void);
 void FUN_1a45(undefined1 param_1);
 void FUN_1a4c(char param_1);
 void FUN_1a58(void);
@@ -385,7 +386,7 @@ void FUN_366b(void);
 void FUN_368a(void);
 void FUN_36b5(void);
 void FUN_36c6(void);
-void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3);
+void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3);
 void FUN_371f(char param_1);
 undefined1 FUN_3763(undefined1 param_1);
 void FUN_382c(byte param_1);
@@ -403,7 +404,76 @@ void FUN_428d(byte param_1);
 byte FUN_42c9(char param_1);
 //#pragma warning(disable:4101)
 
-void FUN_0400(void)
+
+/*
+ * main_loop_tick — shared per-frame gameplay loop.
+ *
+ * Guest: LAB_0501 / LAB_0515 ($0501). Ghidra inlined this into boot_and_run
+ * (FUN_0400), FUN_0dc2, poll_input/FUN_0699 paths, and FUN_1064.
+ *
+ * Frame: FUN_1766, FUN_190e, update_objects, FUN_12cb, optional stage
+ * transition (DAT_0013), FUN_2203, FUN_0b7f, suzy_wait_blit, poll_input.
+ * Outer: DAT_0010 delay; on expire DEC DAT_0082 (lives). Returns when
+ * lives go negative; caller typically jumps to FUN_0dc2 restart.
+ */
+/* LAB_0501 / LAB_0515 */
+void main_loop_tick(void)
+
+{
+	char cVar;
+
+	cVar = DAT_0010;
+	while(true) {
+		do {
+			DAT_0010 = cVar;
+			DAT_0008 = DAT_0008 + 1;
+			DAT_005a = DAT_005a + -1;
+			if(DAT_005a < 0) {
+				DAT_005a = 2;
+			}
+			FUN_1766();
+			FUN_190e();
+			update_objects();
+			FUN_12cb();
+			if(DAT_0013 != 0) {
+				if(DAT_0013 == 16) {
+					FUN_0968(0);
+				}
+				DAT_0013 = DAT_0013 + -1;
+				if(DAT_0013 == 0) {
+					FUN_0954();
+					FUN_0de7();
+					load_stage();
+				}
+			}
+			FUN_2203();
+			FUN_0b7f();
+			suzy_wait_blit();
+			poll_input();
+			cVar = DAT_0010;
+		} while((DAT_0010 == 0) || (cVar = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+		FUN_0954();
+		DAT_0010 = 0;
+		DAT_0082 = DAT_0082 + -1;
+		if(DAT_0082 < 0) break;
+		DAT_002f = DAT_0084;
+		FUN_0f53();
+		load_stage();
+		DAT_0013 = 0;
+		cVar = DAT_0010;
+	}
+	return;
+}
+
+/*
+ * boot_and_run — cold boot / hardware bring-up, then enter the game.
+ *
+ * Guest: FUN_0400 ($0400). Zeros pages, programs Suzy/Mikey, sets IRQ,
+ * runs menu/stage setup (FUN_0c4b, load_stage), then main_loop_tick.
+ * When lives exhaust, hands off to FUN_0dc2 (title/restart).
+ */
+// FUN_0400
+void boot_and_run(void)
 
 {
 	byte bVar1;
@@ -495,62 +565,9 @@ void FUN_0400(void)
 	// *(undefined2 *)(sVar4 + -1) = 0x512;
 	FUN_0c4b();
 	// *(undefined2 *)(sVar4 + -1) = 0x515;
-	FUN_07c3();
-	cVar2 = DAT_0010;
-	while(true) {
-		do {
-			DAT_0010 = cVar2;
-			DAT_0008 = DAT_0008 + 1;
-			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < 0) {
-				DAT_005a = 2;
-			}
-			// *(undefined2 *)(sVar4 + -1) = 0x522;
-			FUN_1766();
-			// *(undefined2 *)(sVar4 + -1) = 0x525;
-			FUN_190e();
-			// *(undefined2 *)(sVar4 + -1) = 0x528;
-			FUN_15cc();
-			// *(undefined2 *)(sVar4 + -1) = 0x52b;
-			FUN_12cb();
-			if(DAT_0013 != 0) {
-				if(DAT_0013 == 16) {
-					// *(undefined2 *)(sVar4 + -1) = 0x538;
-					FUN_0968(0);
-				}
-				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == 0) {
-					// *(undefined2 *)(sVar4 + -1) = 0x53f;
-					FUN_0954();
-					// *(undefined2 *)(sVar4 + -1) = 0x542;
-					FUN_0de7();
-					// *(undefined2 *)(sVar4 + -1) = 0x545;
-					FUN_07c3();
-				}
-			}
-			// *(undefined2 *)(sVar4 + -1) = 0x548;
-			FUN_2203();
-			// *(undefined2 *)(sVar4 + -1) = 0x54b;
-			FUN_0b7f();
-			// *(undefined2 *)(sVar4 + -1) = 0x54e;
-			FUN_0576();
-			// *(undefined2 *)(sVar4 + -1) = 0x551;
-			FUN_0619();
-			cVar2 = DAT_0010;
-		} while((DAT_0010 == 0) || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-		// *(undefined2 *)(sVar4 + -1) = 0x55e;
-		FUN_0954();
-		DAT_0010 = 0;
-		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < 0) break;
-		DAT_002f = DAT_0084;
-		// *(undefined2 *)(sVar4 + -1) = 0x56b;
-		FUN_0f53();
-		// *(undefined2 *)(sVar4 + -1) = 0x56e;
-		FUN_07c3();
-		DAT_0013 = 0;
-		cVar2 = DAT_0010;
-	}
+	load_stage();
+	/* LAB_0501 — extracted */
+	main_loop_tick();
 	FUN_0dc2();
 	return;
 }
@@ -564,7 +581,8 @@ void FUN_0400(void)
 // WARNING: Removing unreachable block (RAM,0x0610)
 // WARNING: Removing unreachable block (RAM,0x0612)
 /*
- * FUN_0576 — Suzy blit / display handoff (NOT vblank).
+ * suzy_wait_blit — Suzy blit / display handoff (NOT vblank).
+ * Original: FUN_0576 ($0576).
  *
  * DAT_fc92 is Suzy SPRSYS ($FC92). Bit 0 (SPRITEWORKING) is set while the
  * sprite engine is painting; this routine busy-waits until that bit clears.
@@ -578,7 +596,8 @@ void FUN_0400(void)
  * The exported `do {} while(true)` is a decompiler artifact of CPUSLEEP /
  * flow after the Suzy wait — not an intentional hang.
  */
-void FUN_0576(void)
+// FUN_0576
+void suzy_wait_blit(void)
 
 {
 	do {
@@ -589,7 +608,15 @@ void FUN_0576(void)
 
 
 
-void FUN_0619(void)
+/*
+ * poll_input — joypad / option-button handling for the frame.
+ *
+ * Guest: FUN_0619 ($0619). Edge-detects option via FUN_0715; may call
+ * FUN_0699 (pause/option UI, flip Suzy SPRSYS bits). On some paths Ghidra
+ * inlined JMP LAB_0501 (now main_loop_tick).
+ */
+// FUN_0619
+void poll_input(void)
 
 {
 	undefined1 uVar1;
@@ -605,7 +632,7 @@ void FUN_0619(void)
 		cVar5 = 4;
 		do {
 			in_stack_00000000 = cVar5;
-			FUN_0576();
+			suzy_wait_blit();
 			/* FUN_0699 returns C: BCC continue / BCS early RTS */
 			if(FUN_0699() != 0) {
 				return;
@@ -627,7 +654,7 @@ void FUN_0619(void)
 		DAT_fdb8 = 0;
 		do {
 			DAT_00f5 = 1;
-			FUN_0576();
+			suzy_wait_blit();
 			/* BCS LAB_067e — restore saved regs and exit */
 			if(FUN_0699() != 0) {
 				DAT_000d = 0;
@@ -657,7 +684,7 @@ void FUN_0619(void)
 			if((DAT_fcb0 & 8) != 0) {
 				FUN_0926();
 				do {
-					FUN_0576();
+					suzy_wait_blit();
 				} while((DAT_fcb0 & 8) != 0);
 				while(DAT_007c == 11) {
 					cVar5 = 3;
@@ -672,62 +699,9 @@ void FUN_0619(void)
 				// *(undefined2 *)(sVar6 + -1) = 0x512;
 				FUN_0c4b();
 				// *(undefined2 *)(sVar6 + -1) = 0x515;
-				FUN_07c3();
-				cVar5 = DAT_0010;
-				while(true) {
-					do {
-						DAT_0010 = cVar5;
-						DAT_0008 = DAT_0008 + 1;
-						DAT_005a = DAT_005a + -1;
-						if(DAT_005a < 0) {
-							DAT_005a = 2;
-						}
-						// *(undefined2 *)(sVar6 + -1) = 0x522;
-						FUN_1766();
-						// *(undefined2 *)(sVar6 + -1) = 0x525;
-						FUN_190e();
-						// *(undefined2 *)(sVar6 + -1) = 0x528;
-						FUN_15cc();
-						// *(undefined2 *)(sVar6 + -1) = 0x52b;
-						FUN_12cb();
-						if(DAT_0013 != 0) {
-							if(DAT_0013 == 16) {
-								// *(undefined2 *)(sVar6 + -1) = 0x538;
-								FUN_0968(0);
-							}
-							DAT_0013 = DAT_0013 + -1;
-							if(DAT_0013 == 0) {
-								// *(undefined2 *)(sVar6 + -1) = 0x53f;
-								FUN_0954();
-								// *(undefined2 *)(sVar6 + -1) = 0x542;
-								FUN_0de7();
-								// *(undefined2 *)(sVar6 + -1) = 0x545;
-								FUN_07c3();
-							}
-						}
-						// *(undefined2 *)(sVar6 + -1) = 0x548;
-						FUN_2203();
-						// *(undefined2 *)(sVar6 + -1) = 0x54b;
-						FUN_0b7f();
-						// *(undefined2 *)(sVar6 + -1) = 0x54e;
-						FUN_0576();
-						// *(undefined2 *)(sVar6 + -1) = 0x551;
-						FUN_0619();
-						cVar5 = DAT_0010;
-					} while((DAT_0010 == 0) || (cVar5 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-					// *(undefined2 *)(sVar6 + -1) = 0x55e;
-					FUN_0954();
-					DAT_0010 = 0;
-					DAT_0082 = DAT_0082 + -1;
-					if(DAT_0082 < 0) break;
-					DAT_002f = DAT_0084;
-					// *(undefined2 *)(sVar6 + -1) = 0x56b;
-					FUN_0f53();
-					// *(undefined2 *)(sVar6 + -1) = 0x56e;
-					FUN_07c3();
-					DAT_0013 = 0;
-					cVar5 = DAT_0010;
-				}
+				load_stage();
+				/* LAB_0501 — extracted */
+				main_loop_tick();
 				FUN_0dc2();
 				return;
 			}
@@ -738,7 +712,7 @@ LAB_06a7:
 		DAT_36a8 = DAT_36a8 ^ 8;
 		DAT_fc92 = DAT_36a8;
 		do {
-			FUN_0576();
+			suzy_wait_blit();
 		} while((DAT_fcb0 & 4) != 0);
 		return;
 	}
@@ -747,7 +721,7 @@ LAB_06a7:
 		cVar5 = 4;
 		do {
 			in_stack_00000000 = cVar5;
-			FUN_0576();
+			suzy_wait_blit();
 			cVar5 = in_stack_00000000 + -1;
 		} while(-1 < cVar5);
 		if((DAT_fcb1 & 1) != 0) goto LAB_06a7;
@@ -773,7 +747,7 @@ byte FUN_0699(void)
 			cVar2 = 4;
 			do {
 				in_stack_00000000 = cVar2;
-				FUN_0576();
+				suzy_wait_blit();
 				cVar2 = in_stack_00000000 + -1;
 			} while(-1 < cVar2);
 			if((DAT_fcb1 & 1) != 0) goto LAB_06a7;
@@ -787,7 +761,7 @@ byte FUN_0699(void)
 		}
 		FUN_0926();
 		do {
-			FUN_0576();
+			suzy_wait_blit();
 		} while((DAT_fcb0 & 8) != 0);
 		while(DAT_007c == 11) {
 			cVar2 = 3;
@@ -802,62 +776,9 @@ byte FUN_0699(void)
 		// *(undefined2 *)(sVar3 + -1) = 0x512;
 		FUN_0c4b();
 		// *(undefined2 *)(sVar3 + -1) = 0x515;
-		FUN_07c3();
-		cVar2 = DAT_0010;
-		while(true) {
-			do {
-				DAT_0010 = cVar2;
-				DAT_0008 = DAT_0008 + 1;
-				DAT_005a = DAT_005a + -1;
-				if(DAT_005a < 0) {
-					DAT_005a = 2;
-				}
-				// *(undefined2 *)(sVar3 + -1) = 0x522;
-				FUN_1766();
-				// *(undefined2 *)(sVar3 + -1) = 0x525;
-				FUN_190e();
-				// *(undefined2 *)(sVar3 + -1) = 0x528;
-				FUN_15cc();
-				// *(undefined2 *)(sVar3 + -1) = 0x52b;
-				FUN_12cb();
-				if(DAT_0013 != 0) {
-					if(DAT_0013 == 16) {
-						// *(undefined2 *)(sVar3 + -1) = 0x538;
-						FUN_0968(0);
-					}
-					DAT_0013 = DAT_0013 + -1;
-					if(DAT_0013 == 0) {
-						// *(undefined2 *)(sVar3 + -1) = 0x53f;
-						FUN_0954();
-						// *(undefined2 *)(sVar3 + -1) = 0x542;
-						FUN_0de7();
-						// *(undefined2 *)(sVar3 + -1) = 0x545;
-						FUN_07c3();
-					}
-				}
-				// *(undefined2 *)(sVar3 + -1) = 0x548;
-				FUN_2203();
-				// *(undefined2 *)(sVar3 + -1) = 0x54b;
-				FUN_0b7f();
-				// *(undefined2 *)(sVar3 + -1) = 0x54e;
-				FUN_0576();
-				// *(undefined2 *)(sVar3 + -1) = 0x551;
-				FUN_0619();
-				cVar2 = DAT_0010;
-			} while((DAT_0010 == 0) || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-			// *(undefined2 *)(sVar3 + -1) = 0x55e;
-			FUN_0954();
-			DAT_0010 = 0;
-			DAT_0082 = DAT_0082 + -1;
-			if(DAT_0082 < 0) break;
-			DAT_002f = DAT_0084;
-			// *(undefined2 *)(sVar3 + -1) = 0x56b;
-			FUN_0f53();
-			// *(undefined2 *)(sVar3 + -1) = 0x56e;
-			FUN_07c3();
-			DAT_0013 = 0;
-			cVar2 = DAT_0010;
-		}
+		load_stage();
+		/* LAB_0501 — extracted */
+		main_loop_tick();
 		FUN_0dc2();
 		return 0; /* JMP LAB_0501 — does not RTS with C; Phase0 stub */
 	}
@@ -866,7 +787,7 @@ LAB_06a7:
 	DAT_36a8 = DAT_36a8 ^ 8;
 	DAT_fc92 = DAT_36a8;
 	do {
-		FUN_0576();
+		suzy_wait_blit();
 	} while((DAT_fcb0 & 4) != 0);
 	return 1; /* SEC */
 }
@@ -961,7 +882,15 @@ void FUN_07bb(void)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_07c3(void)
+/*
+ * load_stage — reset world state and spawn/load the current stage.
+ *
+ * Guest: FUN_07c3 ($07c3). Clears audio channels, zeros a ZP range, inits
+ * object pool (FUN_33d8), runs Suzy math setup (FUN_4161), and spawns
+ * objects via FUN_3420. DAT_002f selects stage/mode.
+ */
+// FUN_07c3
+void load_stage(void)
 
 {
 	char cVar1;
@@ -1064,7 +993,7 @@ void FUN_07c3(void)
 		FUN_0906(DAT_0099);
 	}
 	FUN_0906(4);
-	FUN_0576();
+	suzy_wait_blit();
 	FUN_0968(DAT_0006);
 	return;
 }
@@ -1081,7 +1010,7 @@ void FUN_0906(char param_1)
 		DAT_0008 = DAT_0008 + 1;
 		cStack0000 = param_1;
 		FUN_1766();
-		FUN_15cc();
+		update_objects();
 		FUN_190e();
 		FUN_12cb();
 		FUN_0b7f();
@@ -1212,7 +1141,7 @@ void FUN_0c4b(void)
 	DAT_0083 = 1;
 	DAT_00ad = 2;
 	DAT_002f = 3;
-	FUN_07c3();
+	load_stage();
 	DAT_0063 = DAT_0063 + 1;
 	DAT_002f = 4;
 	FUN_2326();
@@ -1238,7 +1167,7 @@ void FUN_0c4b(void)
 	do {
 	} while(DAT_fcb0 != 0);
 	DAT_002f = 1;
-	FUN_07c3();
+	load_stage();
 	cVar3 = 77;
 	do {
 		FUN_0f9d();
@@ -1247,7 +1176,7 @@ void FUN_0c4b(void)
 	} while(-1 < cVar3);
 	FUN_0954();
 	DAT_002f = 0x38;
-	FUN_07c3();
+	load_stage();
 	cVar3 = -0x6a;
 	do {
 		FUN_0f9d();
@@ -1345,7 +1274,7 @@ void FUN_0d79(void)
 	DAT_0089 = 0xc0;
 	DAT_008a = 0x75;
 	DAT_008b = 0x1c;
-	FUN_07c3();
+	load_stage();
 	FUN_0968(*(undefined1 *)((DAT_0087 & 7) + 0xdba));
 	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) | 4;
 	FUN_103c(DAT_0087);
@@ -1371,7 +1300,7 @@ LAB_0dc2:
 	FUN_07bb();
 	DAT_002f = 2;
 	DAT_00e5 = DAT_00e5 + 1;
-	FUN_07c3();
+	load_stage();
 	FUN_0f9d();
 	FUN_2326();
 	cVar1 = -1;
@@ -1396,62 +1325,9 @@ LAB_0dc2:
 	// *(undefined2 *)(sVar2 + -1) = 0x512;
 	FUN_0c4b();
 	// *(undefined2 *)(sVar2 + -1) = 0x515;
-	FUN_07c3();
-	cVar1 = DAT_0010;
-	while(true) {
-		do {
-			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + 1;
-			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < 0) {
-				DAT_005a = 2;
-			}
-			// *(undefined2 *)(sVar2 + -1) = 0x522;
-			FUN_1766();
-			// *(undefined2 *)(sVar2 + -1) = 0x525;
-			FUN_190e();
-			// *(undefined2 *)(sVar2 + -1) = 0x528;
-			FUN_15cc();
-			// *(undefined2 *)(sVar2 + -1) = 0x52b;
-			FUN_12cb();
-			if(DAT_0013 != 0) {
-				if(DAT_0013 == 16) {
-					// *(undefined2 *)(sVar2 + -1) = 0x538;
-					FUN_0968(0);
-				}
-				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == 0) {
-					// *(undefined2 *)(sVar2 + -1) = 0x53f;
-					FUN_0954();
-					// *(undefined2 *)(sVar2 + -1) = 0x542;
-					FUN_0de7();
-					// *(undefined2 *)(sVar2 + -1) = 0x545;
-					FUN_07c3();
-				}
-			}
-			// *(undefined2 *)(sVar2 + -1) = 0x548;
-			FUN_2203();
-			// *(undefined2 *)(sVar2 + -1) = 0x54b;
-			FUN_0b7f();
-			// *(undefined2 *)(sVar2 + -1) = 0x54e;
-			FUN_0576();
-			// *(undefined2 *)(sVar2 + -1) = 0x551;
-			FUN_0619();
-			cVar1 = DAT_0010;
-		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-		// *(undefined2 *)(sVar2 + -1) = 0x55e;
-		FUN_0954();
-		DAT_0010 = 0;
-		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < 0) break;
-		DAT_002f = DAT_0084;
-		// *(undefined2 *)(sVar2 + -1) = 0x56b;
-		FUN_0f53();
-		// *(undefined2 *)(sVar2 + -1) = 0x56e;
-		FUN_07c3();
-		DAT_0013 = 0;
-		cVar1 = DAT_0010;
-	}
+	load_stage();
+	/* LAB_0501 — extracted */
+	main_loop_tick();
 	/* LAB_0572: JMP FUN_0dc2 — tail restart, not recursive JSR */
 	goto LAB_0dc2;
 }
@@ -1672,10 +1548,10 @@ void FUN_0f9d(void)
 {
 	FUN_0b7f();
 	DAT_0008 = DAT_0008 + 1;
-	FUN_15cc();
+	update_objects();
 	FUN_12cb();
-	FUN_0576();
-	FUN_0619();
+	suzy_wait_blit();
+	poll_input();
 	return;
 }
 
@@ -1686,10 +1562,10 @@ void FUN_0fae(void)
 {
 	FUN_0b7f();
 	DAT_0008 = DAT_0008 + 1;
-	FUN_15cc();
+	update_objects();
 	FUN_12cb();
-	FUN_0576();
-	FUN_0619();
+	suzy_wait_blit();
+	poll_input();
 	FUN_190e();
 	return;
 }
@@ -1860,62 +1736,9 @@ LAB_10e7:
 			// *(undefined2 *)(sVar2 + -1) = 0x512;
 			FUN_0c4b();
 			// *(undefined2 *)(sVar2 + -1) = 0x515;
-			FUN_07c3();
-			cVar1 = DAT_0010;
-			while(true) {
-				do {
-					DAT_0010 = cVar1;
-					DAT_0008 = DAT_0008 + 1;
-					DAT_005a = DAT_005a + -1;
-					if(DAT_005a < 0) {
-						DAT_005a = 2;
-					}
-					// *(undefined2 *)(sVar2 + -1) = 0x522;
-					FUN_1766();
-					// *(undefined2 *)(sVar2 + -1) = 0x525;
-					FUN_190e();
-					// *(undefined2 *)(sVar2 + -1) = 0x528;
-					FUN_15cc();
-					// *(undefined2 *)(sVar2 + -1) = 0x52b;
-					FUN_12cb();
-					if(DAT_0013 != 0) {
-						if(DAT_0013 == 16) {
-							// *(undefined2 *)(sVar2 + -1) = 0x538;
-							FUN_0968(0);
-						}
-						DAT_0013 = DAT_0013 + -1;
-						if(DAT_0013 == 0) {
-							// *(undefined2 *)(sVar2 + -1) = 0x53f;
-							FUN_0954();
-							// *(undefined2 *)(sVar2 + -1) = 0x542;
-							FUN_0de7();
-							// *(undefined2 *)(sVar2 + -1) = 0x545;
-							FUN_07c3();
-						}
-					}
-					// *(undefined2 *)(sVar2 + -1) = 0x548;
-					FUN_2203();
-					// *(undefined2 *)(sVar2 + -1) = 0x54b;
-					FUN_0b7f();
-					// *(undefined2 *)(sVar2 + -1) = 0x54e;
-					FUN_0576();
-					// *(undefined2 *)(sVar2 + -1) = 0x551;
-					FUN_0619();
-					cVar1 = DAT_0010;
-				} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-				// *(undefined2 *)(sVar2 + -1) = 0x55e;
-				FUN_0954();
-				DAT_0010 = 0;
-				DAT_0082 = DAT_0082 + -1;
-				if(DAT_0082 < 0) break;
-				DAT_002f = DAT_0084;
-				// *(undefined2 *)(sVar2 + -1) = 0x56b;
-				FUN_0f53();
-				// *(undefined2 *)(sVar2 + -1) = 0x56e;
-				FUN_07c3();
-				DAT_0013 = 0;
-				cVar1 = DAT_0010;
-			}
+			load_stage();
+			/* LAB_0501 — extracted */
+			main_loop_tick();
 			FUN_0dc2();
 			return;
 		}
@@ -2047,7 +1870,15 @@ void FUN_15b5(char param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_15cc(void)
+/*
+ * update_objects — walk the active object list for one frame.
+ *
+ * Guest: FUN_15cc ($15cc). For each object (DAT_003d): resolve type table
+ * (FUN_15b5), load AI vector into DAT_002d, dispatch FUN_165f, then cull /
+ * unlink off-screen via FUN_1662 / FUN_362a.
+ */
+// FUN_15cc
+void update_objects(void)
 
 {
 	byte bVar1;
@@ -2189,11 +2020,11 @@ void FUN_1766(void)
 		return;
 	}
 	DAT_0064 = 4;
-	FUN_1784();
+	cart_script_vm();
 	DAT_0064 = DAT_0064 + -1;
 	do {
 		if(*(char *)(ushort)(byte)(DAT_0064 + 0x24) != 0) {
-			FUN_1784();
+			cart_script_vm();
 		}
 		DAT_0064 = DAT_0064 + -1;
 	} while(-1 < DAT_0064);
@@ -2204,7 +2035,15 @@ void FUN_1766(void)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_1784(void)
+/*
+ * cart_script_vm — cart/script bytecode interpreter (shared LAB_1794 body).
+ *
+ * Guest: FUN_1784 ($1784). Fetches bytes via FUN_19a5; opcode 0xFB and
+ * siblings mutate guest RAM / spawn / timers. Ghidra cloned the shared
+ * LAB_1794 loop into cart_script_vm_19c2/19d1/19e5/1a04 (different prologues).
+ */
+// FUN_1784
+void cart_script_vm(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
@@ -2275,11 +2114,11 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xf1) {
-				FUN_19c2();
+				cart_script_vm_19c2();
 				return;
 			}
 			if((bVar2 < 0xf8) && (0xf3 < bVar2)) {
-				FUN_19d1(bVar2);
+				cart_script_vm_19d1(bVar2);
 				return;
 			}
 			if(bVar2 == 0xfc) {
@@ -2287,11 +2126,11 @@ LAB_1794:
 			}
 			else {
 				if(bVar2 == 0xf3) {
-					FUN_19e5();
+					cart_script_vm_19e5();
 					return;
 				}
 				if(bVar2 == 0xf2) {
-					FUN_1a04();
+					cart_script_vm_1a04();
 					return;
 				}
 				uVar4 = 0xf7 < bVar2;
@@ -2498,7 +2337,12 @@ undefined1 FUN_19a5(void)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_19c2(void)
+/*
+ * cart_script_vm_19c2 — script VM entry: read flag byte, FUN_0968, then LAB_1794.
+ * Guest: FUN_19c2 ($19c2). Same bytecode loop as cart_script_vm.
+ */
+// FUN_19c2
+void cart_script_vm_19c2(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
@@ -2567,11 +2411,11 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xf1) {
-				FUN_19c2();
+				cart_script_vm_19c2();
 				return;
 			}
 			if((bVar2 < 0xf8) && (0xf3 < bVar2)) {
-				FUN_19d1(bVar2);
+				cart_script_vm_19d1(bVar2);
 				return;
 			}
 			if(bVar2 == 0xfc) {
@@ -2579,11 +2423,11 @@ LAB_1794:
 			}
 			else {
 				if(bVar2 == 0xf3) {
-					FUN_19e5();
+					cart_script_vm_19e5();
 					return;
 				}
 				if(bVar2 == 0xf2) {
-					FUN_1a04();
+					cart_script_vm_1a04();
 					return;
 				}
 				uVar4 = 0xf7 < bVar2;
@@ -2704,7 +2548,12 @@ LAB_1821:
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_19d1(char param_1)
+/*
+ * cart_script_vm_19d1 — script VM entry: init a timer/slot from param, then LAB_1794.
+ * Guest: FUN_19d1 ($19d1). Same bytecode loop as cart_script_vm.
+ */
+// FUN_19d1
+void cart_script_vm_19d1(char param_1)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
@@ -2775,11 +2624,11 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xf1) {
-				FUN_19c2();
+				cart_script_vm_19c2();
 				return;
 			}
 			if((bVar2 < 0xf8) && (0xf3 < bVar2)) {
-				FUN_19d1(bVar2);
+				cart_script_vm_19d1(bVar2);
 				return;
 			}
 			if(bVar2 == 0xfc) {
@@ -2787,11 +2636,11 @@ LAB_1794:
 			}
 			else {
 				if(bVar2 == 0xf3) {
-					FUN_19e5();
+					cart_script_vm_19e5();
 					return;
 				}
 				if(bVar2 == 0xf2) {
-					FUN_1a04();
+					cart_script_vm_1a04();
 					return;
 				}
 				uVar4 = 0xf7 < bVar2;
@@ -2912,7 +2761,12 @@ LAB_1821:
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_19e5(void)
+/*
+ * cart_script_vm_19e5 — script VM entry: copy a byte block to $0200 page, then LAB_1794.
+ * Guest: FUN_19e5 ($19e5). Same bytecode loop as cart_script_vm.
+ */
+// FUN_19e5
+void cart_script_vm_19e5(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
@@ -2992,11 +2846,11 @@ LAB_1794:
 				return;
 			}
 			if(bVar5 == 0xf1) {
-				FUN_19c2();
+				cart_script_vm_19c2();
 				return;
 			}
 			if((bVar5 < 0xf8) && (0xf3 < bVar5)) {
-				FUN_19d1(bVar5);
+				cart_script_vm_19d1(bVar5);
 				return;
 			}
 			if(bVar5 == 0xfc) {
@@ -3004,11 +2858,11 @@ LAB_1794:
 			}
 			else {
 				if(bVar5 == 0xf3) {
-					FUN_19e5();
+					cart_script_vm_19e5();
 					return;
 				}
 				if(bVar5 == 0xf2) {
-					FUN_1a04();
+					cart_script_vm_1a04();
 					return;
 				}
 				uVar3 = 0xf7 < bVar5;
@@ -3129,7 +2983,12 @@ LAB_1821:
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_1a04(void)
+/*
+ * cart_script_vm_1a04 — script VM entry: store one byte to slot+0x94, then LAB_1794.
+ * Guest: FUN_1a04 ($1a04). Same bytecode loop as cart_script_vm.
+ */
+// FUN_1a04
+void cart_script_vm_1a04(void)
 
 {
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
@@ -3196,11 +3055,11 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xf1) {
-				FUN_19c2();
+				cart_script_vm_19c2();
 				return;
 			}
 			if((bVar2 < 0xf8) && (0xf3 < bVar2)) {
-				FUN_19d1(bVar2);
+				cart_script_vm_19d1(bVar2);
 				return;
 			}
 			if(bVar2 == 0xfc) {
@@ -3208,11 +3067,11 @@ LAB_1794:
 			}
 			else {
 				if(bVar2 == 0xf3) {
-					FUN_19e5();
+					cart_script_vm_19e5();
 					return;
 				}
 				if(bVar2 == 0xf2) {
-					FUN_1a04();
+					cart_script_vm_1a04();
 					return;
 				}
 				uVar4 = 0xf7 < bVar2;
@@ -3399,62 +3258,9 @@ LAB_1a8c:
 	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
 	// *(undefined2 *)(sVar3 + -1) = 0x515;
-	FUN_07c3();
-	cVar1 = DAT_0010;
-	while(true) {
-		do {
-			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + 1;
-			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < 0) {
-				DAT_005a = 2;
-			}
-			// *(undefined2 *)(sVar3 + -1) = 0x522;
-			FUN_1766();
-			// *(undefined2 *)(sVar3 + -1) = 0x525;
-			FUN_190e();
-			// *(undefined2 *)(sVar3 + -1) = 0x528;
-			FUN_15cc();
-			// *(undefined2 *)(sVar3 + -1) = 0x52b;
-			FUN_12cb();
-			if(DAT_0013 != 0) {
-				if(DAT_0013 == 16) {
-					// *(undefined2 *)(sVar3 + -1) = 0x538;
-					FUN_0968(0);
-				}
-				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == 0) {
-					// *(undefined2 *)(sVar3 + -1) = 0x53f;
-					FUN_0954();
-					// *(undefined2 *)(sVar3 + -1) = 0x542;
-					FUN_0de7();
-					// *(undefined2 *)(sVar3 + -1) = 0x545;
-					FUN_07c3();
-				}
-			}
-			// *(undefined2 *)(sVar3 + -1) = 0x548;
-			FUN_2203();
-			// *(undefined2 *)(sVar3 + -1) = 0x54b;
-			FUN_0b7f();
-			// *(undefined2 *)(sVar3 + -1) = 0x54e;
-			FUN_0576();
-			// *(undefined2 *)(sVar3 + -1) = 0x551;
-			FUN_0619();
-			cVar1 = DAT_0010;
-		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-		// *(undefined2 *)(sVar3 + -1) = 0x55e;
-		FUN_0954();
-		DAT_0010 = 0;
-		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < 0) break;
-		DAT_002f = DAT_0084;
-		// *(undefined2 *)(sVar3 + -1) = 0x56b;
-		FUN_0f53();
-		// *(undefined2 *)(sVar3 + -1) = 0x56e;
-		FUN_07c3();
-		DAT_0013 = 0;
-		cVar1 = DAT_0010;
-	}
+	load_stage();
+	/* LAB_0501 — extracted */
+	main_loop_tick();
 	FUN_0dc2();
 	return;
 }
@@ -3512,62 +3318,9 @@ LAB_1a8c:
 	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
 	// *(undefined2 *)(sVar3 + -1) = 0x515;
-	FUN_07c3();
-	cVar1 = DAT_0010;
-	while(true) {
-		do {
-			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + 1;
-			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < 0) {
-				DAT_005a = 2;
-			}
-			// *(undefined2 *)(sVar3 + -1) = 0x522;
-			FUN_1766();
-			// *(undefined2 *)(sVar3 + -1) = 0x525;
-			FUN_190e();
-			// *(undefined2 *)(sVar3 + -1) = 0x528;
-			FUN_15cc();
-			// *(undefined2 *)(sVar3 + -1) = 0x52b;
-			FUN_12cb();
-			if(DAT_0013 != 0) {
-				if(DAT_0013 == 16) {
-					// *(undefined2 *)(sVar3 + -1) = 0x538;
-					FUN_0968(0);
-				}
-				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == 0) {
-					// *(undefined2 *)(sVar3 + -1) = 0x53f;
-					FUN_0954();
-					// *(undefined2 *)(sVar3 + -1) = 0x542;
-					FUN_0de7();
-					// *(undefined2 *)(sVar3 + -1) = 0x545;
-					FUN_07c3();
-				}
-			}
-			// *(undefined2 *)(sVar3 + -1) = 0x548;
-			FUN_2203();
-			// *(undefined2 *)(sVar3 + -1) = 0x54b;
-			FUN_0b7f();
-			// *(undefined2 *)(sVar3 + -1) = 0x54e;
-			FUN_0576();
-			// *(undefined2 *)(sVar3 + -1) = 0x551;
-			FUN_0619();
-			cVar1 = DAT_0010;
-		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-		// *(undefined2 *)(sVar3 + -1) = 0x55e;
-		FUN_0954();
-		DAT_0010 = 0;
-		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < 0) break;
-		DAT_002f = DAT_0084;
-		// *(undefined2 *)(sVar3 + -1) = 0x56b;
-		FUN_0f53();
-		// *(undefined2 *)(sVar3 + -1) = 0x56e;
-		FUN_07c3();
-		DAT_0013 = 0;
-		cVar1 = DAT_0010;
-	}
+	load_stage();
+	/* LAB_0501 — extracted */
+	main_loop_tick();
 	FUN_0dc2();
 	return;
 }
@@ -3684,8 +3437,8 @@ byte FUN_1cad(byte param_1)
 		return param_1;
 	}
 	uStack0000 = (&DAT_1ce8)[param_1];
-	FUN_36e4((&DAT_1cd9)[param_1], uStack0000, (&DAT_1cca)[param_1]);
-	/* Guest leaves A from FUN_36e4; callers that DEC A expect the index */
+	audio_voice((&DAT_1cd9)[param_1], uStack0000, (&DAT_1cca)[param_1]);
+	/* Guest leaves A from audio_voice; callers that DEC A expect the index */
 	return param_1;
 }
 
@@ -4264,7 +4017,15 @@ void FUN_36c6(void)
 
 
 
-void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3)
+/*
+ * audio_voice — claim a voice slot and start a sound stream.
+ *
+ * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = voice id.
+ * FUN_3763 picks lowest-priority slot; if new priority wins, clear state,
+ * then FUN_382c / FUN_3947 program the channel. PHP/SEI/PLP = IRQ mask.
+ */
+// FUN_36e4
+void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
 	byte slot;

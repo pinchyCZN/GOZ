@@ -66,22 +66,23 @@ shared call chain as one engine, not three copies of "game logic."
 
 MAJOR ENGINES (RENAME TARGETS)
 ------------------------------
-Engine                  Entry                      Size                 Conf
-----------------------  -------------------------  -------------------  ----
-Boot / hardware init    FUN_0400                   ~151 lines           High
-Main gameplay loop      LAB_0501 (inlined)         in FUN_0400/0dc2     High
-Title / game-over       FUN_0dc2                   ~96 lines            High
-Stage / level load      FUN_07c3                   ~107 lines           High
-Menu / attract          FUN_0c4b                   ~116 lines           Med
-Menu navigation UI      FUN_1064                   ~183 lines           Med
-Input / option          FUN_0619 + FUN_0699        ~166 + ~111          High
-Object list walk        FUN_15cc                   ~49 lines            High
-Per-object AI dispatch  FUN_165f                   stub switch          High
-Object pool alloc/free  FUN_33d8/34b1/3420/362a    cluster              High
-Cart stream / script VM FUN_1784 + clones          ~200 x 5             High
-Suzy math / blit setup  FUN_4161/4182/41fe/428d    cluster              Med
-Audio voices            FUN_36e4/3763/382c/3947    cluster              High
-IRQ vector table        FUN_40ca / FUN_40ce        stubs                Med
+Engine                  Entry (new / guest)                 Size                 Conf
+----------------------  ----------------------------------  -------------------  ----
+Boot / hardware init    boot_and_run / FUN_0400             ~151 lines           High
+Main gameplay loop      main_loop_tick / LAB_0501           extracted            High
+Title / game-over       FUN_0dc2                            ~96 lines            High
+Stage / level load      load_stage / FUN_07c3               ~107 lines           High
+Menu / attract          FUN_0c4b                            ~116 lines           Med
+Menu navigation UI      FUN_1064                            ~183 lines           Med
+Input / option          poll_input / FUN_0619 + FUN_0699    ~166 + ~111          High
+Object list walk        update_objects / FUN_15cc           ~49 lines            High
+Per-object AI dispatch  FUN_165f                            stub switch          High
+Object pool alloc/free  FUN_33d8/34b1/3420/362a             cluster              High
+Cart stream / script VM cart_script_vm / FUN_1784+clones    ~200 x 5             High
+Suzy math / blit setup  FUN_4161/4182/41fe/428d             cluster              Med
+Audio voices            audio_voice / FUN_36e4+             cluster              High
+IRQ vector table        FUN_40ca / FUN_40ce                 stubs                Med
+Draw / Suzy handoff     suzy_wait_blit / FUN_0576           small                High
 
 Notes by engine:
 
@@ -152,19 +153,21 @@ LARGEST C BODIES
   FUN_0c4b       116  Menu / mode select
 
 
-SUGGESTED PHASE 1 RENAMES
--------------------------
-Do first:
+PHASE 1 RENAMES (done in goz_pc/goz.c)
+--------------------------------------
   FUN_0400              -> boot_and_run
-  (extract LAB_0501)    -> main_loop_tick
+  LAB_0501 (extracted)  -> main_loop_tick
   FUN_15cc              -> update_objects
   FUN_0576              -> suzy_wait_blit
   FUN_07c3              -> load_stage
-
-Next:
   FUN_0619              -> poll_input
-  FUN_1784 cluster      -> cart_script_vm
-  FUN_36e4 cluster      -> audio_voice
+  FUN_1784              -> cart_script_vm
+  FUN_19c2/19d1/19e5/1a04 -> cart_script_vm_* (LAB_1794 clones)
+  FUN_36e4              -> audio_voice
+
+Each renamed def has // FUN_XXXX above it (Ghidra cross-ref). Complex
+ones also have a block comment. main_loop_tick replaces 7 inlined
+LAB_0501 copies.
 
 
 KEY GLOBALS TO CHASE
