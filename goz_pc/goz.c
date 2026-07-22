@@ -383,6 +383,7 @@ void FUN_1044(byte param_1, byte param_2);
 void FUN_1058(void);
 void FUN_1064(void);
 byte FUN_1156(void);
+void FUN_11a3(void); /* load/transform extents from ($41) into $E8..$EB */
 void FUN_1265(void);
 void FUN_1281(void);
 void FUN_128c(byte param_1);
@@ -417,7 +418,6 @@ void FUN_2203(void);
 void FUN_225e(byte param_1);
 void FUN_2326(void);
 byte FUN_2349(void); /* returns 6502 C: SEC=hit, CLC=miss */
-void FUN_11a3(void); /* load/transform extents from ($41) into $E8..$EB */
 void FUN_2385(void);
 void FUN_23a1(void);
 void FUN_23b6(byte param_1);
@@ -1811,6 +1811,104 @@ byte FUN_1156(void)
 	bVar1 = DAT_0046 ^ DAT_0081;
 	DAT_0081 = DAT_0046;
 	return bVar1 ^ 0xff | DAT_0046;
+}
+
+
+
+/*
+ * FUN_11a3 — load object extents from ($41) into $E8..$EB and clip to
+ * screen space (sets DAT_00ec if off-screen). Guest $11a3.
+ * Called by FUN_2349 after copying $3D/$3E -> $41/$42.
+ */
+// FUN_11a3
+void FUN_11a3(void)
+{
+	byte bVar1;
+	char cVar2;
+	bool bVar3;
+	byte *obj;
+
+	obj = GUEST_PTR(DAT_0041);
+	DAT_00ec = 0;
+	DAT_00e9 = obj[0x1c];
+	DAT_00eb = obj[0x1e];
+	if((obj[0] & 0x20) != 0) {
+		DAT_00e9 = obj[0x1e];
+		DAT_00eb = obj[0x1c];
+	}
+	DAT_00e8 = obj[0x1b];
+	DAT_00ea = obj[0x1d];
+	if((obj[0] & 0x10) != 0) {
+		DAT_00e8 = obj[0x1d];
+		DAT_00ea = obj[0x1b];
+	}
+	DAT_0046 = obj[9] + 99;
+	bVar1 = ~obj[9];
+	DAT_0047 = obj[10] - (((bVar1 & 0x9d | DAT_0046 & 0x9d | DAT_0046 & bVar1) & 0x80) == 0);
+	bVar1 = DAT_0046 - DAT_00e8;
+	bVar3 = ((DAT_00e8 & (~DAT_0046 | bVar1) | bVar1 & ~DAT_0046) & 0x80) == 0;
+	if((bool)DAT_0047 == bVar3) {
+		DAT_00e8 = bVar1;
+		if(199 < bVar1) {
+			DAT_00ec = 1;
+			return;
+		}
+	}
+	else {
+		if(-1 < (char)(DAT_0047 - bVar3)) {
+			DAT_00e8 = bVar1;
+			DAT_00ec = 1;
+			return;
+		}
+		DAT_00e8 = 0;
+	}
+	bVar3 = CARRY1(DAT_0046, DAT_00ea);
+	DAT_00ea = DAT_0046 + DAT_00ea;
+	cVar2 = DAT_0047 + bVar3;
+	if(cVar2 == '\0') {
+		if(DAT_00ea < 200) goto LAB_121e;
+	}
+	else if(cVar2 < '\0') {
+		DAT_00ec = 1;
+		return;
+	}
+	DAT_00ea = 199;
+LAB_121e:
+	DAT_0046 = obj[7];
+	DAT_0047 = obj[8];
+	bVar1 = DAT_0046 - DAT_00eb;
+	bVar3 = ((DAT_00eb & (~DAT_0046 | bVar1) | bVar1 & ~DAT_0046) & 0x80) == 0;
+	if((bool)DAT_0047 == bVar3) {
+		DAT_00eb = bVar1;
+		if(0x9f < bVar1) {
+			DAT_00ec = 1;
+			return;
+		}
+	}
+	else {
+		if(-1 < (char)(DAT_0047 - bVar3)) {
+			DAT_00eb = bVar1;
+			DAT_00ec = 1;
+			return;
+		}
+		DAT_00eb = 0;
+	}
+	bVar1 = DAT_0046 + DAT_00e9;
+	cVar2 = DAT_0047 + CARRY1(DAT_0046, DAT_00e9);
+	if(cVar2 == '\0') {
+		if(bVar1 < 0xa0) {
+			DAT_00e9 = bVar1;
+			DAT_00ec = 0;
+			return;
+		}
+	}
+	else if(cVar2 < '\0') {
+		DAT_00e9 = bVar1;
+		DAT_00ec = 1;
+		return;
+	}
+	DAT_00e9 = 0x9f;
+	return;
 }
 
 
@@ -3590,17 +3688,6 @@ byte FUN_2349(void)
 		}
 	}
 	return 0; /* CLC — miss / gated off */
-}
-
-
-
-/* FUN_11a3 ($11a3) — not yet brought over from Ghidra; stub for link.
- * Reads GoObj at DAT_0041: extents +1B..+1E -> $E8..$EB, applies flags
- * mirror and screen-space adjust into $46/$47. Needed for FUN_2349. */
-// FUN_11a3
-void FUN_11a3(void)
-{
-	return;
 }
 
 
