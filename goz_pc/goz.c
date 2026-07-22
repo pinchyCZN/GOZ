@@ -226,8 +226,8 @@ byte DAT_0036;
 ushort DAT_0037; /* guest object cursor $37/$38 */
 byte DAT_35c9;
 undefined DAT_35f1;
-undefined DAT_003b;
-undefined1 DAT_003c;
+ushort DAT_003b; /* guest ptr $3B/$3C */
+undefined1 DAT_003c; /* hi byte alias; prefer DAT_003b >> 8 */
 char DAT_3688;
 char DAT_3689;
 byte DAT_3a56;
@@ -3954,22 +3954,27 @@ void FUN_3420(undefined1 param_1)
 {
 	undefined1 uVar1;
 	undefined1 in_C;
+	byte *obj;
+	byte *dst;
 
 	FUN_345d(param_1);
 	FUN_34b1();
 	if(!(bool)in_C) {
-		DAT_0039._0_1_ = *(undefined1 *)(DAT_003d + 3);
-		*(char *)(_DAT_00f6 + 3) = (char)DAT_0039;
-		*(undefined1 *)(DAT_003d + 3) = DAT_00f6;
-		uVar1 = *(undefined1 *)(DAT_003d + 4);
-		*(undefined1 *)(_DAT_00f6 + 4) = uVar1;
-		DAT_0039 = CONCAT11(uVar1, (char)DAT_0039);
-		*(undefined1 *)(DAT_003d + 4) = DAT_00f7;
-		*(undefined1 *)(_DAT_00f6 + 0x17) = (undefined1)DAT_003d;
-		*(undefined1 *)(_DAT_00f6 + 0x18) = DAT_003d._1_1_;
-		if(DAT_0039._1_1_ != 0 || (char)DAT_0039 != 0) {
-			*(undefined1 *)(DAT_0039 + 0x17) = DAT_00f6;
-			*(undefined1 *)(DAT_0039 + 0x18) = DAT_00f7;
+		obj = GUEST_PTR(DAT_003d);
+		dst = _DAT_00f6;
+		/* swap next-ptr at +3/+4 between DAT_003d object and _DAT_00f6 */
+		DAT_0039 = CONCAT11((byte)(DAT_0039 >> 8), obj[3]);
+		dst[3] = (byte)DAT_0039;
+		obj[3] = DAT_00f6;
+		uVar1 = obj[4];
+		dst[4] = uVar1;
+		DAT_0039 = CONCAT11(uVar1, (byte)DAT_0039);
+		obj[4] = DAT_00f7;
+		dst[0x17] = (byte)DAT_003d;
+		dst[0x18] = (byte)(DAT_003d >> 8);
+		if(((DAT_0039 >> 8) != 0) || ((byte)DAT_0039 != 0)) {
+			GUEST_PTR(DAT_0039)[0x17] = DAT_00f6;
+			GUEST_PTR(DAT_0039)[0x18] = DAT_00f7;
 		}
 	}
 	return;
@@ -4002,22 +4007,27 @@ void FUN_347d(undefined1 param_1)
 {
 	undefined1 uVar1;
 	undefined1 in_C;
+	byte *obj;
+	byte *dst;
 
 	/* Y = object-type index, same as FUN_3420 -> FUN_345d */
 	FUN_345d(param_1);
 	FUN_34b1();
 	if(!(bool)in_C) {
-		DAT_0039._0_1_ = *(undefined1 *)(DAT_003d + 0x17);
-		*(undefined1 *)(_DAT_00f6 + 0x17) = (undefined1)DAT_0039;
-		*(undefined1 *)(DAT_003d + 0x17) = DAT_00f6;
-		uVar1 = *(undefined1 *)(DAT_003d + 0x18);
-		*(undefined1 *)(_DAT_00f6 + 0x18) = uVar1;
-		DAT_0039 = CONCAT11(uVar1, (undefined1)DAT_0039);
-		*(undefined1 *)(DAT_003d + 0x18) = DAT_00f7;
-		*(undefined1 *)(_DAT_00f6 + 3) = (undefined1)DAT_003d;
-		*(undefined1 *)(DAT_0039 + 3) = DAT_00f6;
-		*(undefined1 *)(_DAT_00f6 + 4) = DAT_003d._1_1_;
-		*(undefined1 *)(DAT_0039 + 4) = DAT_00f7;
+		obj = GUEST_PTR(DAT_003d);
+		dst = _DAT_00f6;
+		/* swap back-link at +0x17/+0x18; write self ptr at +3/+4 */
+		DAT_0039 = CONCAT11((byte)(DAT_0039 >> 8), obj[0x17]);
+		dst[0x17] = (byte)DAT_0039;
+		obj[0x17] = DAT_00f6;
+		uVar1 = obj[0x18];
+		dst[0x18] = uVar1;
+		DAT_0039 = CONCAT11(uVar1, (byte)DAT_0039);
+		obj[0x18] = DAT_00f7;
+		dst[3] = (byte)DAT_003d;
+		GUEST_PTR(DAT_0039)[3] = DAT_00f6;
+		dst[4] = (byte)(DAT_003d >> 8);
+		GUEST_PTR(DAT_0039)[4] = DAT_00f7;
 		return;
 	}
 	return;
@@ -4134,7 +4144,7 @@ void FUN_35f7(void)
 	undefined1 uVar1;
 	undefined1 uStack0000;
 
-	if(((char)DAT_003d == DAT_0021) && (DAT_003d._1_1_ == DAT_0022)) {
+	if(((char)DAT_003d == DAT_0021) && ((char)(DAT_003d >> 8) == DAT_0022)) {
 		DAT_0021 = 0;
 		DAT_0022 = 0;
 		DAT_006b = 200;
@@ -4143,7 +4153,7 @@ void FUN_35f7(void)
 	uStack0000 = *(undefined1 *)(DAT_003d + 3);
 	uVar1 = *(undefined1 *)(DAT_003d + 4);
 	DAT_00f6 = (char)DAT_003d;
-	DAT_00f7 = DAT_003d._1_1_;
+	DAT_00f7 = (char)(DAT_003d >> 8);
 	FUN_362a();
 	DAT_003d = CONCAT11(uVar1, uStack0000);
 	return;
@@ -4156,17 +4166,21 @@ void FUN_35f7(void)
 void FUN_362a(void)
 
 {
-	DAT_0039 = *(short *)(_DAT_00f6 + 0x17);
-	_DAT_003b = *(short *)(_DAT_00f6 + 3);
-	if(*(char *)(_DAT_00f6 + 4) != 0 || *(char *)(_DAT_00f6 + 3) != 0) {
-		*(undefined1 *)(_DAT_003b + 0x17) = *(undefined1 *)(_DAT_00f6 + 0x17);
-		*(undefined1 *)(_DAT_003b + 0x18) = DAT_0039._1_1_;
+	/* Unlink _DAT_00f6 from list: next at +0x17, prev at +3 */
+	DAT_0039 = *(ushort *)(_DAT_00f6 + 0x17);
+	DAT_003b = *(ushort *)(_DAT_00f6 + 3);
+	DAT_003c = (undefined1)(DAT_003b >> 8);
+	if((DAT_003c != 0) || ((byte)DAT_003b != 0)) {
+		GUEST_PTR(DAT_003b)[0x17] = _DAT_00f6[0x17];
+		GUEST_PTR(DAT_003b)[0x18] = (byte)(DAT_0039 >> 8);
 	}
-	*(undefined1 *)(DAT_0039 + 3) = DAT_003b;
-	*(undefined1 *)(DAT_0039 + 4) = DAT_003c;
-	*(undefined1 *)(_DAT_00f6 + 4) = 0xff;
+	GUEST_PTR(DAT_0039)[3] = (byte)DAT_003b;
+	GUEST_PTR(DAT_0039)[4] = DAT_003c;
+	_DAT_00f6[4] = 0xff;
 	DAT_0036 = DAT_0036 + 1;
-	_DAT_00f6 = DAT_0039;
+	_DAT_00f6 = GUEST_PTR(DAT_0039);
+	DAT_00f6 = (byte)DAT_0039;
+	DAT_00f7 = (byte)(DAT_0039 >> 8);
 	return;
 }
 
