@@ -7,7 +7,16 @@ gearlynx/*
 goz_pc/Debug/*
 goz_pc/SDL/*
 goz_pc/.vs/*
-handy
+
+.cursor/rules/*
+
+decompiled/*
+
+Gearlynx_src
+
+
+
+*.state1
 
 *.user
 
