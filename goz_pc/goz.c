@@ -111,9 +111,11 @@ undefined1 DAT_0371;
 undefined1 DAT_00ae;
 byte DAT_006b;
 char DAT_0064;
-undefined DAT_0030;
+ushort DAT_0030;
 byte DAT_004c;
 char DAT_004d;
+/* Ghidra overlays: 16-bit guest pointers through ZP lo/hi pairs */
+undefined1 *_DAT_004c;
 undefined1 DAT_0006;
 byte DAT_0098;
 char DAT_0099;
@@ -121,10 +123,13 @@ ushort DAT_003d;
 undefined1 DAT_1509;
 undefined1 DAT_150a;
 byte DAT_00f6;
-ushort DAT_0054;
 char DAT_00f7;
+undefined1 *_DAT_00f6;
+ushort DAT_0054;
 ushort DAT_0052;
 undefined1 DAT_003f;
+undefined1 DAT_0040;
+undefined1 *_DAT_003f;
 undefined1 DAT_0058;
 undefined1 DAT_0059;
 ushort DAT_0056;
@@ -157,7 +162,6 @@ undefined1 DAT_0089;
 undefined1 DAT_008a;
 undefined1 DAT_008b;
 char DAT_0088;
-undefined1 DAT_0040;
 undefined1 DAT_001d;
 undefined DAT_0fc6;
 char DAT_0029;
@@ -361,7 +365,7 @@ void FUN_23b6(byte param_1);
 void FUN_23ba(byte param_1);
 void FUN_2ff4(void);
 void FUN_33d8(void);
-void FUN_3420(void);
+void FUN_3420(undefined1 param_1);
 void FUN_345d(undefined1 param_1);
 void FUN_347d(void);
 void FUN_34b1(void);
@@ -985,9 +989,10 @@ void FUN_07c3(void)
 	DAT_004f = DAT_0051;
 	FUN_42c9(DAT_002f + -0x61);
 	FUN_4161();
-	DAT_0030._0_1_ = DAT_004e;
-	DAT_0030._1_1_ = DAT_004f;
-	FUN_41d3(1);
+	/* STX/STY DAT_0030 / DAT_0030+1 from DAT_004e/DAT_004f */
+	DAT_0030 = CONCAT11(DAT_004f, DAT_004e);
+	/* A=1, X/Y = DAT_004e/DAT_004f */
+	FUN_41d3(1, DAT_004e, DAT_004f);
 	FUN_15b5(0x9d);
 	cVar1 = -99;
 	do {
@@ -995,7 +1000,7 @@ void FUN_07c3(void)
 		if((DAT_004c - 2 & ~DAT_004c & 0x80) == 0) {
 			DAT_004d = DAT_004d + -1;
 		}
-		_DAT_004c = CONCAT11(DAT_004d, DAT_004c - 2);
+		_DAT_004c = (undefined1 *)CONCAT11(DAT_004d, DAT_004c - 2);
 		cVar1 = cVar1 + -1;
 	} while(cVar1 != 15);
 	DAT_0006 = FUN_19a5();
@@ -1004,7 +1009,8 @@ void FUN_07c3(void)
 	while(true) {
 		cVar1 = FUN_19a5();
 		if(cVar1 == -1) break;
-		FUN_1a4c();
+		/* A = stream byte from FUN_19a5 */
+		FUN_1a4c(cVar1);
 	}
 	DAT_003d = 0x4450;
 	DAT_4453 = 0xf2;
@@ -1012,12 +1018,14 @@ void FUN_07c3(void)
 	DAT_1509 = 0x50;
 	DAT_150a = 0x44;
 	FUN_3420(6);
-	DAT_0054._0_1_ = DAT_00f6;
-	DAT_0054._1_1_ = DAT_00f7;
+	DAT_0054 = CONCAT11(DAT_00f7, DAT_00f6);
 	FUN_3420(2);
-	DAT_0052._0_1_ = DAT_00f6;
-	DAT_0052._1_1_ = DAT_00f7;
+	DAT_0052 = CONCAT11(DAT_00f7, DAT_00f6);
 	FUN_3420(1);
+	/* copy $00F6/$00F7 -> $003F/$0040 */
+	DAT_003f = DAT_00f6;
+	DAT_0040 = DAT_00f7;
+	_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
 	_DAT_003f = _DAT_00f6;
 	FUN_3420(3);
 	DAT_0058 = DAT_00f6;
@@ -1026,13 +1034,13 @@ void FUN_07c3(void)
 	do {
 		if(*(char *)(ushort)(byte)(cVar1 + 0x70) != 0) {
 			FUN_3420(cVar1 + 12);
+			_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
 			*(undefined1 *)(_DAT_00f6 + 0x1f) = 1;
 		}
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	FUN_3420(4);
-	DAT_0056._0_1_ = DAT_00f6;
-	DAT_0056._1_1_ = DAT_00f7;
+	DAT_0056 = CONCAT11(DAT_00f7, DAT_00f6);
 	FUN_1265();
 	DAT_00c8 = 0x9d;
 	DAT_00c9 = 0;
@@ -1042,7 +1050,8 @@ void FUN_07c3(void)
 		*(bool *)(_DAT_003f + 10) = bVar2;
 	}
 	if(DAT_0099 != 0) {
-		FUN_0906();
+		/* X = DAT_0099 */
+		FUN_0906(DAT_0099);
 	}
 	FUN_0906(4);
 	FUN_0576();
@@ -3907,13 +3916,13 @@ LAB_3572:
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_3420(void)
+void FUN_3420(undefined1 param_1)
 
 {
 	undefined1 uVar1;
 	undefined1 in_C;
 
-	FUN_345d();
+	FUN_345d(param_1);
 	FUN_34b1();
 	if(!(bool)in_C) {
 		DAT_0039._0_1_ = *(undefined1 *)(DAT_003d + 3);
