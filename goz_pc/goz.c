@@ -1366,6 +1366,8 @@ void FUN_0dc2(void)
 	short sVar2;
 	char cStack0000;
 
+	/* ASM JMP FUN_0dc2 (e.g. LAB_0572) restarts here — not JSR */
+LAB_0dc2:
 	FUN_07bb();
 	DAT_002f = 2;
 	DAT_00e5 = DAT_00e5 + 1;
@@ -1380,6 +1382,7 @@ void FUN_0dc2(void)
 		FUN_0f9d();
 		cVar1 = cStack0000 + -1;
 	} while(cVar1 != 0);
+	/* JMP LAB_0501 — shared main loop (inlined by Ghidra) */
 	while(DAT_007c == 11) {
 		cVar1 = 3;
 		do {
@@ -1449,8 +1452,8 @@ void FUN_0dc2(void)
 		DAT_0013 = 0;
 		cVar1 = DAT_0010;
 	}
-	FUN_0dc2();
-	return;
+	/* LAB_0572: JMP FUN_0dc2 — tail restart, not recursive JSR */
+	goto LAB_0dc2;
 }
 
 
