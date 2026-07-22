@@ -7,12 +7,16 @@ typedef unsigned short *pointer16;
 typedef unsigned short ushort;
 typedef unsigned char bool;
 #define true 1
+/* Ghidra: function type for indirect calls / jump tables */
+typedef void code(void);
 /* Ghidra: pack high,low bytes into a 16-bit word */
 #define CONCAT11(hi, lo) ((ushort)((((ushort)(byte)(hi)) << 8) | (byte)(lo)))
 /* Ghidra: carry out of unsigned 8-bit addition */
 #define CARRY1(x, y) ((byte)(((ushort)(byte)(x) + (byte)(y)) >> 8))
 /* Guest 16-bit addr used as pointer (Phase 0 scaffolding only) */
 #define GUEST_PTR(addr) ((byte *)(ushort)(addr))
+#define GUEST_LO(p) ((byte)(ushort)(unsigned)(p))
+#define GUEST_HI(p) ((byte)((ushort)(unsigned)(p) >> 8))
 
 byte DAT_36a8;
 byte DAT_fc92;
@@ -391,7 +395,7 @@ void FUN_3b16(void);
 void FUN_3b29(byte param_1);
 void FUN_40ca(byte param_1);
 void FUN_40ce(void);
-void FUN_4161(void);
+void FUN_4161(byte param_1, undefined1 param_2, byte param_3);
 void FUN_4182(byte param_1, undefined1 param_2, byte param_3);
 void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3);
 void FUN_41fe(void);
@@ -993,8 +997,11 @@ void FUN_07c3(void)
 	FUN_33d8();
 	DAT_004e = DAT_0050;
 	DAT_004f = DAT_0051;
-	FUN_42c9(DAT_002f + -0x61);
-	FUN_4161();
+	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
+	{
+		byte x_42c9 = FUN_42c9(DAT_002f + -0x61);
+		FUN_4161(DAT_4312, x_42c9, DAT_4313);
+	}
 	/* STX/STY DAT_0030 / DAT_0030+1 from DAT_004e/DAT_004f */
 	DAT_0030 = CONCAT11(DAT_004f, DAT_004e);
 	/* A=1, X/Y = DAT_004e/DAT_004f */
@@ -3351,8 +3358,9 @@ void FUN_1a4c(char param_1)
 	if(_DAT_004c[1] != 0) {
 		return;
 	}
-	FUN_42c9(DAT_00e2 + 1);
-	FUN_4161();
+	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
+	bVar2 = FUN_42c9(DAT_00e2 + 1);
+	FUN_4161(DAT_4312, bVar2, DAT_4313);
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
 	bVar2 = DAT_004f;
@@ -3463,8 +3471,9 @@ void FUN_1a58(void)
 	short sVar3;
 	bool bVar4;
 
-	FUN_42c9(DAT_00e2 + 1);
-	FUN_4161();
+	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
+	bVar2 = FUN_42c9(DAT_00e2 + 1);
+	FUN_4161(DAT_4312, bVar2, DAT_4313);
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
 	bVar2 = DAT_004f;
@@ -4364,7 +4373,7 @@ void FUN_382c(byte param_1)
 				(cVar2 = (&DAT_3a16)[param_1] + -1, (&DAT_3a16)[param_1] = cVar2, cVar2 == 0)))) {
 				if(((&DAT_3a02)[param_1] & 0x80) != 0) {
 					(&DAT_3a1a)[param_1] = (byte)DAT_00f8;
-					(&DAT_3a1e)[param_1] = DAT_00f8._1_1_;
+					(&DAT_3a1e)[param_1] = GUEST_HI(DAT_00f8);
 					(&DAT_3a16)[param_1] = DAT_00f8[4];
 					break;
 				}
@@ -4383,7 +4392,7 @@ LAB_388f:
 			(cVar2 = (&DAT_3a22)[param_1] + -1, (&DAT_3a22)[param_1] = cVar2, cVar2 == 0)))) {
 			if(((&DAT_3a02)[param_1] & 0x20) != 0) {
 				(&DAT_3a26)[param_1] = (byte)DAT_00f8;
-				(&DAT_3a2a)[param_1] = DAT_00f8._1_1_;
+				(&DAT_3a2a)[param_1] = GUEST_HI(DAT_00f8);
 				(&DAT_3a22)[param_1] = DAT_00f8[bVar3];
 LAB_38cd:
 				bVar3 = bVar3 + 1;
@@ -4417,7 +4426,7 @@ LAB_38cd:
 			if(((&DAT_39fe)[param_1] & 1) == 0) {
 				bVar4 = CARRY1(bVar3, (byte)DAT_00f8);
 				(&DAT_3a4a)[param_1] = bVar3 + (byte)DAT_00f8;
-				(&DAT_3a4e)[param_1] = DAT_00f8._1_1_ + bVar4;
+				(&DAT_3a4e)[param_1] = GUEST_HI(DAT_00f8) + bVar4;
 				(&DAT_3a06)[param_1] = DAT_00f8[bVar3];
 				(&DAT_3a0a)[param_1] = DAT_00f8[(byte)(bVar3 + 1)];
 				return;
@@ -4520,7 +4529,8 @@ void FUN_3b16(void)
 	bVar1 = 3;
 	do {
 		if((&DAT_3f34)[bVar1] != 0) {
-			FUN_3b29();
+			/* X = channel index */
+			FUN_3b29(bVar1);
 		}
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
@@ -4542,9 +4552,16 @@ void FUN_3b29(byte param_1)
 void FUN_40ca(byte param_1)
 
 {
+	ushort target;
+
 	// WARNING: Could not recover jumptable at 0x40ca. Too many branches
-	// WARNING: Treating indirect jump as call
-	(**(code **)(&DAT_0372 + param_1))();
+	/* Guest: JMP (DAT_0372,X) — word vector table at $0372 */
+	target = *(ushort *)((byte *)&DAT_0372 + param_1);
+	switch(target) {
+	default:
+		/* TODO: case 0x0612: ...; case 0x40e8: ...; case 0x3b36: ...; */
+		break;
+	}
 	return;
 }
 
@@ -4562,22 +4579,24 @@ void FUN_40ce(void)
 
 
 
-void FUN_4161(void)
+void FUN_4161(byte param_1, undefined1 param_2, byte param_3)
 
 {
 	byte bVar1;
 	byte bVar2;
 
-	FUN_4182();
+	/* entry A/X/Y from FUN_42c9 */
+	FUN_4182(param_1, param_2, param_3);
 	DAT_4157 = 0xf7;
 	DAT_4158 = 0xff;
 	DAT_0000 = 0x59;
 	DAT_0001 = 0x41;
 	FUN_41fe();
+	/* fall into FUN_4182 with X/A/Y = DAT_4159/415a/415b */
 	DAT_4156 = DAT_4159;
 	DAT_4154 = DAT_415a;
 	DAT_4155 = DAT_415b;
-	FUN_428d();
+	FUN_428d(DAT_4156);
 	bVar1 = DAT_4155 ^ 0xff;
 	bVar2 = DAT_4154 ^ 0xff;
 	do {
@@ -4604,7 +4623,7 @@ void FUN_4182(byte param_1, undefined1 param_2, byte param_3)
 	DAT_4154 = param_1;
 	DAT_4155 = param_3;
 	DAT_4156 = param_2;
-	FUN_428d();
+	FUN_428d(param_2);
 	bVar1 = DAT_4155 ^ 0xff;
 	bVar2 = DAT_4154 ^ 0xff;
 	do {
@@ -4736,23 +4755,31 @@ void FUN_428d(byte param_1)
 
 
 
+/* returns X; A/Y left in DAT_4312 / DAT_4313 for FUN_4161 */
 byte FUN_42c9(char param_1)
 
 {
-	bool bVar1;
+	byte x;
+	ushort sum;
+	ushort v;
 
 	param_1 = param_1 + 1;
+	x = 1;
 	DAT_4312 = 0;
 	DAT_4313 = 0;
 	while(param_1 = param_1 + -1, param_1 != 0) {
-		bVar1 = 0xf7 < DAT_4312;
-		DAT_4312 = DAT_4312 + 8;
-		DAT_4313 = DAT_4313 + bVar1;
-		if(((DAT_4313 & (1 - DAT_4313 | 0xfe) | 1 - DAT_4313 & 0xfe) & 0x80) == 0) {
-			DAT_4313 = DAT_4313 - 3;
+		sum = (ushort)DAT_4312 + 8;
+		DAT_4312 = (byte)sum;
+		DAT_4313 = DAT_4313 + (byte)(sum >> 8);
+		/* wrap when value > $01FF */
+		if(CONCAT11(DAT_4313, DAT_4312) > 0x01ff) {
+			v = CONCAT11(DAT_4313, DAT_4312) - 0x200;
+			DAT_4312 = (byte)v;
+			DAT_4313 = (byte)(v >> 8);
+			x = x + 1;
 		}
 	}
-	return DAT_4312;
+	return x;
 }
 
 
