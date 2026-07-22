@@ -378,7 +378,7 @@ void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
 void FUN_345d(undefined1 param_1);
 void FUN_347d(undefined1 param_1);
-void FUN_34b1(void);
+byte FUN_34b1(void); /* returns 6502 C: SEC=fail, CLC=ok */
 void FUN_35f7(void);
 void FUN_362a(void);
 void FUN_366b(void);
@@ -3962,13 +3962,12 @@ void FUN_3420(undefined1 param_1)
 
 {
 	undefined1 uVar1;
-	undefined1 in_C;
 	byte *obj;
 	byte *dst;
 
 	FUN_345d(param_1);
-	FUN_34b1();
-	if(!(bool)in_C) {
+	/* FUN_34b1 returns C: BCS skip link on alloc fail */
+	if(FUN_34b1() == 0) {
 		obj = GUEST_PTR(DAT_003d);
 		dst = _DAT_00f6;
 		/* swap next-ptr at +3/+4 between DAT_003d object and _DAT_00f6 */
@@ -4015,14 +4014,13 @@ void FUN_347d(undefined1 param_1)
 
 {
 	undefined1 uVar1;
-	undefined1 in_C;
 	byte *obj;
 	byte *dst;
 
 	/* Y = object-type index, same as FUN_3420 -> FUN_345d */
 	FUN_345d(param_1);
-	FUN_34b1();
-	if(!(bool)in_C) {
+	/* FUN_34b1 returns C: BCS skip link on alloc fail */
+	if(FUN_34b1() == 0) {
 		obj = GUEST_PTR(DAT_003d);
 		dst = _DAT_00f6;
 		/* swap back-link at +0x17/+0x18; write self ptr at +3/+4 */
@@ -4044,9 +4042,8 @@ void FUN_347d(undefined1 param_1)
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
-void FUN_34b1(void)
+/* Returns 6502 C: SEC=1 pool exhausted, CLC=0 object allocated at _DAT_00f6. */
+byte FUN_34b1(void)
 
 {
 	ushort uVar1;
@@ -4060,8 +4057,8 @@ void FUN_34b1(void)
 	byte *src;
 
 	if(DAT_0036 < (byte)(&DAT_35f1)[DAT_35f6]) {
-		_DAT_00f6 = (undefined1 *)((ushort)_DAT_00f6 & 0xff);
-		return;
+		_DAT_00f6 = (undefined1 *)((ushort)_DAT_00f6 & 0xff); /* STZ DAT_00f7 */
+		return 1; /* SEC — LAB_35c5 */
 	}
 	do {
 		DAT_0037 = DAT_0037 + 0x27;
@@ -4097,7 +4094,7 @@ void FUN_34b1(void)
 			if(bVar6 == 0xff) {
 				_DAT_00f6 = GUEST_PTR(DAT_0037);
 				DAT_0036 = DAT_0036 - 1;
-				return;
+				return 0; /* CLC — LAB_35b9 */
 			}
 			bVar4 = bVar6 & 0xf0;
 			if(bVar4 != 0xf0) break;
