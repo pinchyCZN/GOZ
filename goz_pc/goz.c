@@ -4269,22 +4269,15 @@ void FUN_36e4(undefined1 param_1, byte param_2, undefined1 param_3)
 {
 	byte slot;
 	byte bVar2;
-	char in_N;
-	char in_V;
-	char in_B;
-	char in_D;
-	char in_I;
-	char in_Z;
-	byte in_C;
-	byte bStack0000;
 	ushort addr;
 
-	bStack0000 = in_N << 7 | 0x20U | in_V << 6 | in_B << 4 | in_D << 3 | in_I << 2 | in_Z << 1 | in_C;
+	/* Guest: PHP / SEI … PLP — save IRQ mask around audio claim; no-op on PC */
 	/* A/X -> $F8/$F9; Y = voice id for FUN_3763; X out = free slot */
 	addr = CONCAT11(param_2, param_1);
 	DAT_00f8 = (undefined1 *)addr;
 	slot = FUN_3763(param_3);
-	if(!(bool)in_C) {
+	/* FUN_3763 ends CMP priority vs slot: BCS claim, BCC abort */
+	if(param_3 < (&DAT_39b9)[slot]) {
 		return;
 	}
 	(&DAT_39b9)[slot] = param_3;
@@ -4513,16 +4506,8 @@ void FUN_3b16(void)
 
 {
 	byte bVar1;
-	char in_N;
-	char in_V;
-	char in_B;
-	char in_D;
-	char in_I;
-	char in_Z;
-	byte in_C;
-	byte bStack0000;
 
-	bStack0000 = in_N << 7 | 0x20U | in_V << 6 | in_B << 4 | in_D << 3 | in_I << 2 | in_Z << 1 | in_C;
+	/* Guest: PHP / SEI … PLP — IRQ mask save; no-op on PC */
 	bVar1 = 3;
 	do {
 		if((&DAT_3f34)[bVar1] != 0) {
