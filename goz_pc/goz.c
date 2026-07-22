@@ -14,7 +14,7 @@ byte DAT_36a8;
 byte DAT_fc92;
 byte DAT_36aa;
 byte DAT_fd8b;
-pointer16 IRQ;
+ushort IRQ; /* $FFFE/$FFFF IRQ vector (guest); not used as host IRQ yet */
 byte DAT_36ab;
 byte DAT_fd8a;
 undefined1 DAT_fd8c;
@@ -42,6 +42,9 @@ undefined1 DAT_36ae;
 undefined1 DAT_36b3;
 undefined1 DAT_36af;
 char DAT_0000;
+char DAT_0001;
+/* Ghidra overlay: 16-bit view / pointer through ZP $00/$01 */
+undefined1 *_DAT_0000;
 undefined1 DAT_fc04;
 undefined1 DAT_fc06;
 byte DAT_fd92;
@@ -270,7 +273,6 @@ undefined1 DAT_0377;
 undefined1 DAT_4152;
 char DAT_4157;
 char DAT_4158;
-char DAT_0001;
 undefined1 DAT_4159;
 byte DAT_415a;
 byte DAT_415b;
@@ -385,6 +387,7 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3);
 void FUN_41fe(void);
 void FUN_428d(byte param_1);
 byte FUN_42c9(char param_1);
+#pragma warning(disable:4101)
 
 void FUN_0400(void)
 
@@ -409,12 +412,11 @@ void FUN_0400(void)
 	DAT_36ab = 10;
 	DAT_fd8a = 10;
 	DAT_fd8c = 4;
-	uVar5 = (undefined1)((ushort)&stack0x0000 >> 8);
-	sVar3 = CONCAT11(uVar5, 0xff);
+	// uVar5 = (undefined1)((ushort)&stack0x0000 >> 8);
+	// sVar3 = CONCAT11(uVar5, 0xff);
 	DAT_00de = 0;
 	DAT_fff9 = DAT_fff9 | 8;
-	IRQ._0_1_ = 0xaf;
-	IRQ._1_1_ = 0x40;
+	IRQ = 0x40af; /* guest IRQ vector -> FUN_40af */
 	bVar1 = 0xf;
 	do {
 		(&DAT_0372)[bVar1] = 6;
@@ -422,7 +424,7 @@ void FUN_0400(void)
 		bVar1 = bVar1 - 2;
 	} while(-1 < (char)bVar1);
 	DAT_40cd = 0;
-	*(undefined2 *)(sVar3 + -1) = 0x45a;
+	// *(undefined2 *)(sVar3 + -1) = 0x45a;
 	FUN_3a58();
 	DAT_fc0a = 0x18;
 	DAT_fc0b = 0xe0;
@@ -434,7 +436,7 @@ void FUN_0400(void)
 	DAT_fd09 = 0x9f;
 	DAT_fd93 = 0x29;
 	DAT_36a9 = 0xc;
-	*(undefined2 *)(sVar3 + -1) = 0x48f;
+	// *(undefined2 *)(sVar3 + -1) = 0x48f;
 	FUN_40ce();
 	DAT_fc83 = 0xf3;
 	DAT_fc28 = 0x7f;
@@ -452,12 +454,14 @@ void FUN_0400(void)
 	DAT_36b3 = 0xc0;
 	DAT_36af = 0xc0;
 	DAT_36b4 = 0;
-	_DAT_0000 = 800;
-	bVar1 = 0x1f;
-	do {
-		*(undefined1 *)(bVar1 - 0x260) = *(undefined1 *)(_DAT_0000 + (ushort)bVar1);
-		bVar1 = bVar1 - 1;
-	} while(-1 < (char)bVar1);
+	/* Guest: copy 32 bytes from $0320 -> Mikey color regs $FDA0..$FDBF.
+	   Dest uses ushort wrap (bVar1 - 0x260). Stub until MMIO/palette exists. */
+	// _DAT_0000 = (undefined1 *)800;
+	// bVar1 = 0x1f;
+	// do {
+	// 	*(undefined1 *)(ushort)(bVar1 - 0x260) = _DAT_0000[(ushort)bVar1];
+	// 	bVar1 = bVar1 - 1;
+	// } while(-1 < (char)bVar1);
 	DAT_fc04 = 0;
 	DAT_fc05 = 0;
 	DAT_fc06 = 0;
@@ -465,72 +469,72 @@ void FUN_0400(void)
 	DAT_36a9 = DAT_36a9 | 1;
 	DAT_fd92 = DAT_36a9;
 	do {
-		cVar2 = '\x03';
+		cVar2 = 3;
 		do {
 			*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = 0;
 			cVar2 = cVar2 + -1;
 		} while(-1 < cVar2);
-	} while(DAT_007c == '\v');
-	sVar4 = CONCAT11(uVar5, 0xff);
-	*(undefined2 *)(sVar4 + -1) = 0x50f;
+	} while(DAT_007c == 11);
+	// sVar4 = CONCAT11(uVar5, 0xff);
+	// *(undefined2 *)(sVar4 + -1) = 0x50f;
 	FUN_0765();
-	*(undefined2 *)(sVar4 + -1) = 0x512;
+	// *(undefined2 *)(sVar4 + -1) = 0x512;
 	FUN_0c4b();
-	*(undefined2 *)(sVar4 + -1) = 0x515;
+	// *(undefined2 *)(sVar4 + -1) = 0x515;
 	FUN_07c3();
 	cVar2 = DAT_0010;
 	while(true) {
 		do {
 			DAT_0010 = cVar2;
-			DAT_0008 = DAT_0008 + '\x01';
+			DAT_0008 = DAT_0008 + 1;
 			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < '\0') {
-				DAT_005a = '\x02';
+			if(DAT_005a < 0) {
+				DAT_005a = 2;
 			}
-			*(undefined2 *)(sVar4 + -1) = 0x522;
+			// *(undefined2 *)(sVar4 + -1) = 0x522;
 			FUN_1766();
-			*(undefined2 *)(sVar4 + -1) = 0x525;
+			// *(undefined2 *)(sVar4 + -1) = 0x525;
 			FUN_190e();
-			*(undefined2 *)(sVar4 + -1) = 0x528;
+			// *(undefined2 *)(sVar4 + -1) = 0x528;
 			FUN_15cc();
-			*(undefined2 *)(sVar4 + -1) = 0x52b;
+			// *(undefined2 *)(sVar4 + -1) = 0x52b;
 			FUN_12cb();
-			if(DAT_0013 != '\0') {
-				if(DAT_0013 == '\x10') {
-					*(undefined2 *)(sVar4 + -1) = 0x538;
+			if(DAT_0013 != 0) {
+				if(DAT_0013 == 16) {
+					// *(undefined2 *)(sVar4 + -1) = 0x538;
 					FUN_0968(0);
 				}
 				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == '\0') {
-					*(undefined2 *)(sVar4 + -1) = 0x53f;
+				if(DAT_0013 == 0) {
+					// *(undefined2 *)(sVar4 + -1) = 0x53f;
 					FUN_0954();
-					*(undefined2 *)(sVar4 + -1) = 0x542;
+					// *(undefined2 *)(sVar4 + -1) = 0x542;
 					FUN_0de7();
-					*(undefined2 *)(sVar4 + -1) = 0x545;
+					// *(undefined2 *)(sVar4 + -1) = 0x545;
 					FUN_07c3();
 				}
 			}
-			*(undefined2 *)(sVar4 + -1) = 0x548;
+			// *(undefined2 *)(sVar4 + -1) = 0x548;
 			FUN_2203();
-			*(undefined2 *)(sVar4 + -1) = 0x54b;
+			// *(undefined2 *)(sVar4 + -1) = 0x54b;
 			FUN_0b7f();
-			*(undefined2 *)(sVar4 + -1) = 0x54e;
+			// *(undefined2 *)(sVar4 + -1) = 0x54e;
 			FUN_0576();
-			*(undefined2 *)(sVar4 + -1) = 0x551;
+			// *(undefined2 *)(sVar4 + -1) = 0x551;
 			FUN_0619();
 			cVar2 = DAT_0010;
-		} while((DAT_0010 == '\0') || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-		*(undefined2 *)(sVar4 + -1) = 0x55e;
+		} while((DAT_0010 == 0) || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+		// *(undefined2 *)(sVar4 + -1) = 0x55e;
 		FUN_0954();
-		DAT_0010 = '\0';
+		DAT_0010 = 0;
 		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < '\0') break;
+		if(DAT_0082 < 0) break;
 		DAT_002f = DAT_0084;
-		*(undefined2 *)(sVar4 + -1) = 0x56b;
+		// *(undefined2 *)(sVar4 + -1) = 0x56b;
 		FUN_0f53();
-		*(undefined2 *)(sVar4 + -1) = 0x56e;
+		// *(undefined2 *)(sVar4 + -1) = 0x56e;
 		FUN_07c3();
-		DAT_0013 = '\0';
+		DAT_0013 = 0;
 		cVar2 = DAT_0010;
 	}
 	FUN_0dc2();
@@ -545,14 +549,28 @@ void FUN_0400(void)
 // WARNING: Removing unreachable block (RAM,0x0608)
 // WARNING: Removing unreachable block (RAM,0x0610)
 // WARNING: Removing unreachable block (RAM,0x0612)
-
+/*
+ * FUN_0576 — Suzy blit / display handoff (NOT vblank).
+ *
+ * DAT_fc92 is Suzy SPRSYS ($FC92). Bit 0 (SPRITEWORKING) is set while the
+ * sprite engine is painting; this routine busy-waits until that bit clears.
+ *
+ * Real 65C02 at $0576 (main_menu.bin) does more than Ghidra kept:
+ *   - Program Suzy offsets / bases (HOFF $FC06/7, VIDBAS $FC10/11, etc.)
+ *   - STZ $FD90 (SDONEACK), kick SPRCTL1 ($FC91), STZ $FD91 (CPUSLEEP)
+ *   - Poll SPRSYS bit0 (LDA $FC92 / LSR / BCS) until sprites finish
+ *   - Flip buffer state ($36AC/$36AD/$36B4), optional palette copy -> $FDA0
+ *   - RTS
+ * The exported `do {} while(true)` is a decompiler artifact of CPUSLEEP /
+ * flow after the Suzy wait — not an intentional hang.
+ */
 void FUN_0576(void)
 
 {
 	do {
 	} while((bool)(DAT_fc92 & 1));
-	do {
-	} while(true);
+	//do {
+	//} while(true);
 }
 
 
@@ -572,16 +590,16 @@ void FUN_0619(void)
 
 	bVar4 = FUN_0715();
 	if((bVar4 & 1) != 0) {
-		cVar5 = '\x04';
+		cVar5 = 4;
 		do {
 			in_stack_00000000 = cVar5;
 			FUN_0576();
 			FUN_0699();
-			if(in_C != '\0') {
+			if(in_C != 0) {
 				return;
 			}
 			cVar5 = in_stack_00000000 + -1;
-			in_C = '\0';
+			in_C = 0;
 		} while(-1 < cVar5);
 		FUN_3b16();
 		uVar3 = DAT_fdbc;
@@ -631,73 +649,73 @@ void FUN_0619(void)
 				do {
 					FUN_0576();
 				} while((DAT_fcb0 & 8) != 0);
-				while(DAT_007c == '\v') {
-					cVar5 = '\x03';
+				while(DAT_007c == 11) {
+					cVar5 = 3;
 					do {
 						*(undefined1 *)(ushort)(byte)(cVar5 + 0x7c) = 0;
 						cVar5 = cVar5 + -1;
 					} while(-1 < cVar5);
 				}
-				sVar6 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-				*(undefined2 *)(sVar6 + -1) = 0x50f;
+				// sVar6 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+				// *(undefined2 *)(sVar6 + -1) = 0x50f;
 				FUN_0765();
-				*(undefined2 *)(sVar6 + -1) = 0x512;
+				// *(undefined2 *)(sVar6 + -1) = 0x512;
 				FUN_0c4b();
-				*(undefined2 *)(sVar6 + -1) = 0x515;
+				// *(undefined2 *)(sVar6 + -1) = 0x515;
 				FUN_07c3();
 				cVar5 = DAT_0010;
 				while(true) {
 					do {
 						DAT_0010 = cVar5;
-						DAT_0008 = DAT_0008 + '\x01';
+						DAT_0008 = DAT_0008 + 1;
 						DAT_005a = DAT_005a + -1;
-						if(DAT_005a < '\0') {
-							DAT_005a = '\x02';
+						if(DAT_005a < 0) {
+							DAT_005a = 2;
 						}
-						*(undefined2 *)(sVar6 + -1) = 0x522;
+						// *(undefined2 *)(sVar6 + -1) = 0x522;
 						FUN_1766();
-						*(undefined2 *)(sVar6 + -1) = 0x525;
+						// *(undefined2 *)(sVar6 + -1) = 0x525;
 						FUN_190e();
-						*(undefined2 *)(sVar6 + -1) = 0x528;
+						// *(undefined2 *)(sVar6 + -1) = 0x528;
 						FUN_15cc();
-						*(undefined2 *)(sVar6 + -1) = 0x52b;
+						// *(undefined2 *)(sVar6 + -1) = 0x52b;
 						FUN_12cb();
-						if(DAT_0013 != '\0') {
-							if(DAT_0013 == '\x10') {
-								*(undefined2 *)(sVar6 + -1) = 0x538;
+						if(DAT_0013 != 0) {
+							if(DAT_0013 == 16) {
+								// *(undefined2 *)(sVar6 + -1) = 0x538;
 								FUN_0968(0);
 							}
 							DAT_0013 = DAT_0013 + -1;
-							if(DAT_0013 == '\0') {
-								*(undefined2 *)(sVar6 + -1) = 0x53f;
+							if(DAT_0013 == 0) {
+								// *(undefined2 *)(sVar6 + -1) = 0x53f;
 								FUN_0954();
-								*(undefined2 *)(sVar6 + -1) = 0x542;
+								// *(undefined2 *)(sVar6 + -1) = 0x542;
 								FUN_0de7();
-								*(undefined2 *)(sVar6 + -1) = 0x545;
+								// *(undefined2 *)(sVar6 + -1) = 0x545;
 								FUN_07c3();
 							}
 						}
-						*(undefined2 *)(sVar6 + -1) = 0x548;
+						// *(undefined2 *)(sVar6 + -1) = 0x548;
 						FUN_2203();
-						*(undefined2 *)(sVar6 + -1) = 0x54b;
+						// *(undefined2 *)(sVar6 + -1) = 0x54b;
 						FUN_0b7f();
-						*(undefined2 *)(sVar6 + -1) = 0x54e;
+						// *(undefined2 *)(sVar6 + -1) = 0x54e;
 						FUN_0576();
-						*(undefined2 *)(sVar6 + -1) = 0x551;
+						// *(undefined2 *)(sVar6 + -1) = 0x551;
 						FUN_0619();
 						cVar5 = DAT_0010;
-					} while((DAT_0010 == '\0') || (cVar5 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-					*(undefined2 *)(sVar6 + -1) = 0x55e;
+					} while((DAT_0010 == 0) || (cVar5 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+					// *(undefined2 *)(sVar6 + -1) = 0x55e;
 					FUN_0954();
-					DAT_0010 = '\0';
+					DAT_0010 = 0;
 					DAT_0082 = DAT_0082 + -1;
-					if(DAT_0082 < '\0') break;
+					if(DAT_0082 < 0) break;
 					DAT_002f = DAT_0084;
-					*(undefined2 *)(sVar6 + -1) = 0x56b;
+					// *(undefined2 *)(sVar6 + -1) = 0x56b;
 					FUN_0f53();
-					*(undefined2 *)(sVar6 + -1) = 0x56e;
+					// *(undefined2 *)(sVar6 + -1) = 0x56e;
 					FUN_07c3();
-					DAT_0013 = '\0';
+					DAT_0013 = 0;
 					cVar5 = DAT_0010;
 				}
 				FUN_0dc2();
@@ -716,7 +734,7 @@ LAB_06a7:
 	}
 	bVar4 = FUN_06ff();
 	if((bVar4 & 4) != 0) {
-		cVar5 = '\x04';
+		cVar5 = 4;
 		do {
 			in_stack_00000000 = cVar5;
 			FUN_0576();
@@ -741,7 +759,7 @@ void FUN_0699(void)
 	if((DAT_fcb1 & 1) == 0) {
 		bVar1 = FUN_06ff();
 		if((bVar1 & 4) != 0) {
-			cVar2 = '\x04';
+			cVar2 = 4;
 			do {
 				in_stack_00000000 = cVar2;
 				FUN_0576();
@@ -760,73 +778,73 @@ void FUN_0699(void)
 		do {
 			FUN_0576();
 		} while((DAT_fcb0 & 8) != 0);
-		while(DAT_007c == '\v') {
-			cVar2 = '\x03';
+		while(DAT_007c == 11) {
+			cVar2 = 3;
 			do {
 				*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = 0;
 				cVar2 = cVar2 + -1;
 			} while(-1 < cVar2);
 		}
-		sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-		*(undefined2 *)(sVar3 + -1) = 0x50f;
+		// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+		// *(undefined2 *)(sVar3 + -1) = 0x50f;
 		FUN_0765();
-		*(undefined2 *)(sVar3 + -1) = 0x512;
+		// *(undefined2 *)(sVar3 + -1) = 0x512;
 		FUN_0c4b();
-		*(undefined2 *)(sVar3 + -1) = 0x515;
+		// *(undefined2 *)(sVar3 + -1) = 0x515;
 		FUN_07c3();
 		cVar2 = DAT_0010;
 		while(true) {
 			do {
 				DAT_0010 = cVar2;
-				DAT_0008 = DAT_0008 + '\x01';
+				DAT_0008 = DAT_0008 + 1;
 				DAT_005a = DAT_005a + -1;
-				if(DAT_005a < '\0') {
-					DAT_005a = '\x02';
+				if(DAT_005a < 0) {
+					DAT_005a = 2;
 				}
-				*(undefined2 *)(sVar3 + -1) = 0x522;
+				// *(undefined2 *)(sVar3 + -1) = 0x522;
 				FUN_1766();
-				*(undefined2 *)(sVar3 + -1) = 0x525;
+				// *(undefined2 *)(sVar3 + -1) = 0x525;
 				FUN_190e();
-				*(undefined2 *)(sVar3 + -1) = 0x528;
+				// *(undefined2 *)(sVar3 + -1) = 0x528;
 				FUN_15cc();
-				*(undefined2 *)(sVar3 + -1) = 0x52b;
+				// *(undefined2 *)(sVar3 + -1) = 0x52b;
 				FUN_12cb();
-				if(DAT_0013 != '\0') {
-					if(DAT_0013 == '\x10') {
-						*(undefined2 *)(sVar3 + -1) = 0x538;
+				if(DAT_0013 != 0) {
+					if(DAT_0013 == 16) {
+						// *(undefined2 *)(sVar3 + -1) = 0x538;
 						FUN_0968(0);
 					}
 					DAT_0013 = DAT_0013 + -1;
-					if(DAT_0013 == '\0') {
-						*(undefined2 *)(sVar3 + -1) = 0x53f;
+					if(DAT_0013 == 0) {
+						// *(undefined2 *)(sVar3 + -1) = 0x53f;
 						FUN_0954();
-						*(undefined2 *)(sVar3 + -1) = 0x542;
+						// *(undefined2 *)(sVar3 + -1) = 0x542;
 						FUN_0de7();
-						*(undefined2 *)(sVar3 + -1) = 0x545;
+						// *(undefined2 *)(sVar3 + -1) = 0x545;
 						FUN_07c3();
 					}
 				}
-				*(undefined2 *)(sVar3 + -1) = 0x548;
+				// *(undefined2 *)(sVar3 + -1) = 0x548;
 				FUN_2203();
-				*(undefined2 *)(sVar3 + -1) = 0x54b;
+				// *(undefined2 *)(sVar3 + -1) = 0x54b;
 				FUN_0b7f();
-				*(undefined2 *)(sVar3 + -1) = 0x54e;
+				// *(undefined2 *)(sVar3 + -1) = 0x54e;
 				FUN_0576();
-				*(undefined2 *)(sVar3 + -1) = 0x551;
+				// *(undefined2 *)(sVar3 + -1) = 0x551;
 				FUN_0619();
 				cVar2 = DAT_0010;
-			} while((DAT_0010 == '\0') || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-			*(undefined2 *)(sVar3 + -1) = 0x55e;
+			} while((DAT_0010 == 0) || (cVar2 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+			// *(undefined2 *)(sVar3 + -1) = 0x55e;
 			FUN_0954();
-			DAT_0010 = '\0';
+			DAT_0010 = 0;
 			DAT_0082 = DAT_0082 + -1;
-			if(DAT_0082 < '\0') break;
+			if(DAT_0082 < 0) break;
 			DAT_002f = DAT_0084;
-			*(undefined2 *)(sVar3 + -1) = 0x56b;
+			// *(undefined2 *)(sVar3 + -1) = 0x56b;
 			FUN_0f53();
-			*(undefined2 *)(sVar3 + -1) = 0x56e;
+			// *(undefined2 *)(sVar3 + -1) = 0x56e;
 			FUN_07c3();
-			DAT_0013 = '\0';
+			DAT_0013 = 0;
 			cVar2 = DAT_0010;
 		}
 		FUN_0dc2();
@@ -877,12 +895,13 @@ undefined1 FUN_0765(void)
 
 	DAT_004e = 0xc4;
 	DAT_004f = 99;
-	cVar1 = '\x0f';
+	cVar1 = 15;
 	do {
 		cStack0000 = cVar1;
-		FUN_1a45();
+		/* A holds loop counter (PHA'd but A unchanged) — arg to FUN_1a45 */
+		FUN_1a45(cVar1);
 		cVar1 = cStack0000 + -1;
-	} while(cVar1 != '\0');
+	} while(cVar1 != 0);
 	DAT_0050 = DAT_004e;
 	DAT_0051 = DAT_004f;
 	DAT_0080 = 4;
@@ -919,7 +938,7 @@ void FUN_07bb(void)
 {
 	char cVar1;
 
-	cVar1 = '\x03';
+	cVar1 = 3;
 	do {
 		*(undefined1 *)(ushort)(byte)(cVar1 + 0x70) = 0;
 		cVar1 = cVar1 + -1;
@@ -945,7 +964,7 @@ void FUN_07c3(void)
 	DAT_0068 = 0xff;
 	DAT_00b9 = 0xff;
 	DAT_0093 = 0x14;
-	cVar1 = '&';
+	cVar1 = 38;
 	do {
 		*(undefined1 *)(ushort)(byte)(cVar1 + 6) = 0;
 		cVar1 = cVar1 + -1;
@@ -978,7 +997,7 @@ void FUN_07c3(void)
 		}
 		_DAT_004c = CONCAT11(DAT_004d, DAT_004c - 2);
 		cVar1 = cVar1 + -1;
-	} while(cVar1 != '\x0f');
+	} while(cVar1 != 15);
 	DAT_0006 = FUN_19a5();
 	DAT_0098 = FUN_19a5();
 	DAT_0099 = FUN_19a5();
@@ -1003,10 +1022,10 @@ void FUN_07c3(void)
 	FUN_3420(3);
 	DAT_0058 = DAT_00f6;
 	DAT_0059 = DAT_00f7;
-	cVar1 = '\x03';
+	cVar1 = 3;
 	do {
-		if(*(char *)(ushort)(byte)(cVar1 + 0x70) != '\0') {
-			FUN_3420(cVar1 + '\f');
+		if(*(char *)(ushort)(byte)(cVar1 + 0x70) != 0) {
+			FUN_3420(cVar1 + 12);
 			*(undefined1 *)(_DAT_00f6 + 0x1f) = 1;
 		}
 		cVar1 = cVar1 + -1;
@@ -1022,7 +1041,7 @@ void FUN_07c3(void)
 		*(byte *)(_DAT_003f + 9) = DAT_0098 + 0x9d;
 		*(bool *)(_DAT_003f + 10) = bVar2;
 	}
-	if(DAT_0099 != '\0') {
+	if(DAT_0099 != 0) {
 		FUN_0906();
 	}
 	FUN_0906(4);
@@ -1038,9 +1057,9 @@ void FUN_0906(char param_1)
 {
 	char cStack0000;
 
-	DAT_009a = DAT_009a + '\x01';
+	DAT_009a = DAT_009a + 1;
 	do {
-		DAT_0008 = DAT_0008 + '\x01';
+		DAT_0008 = DAT_0008 + 1;
 		cStack0000 = param_1;
 		FUN_1766();
 		FUN_15cc();
@@ -1050,7 +1069,7 @@ void FUN_0906(char param_1)
 		FUN_2203();
 		DAT_0010 = 0;
 		param_1 = cStack0000 + -1;
-	} while(param_1 != '\0');
+	} while(param_1 != 0);
 	DAT_009a = 0;
 	return;
 }
@@ -1086,7 +1105,7 @@ void FUN_0954(void)
 	FUN_0968(0);
 	do {
 		FUN_0f9d();
-	} while(DAT_009b != '\0');
+	} while(DAT_009b != 0);
 	DAT_0020 = 0;
 	return;
 }
@@ -1119,11 +1138,11 @@ void FUN_0b7f(void)
 	char cVar2;
 	byte bVar3;
 
-	if((DAT_0007 < '\0') && ((DAT_0008 & 7) != 0)) {
+	if((DAT_0007 < 0) && ((DAT_0008 & 7) != 0)) {
 		return;
 	}
-	if(DAT_009b != '\0') {
-		DAT_009b = '\0';
+	if(DAT_009b != 0) {
+		DAT_009b = 0;
 		bVar3 = 0xf;
 		do {
 			DAT_0046 = *(byte *)(bVar3 + 0x300) & 0xf;
@@ -1173,7 +1192,7 @@ void FUN_0c4b(void)
 	DAT_00ad = 2;
 	DAT_002f = 3;
 	FUN_07c3();
-	DAT_0063 = DAT_0063 + '\x01';
+	DAT_0063 = DAT_0063 + 1;
 	DAT_002f = 4;
 	FUN_2326();
 	DAT_0074 = 0xb;
@@ -1183,7 +1202,7 @@ void FUN_0c4b(void)
 	do {
 		FUN_0fae();
 		if((DAT_fcb0 & 8) != 0) {
-			cVar3 = '\x04';
+			cVar3 = 4;
 			do {
 				FUN_0fae();
 				cVar3 = cVar3 + -1;
@@ -1199,7 +1218,7 @@ void FUN_0c4b(void)
 	} while(DAT_fcb0 != 0);
 	DAT_002f = 1;
 	FUN_07c3();
-	cVar3 = 'M';
+	cVar3 = 77;
 	do {
 		FUN_0f9d();
 		if(DAT_fcb0 != 0) goto LAB_0cde;
@@ -1213,7 +1232,7 @@ void FUN_0c4b(void)
 		FUN_0f9d();
 		if(DAT_fcb0 != 0) goto LAB_0cde;
 		cVar3 = cVar3 + -1;
-	} while(cVar3 != '\0');
+	} while(cVar3 != 0);
 	FUN_0954();
 LAB_0cde:
 	DAT_008c = 1;
@@ -1234,7 +1253,7 @@ LAB_0cde:
 	DAT_0016 = 0xff;
 	do {
 		FUN_0f9d();
-	} while(DAT_0017 != '\0');
+	} while(DAT_0017 != 0);
 	FUN_2ff4();
 	FUN_23ba(0x48);
 	*(undefined1 *)(_DAT_00f6 + 7) = 0x27;
@@ -1244,7 +1263,7 @@ LAB_0cde:
 	DAT_0019 = 1;
 	do {
 		FUN_0f9d();
-	} while(DAT_001a != '\0');
+	} while(DAT_001a != 0);
 	if(DAT_0063 == 0) {
 		DAT_009a = 0;
 		FUN_0f92();
@@ -1252,22 +1271,22 @@ LAB_0cde:
 		FUN_23a1();
 		FUN_23b6(1);
 		_DAT_003f = _DAT_00f6;
-		DAT_001c = DAT_001c + '\x01';
+		DAT_001c = DAT_001c + 1;
 		FUN_0d6c();
 	}
 	else {
 		FUN_0f92();
-		DAT_001c = DAT_001c + '\x01';
+		DAT_001c = DAT_001c + 1;
 	}
 	*(char *)(_DAT_003f + 9) = *(char *)(_DAT_003f + 9) + -3;
 	DAT_0067 = 0;
 	*(undefined1 *)(_DAT_003f + 0x1f) = 0;
 	DAT_001b = 0;
-	DAT_0085 = '\0';
+	DAT_0085 = 0;
 	DAT_009a = 0;
 	do {
 		FUN_0f9d();
-	} while(DAT_0085 == '\0');
+	} while(DAT_0085 == 0);
 	FUN_1cad(0xb);
 	FUN_0954();
 	DAT_0013 = 1;
@@ -1309,7 +1328,7 @@ void FUN_0d79(void)
 	FUN_0968(*(undefined1 *)((DAT_0087 & 7) + 0xdba));
 	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) | 4;
 	FUN_103c(DAT_0087);
-	cVar1 = '\x03';
+	cVar1 = 3;
 	do {
 		*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = *(undefined1 *)(ushort)(byte)(cVar1 + 0x78);
 		cVar1 = cVar1 + -1;
@@ -1328,7 +1347,7 @@ void FUN_0dc2(void)
 
 	FUN_07bb();
 	DAT_002f = 2;
-	DAT_00e5 = DAT_00e5 + '\x01';
+	DAT_00e5 = DAT_00e5 + 1;
 	FUN_07c3();
 	FUN_0f9d();
 	FUN_2326();
@@ -1339,74 +1358,74 @@ void FUN_0dc2(void)
 		FUN_0f9d();
 		FUN_0f9d();
 		cVar1 = cStack0000 + -1;
-	} while(cVar1 != '\0');
-	while(DAT_007c == '\v') {
-		cVar1 = '\x03';
+	} while(cVar1 != 0);
+	while(DAT_007c == 11) {
+		cVar1 = 3;
 		do {
 			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	*(undefined2 *)(sVar2 + -1) = 0x50f;
+	// sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+	// *(undefined2 *)(sVar2 + -1) = 0x50f;
 	FUN_0765();
-	*(undefined2 *)(sVar2 + -1) = 0x512;
+	// *(undefined2 *)(sVar2 + -1) = 0x512;
 	FUN_0c4b();
-	*(undefined2 *)(sVar2 + -1) = 0x515;
+	// *(undefined2 *)(sVar2 + -1) = 0x515;
 	FUN_07c3();
 	cVar1 = DAT_0010;
 	while(true) {
 		do {
 			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + '\x01';
+			DAT_0008 = DAT_0008 + 1;
 			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < '\0') {
-				DAT_005a = '\x02';
+			if(DAT_005a < 0) {
+				DAT_005a = 2;
 			}
-			*(undefined2 *)(sVar2 + -1) = 0x522;
+			// *(undefined2 *)(sVar2 + -1) = 0x522;
 			FUN_1766();
-			*(undefined2 *)(sVar2 + -1) = 0x525;
+			// *(undefined2 *)(sVar2 + -1) = 0x525;
 			FUN_190e();
-			*(undefined2 *)(sVar2 + -1) = 0x528;
+			// *(undefined2 *)(sVar2 + -1) = 0x528;
 			FUN_15cc();
-			*(undefined2 *)(sVar2 + -1) = 0x52b;
+			// *(undefined2 *)(sVar2 + -1) = 0x52b;
 			FUN_12cb();
-			if(DAT_0013 != '\0') {
-				if(DAT_0013 == '\x10') {
-					*(undefined2 *)(sVar2 + -1) = 0x538;
+			if(DAT_0013 != 0) {
+				if(DAT_0013 == 16) {
+					// *(undefined2 *)(sVar2 + -1) = 0x538;
 					FUN_0968(0);
 				}
 				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == '\0') {
-					*(undefined2 *)(sVar2 + -1) = 0x53f;
+				if(DAT_0013 == 0) {
+					// *(undefined2 *)(sVar2 + -1) = 0x53f;
 					FUN_0954();
-					*(undefined2 *)(sVar2 + -1) = 0x542;
+					// *(undefined2 *)(sVar2 + -1) = 0x542;
 					FUN_0de7();
-					*(undefined2 *)(sVar2 + -1) = 0x545;
+					// *(undefined2 *)(sVar2 + -1) = 0x545;
 					FUN_07c3();
 				}
 			}
-			*(undefined2 *)(sVar2 + -1) = 0x548;
+			// *(undefined2 *)(sVar2 + -1) = 0x548;
 			FUN_2203();
-			*(undefined2 *)(sVar2 + -1) = 0x54b;
+			// *(undefined2 *)(sVar2 + -1) = 0x54b;
 			FUN_0b7f();
-			*(undefined2 *)(sVar2 + -1) = 0x54e;
+			// *(undefined2 *)(sVar2 + -1) = 0x54e;
 			FUN_0576();
-			*(undefined2 *)(sVar2 + -1) = 0x551;
+			// *(undefined2 *)(sVar2 + -1) = 0x551;
 			FUN_0619();
 			cVar1 = DAT_0010;
-		} while((DAT_0010 == '\0') || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-		*(undefined2 *)(sVar2 + -1) = 0x55e;
+		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+		// *(undefined2 *)(sVar2 + -1) = 0x55e;
 		FUN_0954();
-		DAT_0010 = '\0';
+		DAT_0010 = 0;
 		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < '\0') break;
+		if(DAT_0082 < 0) break;
 		DAT_002f = DAT_0084;
-		*(undefined2 *)(sVar2 + -1) = 0x56b;
+		// *(undefined2 *)(sVar2 + -1) = 0x56b;
 		FUN_0f53();
-		*(undefined2 *)(sVar2 + -1) = 0x56e;
+		// *(undefined2 *)(sVar2 + -1) = 0x56e;
 		FUN_07c3();
-		DAT_0013 = '\0';
+		DAT_0013 = 0;
 		cVar1 = DAT_0010;
 	}
 	FUN_0dc2();
@@ -1424,15 +1443,15 @@ void FUN_0de7(void)
 	char cVar2;
 
 	DAT_00b0 = DAT_00af;
-	DAT_0083 = '\0';
+	DAT_0083 = 0;
 	if((4 < DAT_002f) && (DAT_002f != 4)) {
 		FUN_225e(5);
 		DAT_00df = 0;
 		bVar1 = 3;
 		do {
 			if(DAT_002f == *(byte *)(bVar1 + 0xfc2)) {
-				DAT_0082 = DAT_0082 + '\x01';
-				DAT_0083 = DAT_0083 + '\x01';
+				DAT_0082 = DAT_0082 + 1;
+				DAT_0083 = DAT_0083 + 1;
 				DAT_00df = 0x14;
 				break;
 			}
@@ -1446,7 +1465,7 @@ void FUN_0de7(void)
 		FUN_23ba(1);
 		FUN_362a();
 	}
-	cVar2 = '\x03';
+	cVar2 = 3;
 	do {
 		*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = *(undefined1 *)(ushort)(byte)(cVar2 + 0x74);
 		cVar2 = cVar2 + -1;
@@ -1454,19 +1473,19 @@ void FUN_0de7(void)
 	if((DAT_00ad & 0x20) == 0) {
 LAB_0e3f:
 		FUN_0f9d();
-		if(DAT_0088 != '\0') {
+		if(DAT_0088 != 0) {
 			DAT_0082 = DAT_0082 + -1;
-			DAT_0083 = '\x01';
-			DAT_0010 = '\x13';
+			DAT_0083 = 1;
+			DAT_0010 = 19;
 			cVar2 = DAT_0010;
 			do {
 				DAT_0010 = cVar2;
 				FUN_0f9d();
 				cVar2 = DAT_0010 + -1;
-			} while(cVar2 != '\0');
+			} while(cVar2 != 0);
 			DAT_001d = 1;
 			DAT_0067 = 0;
-			if(DAT_0082 < '\0') {
+			if(DAT_0082 < 0) {
 				DAT_0062 = 0;
 				DAT_0010 = cVar2;
 				FUN_0dc2();
@@ -1474,14 +1493,14 @@ LAB_0e3f:
 			}
 			FUN_0f9d();
 			DAT_0010 = 0;
-			DAT_0088 = '\0';
+			DAT_0088 = 0;
 			FUN_07bb();
-			DAT_0015 = '\x01';
+			DAT_0015 = 1;
 			*(undefined1 *)(_DAT_003f + 0x1f) = 1;
 			*(byte *)(_DAT_003f + 1) = *(byte *)(_DAT_003f + 1) | 4;
 			goto LAB_0e97;
 		}
-		if(DAT_0085 == '\0') goto LAB_0e8b;
+		if(DAT_0085 == 0) goto LAB_0e8b;
 		goto LAB_0f37;
 	}
 LAB_0f3c:
@@ -1494,54 +1513,54 @@ LAB_0f3c:
 	DAT_0062 = 0;
 	return;
 LAB_0e8b:
-	if(DAT_0015 != '\0') goto code_r0x0e8f;
+	if(DAT_0015 != 0) goto code_r0x0e8f;
 	goto LAB_0e3f;
 code_r0x0e8f:
 	FUN_225e(1);
 	FUN_0f92();
 LAB_0e97:
 	DAT_0019 = 0xff;
-	DAT_001a = '\x1e';
+	DAT_001a = 30;
 	do {
 		FUN_0f9d();
-	} while(DAT_001a != '\0');
+	} while(DAT_001a != 0);
 	FUN_0f92();
 	DAT_0016 = 1;
-	DAT_0017 = '(';
+	DAT_0017 = 40;
 	FUN_1cad(9);
 	do {
 		FUN_0f9d();
-	} while(DAT_0017 != '\0');
+	} while(DAT_0017 != 0);
 	FUN_0f92();
 	_DAT_00f6 = _DAT_003f;
 	FUN_23b6(0x48);
 	*(undefined1 *)(_DAT_00f6 + 9) = 0xe8;
-	*(char *)(_DAT_00f6 + 7) = *(char *)(_DAT_00f6 + 7) + '\x01';
+	*(char *)(_DAT_00f6 + 7) = *(char *)(_DAT_00f6 + 7) + 1;
 	DAT_0019 = 1;
-	DAT_001a = '-';
+	DAT_001a = 45;
 	FUN_0f92();
 	DAT_0016 = 0xff;
 	DAT_0017 = 0x28;
 	FUN_1cad(9);
 	do {
 		FUN_0f9d();
-	} while(DAT_001a != '\0');
+	} while(DAT_001a != 0);
 	FUN_0f92();
 	_DAT_00f6 = _DAT_003f;
 	FUN_23a1();
 	FUN_23b6(1);
 	_DAT_003f = _DAT_00f6;
-	DAT_001c = DAT_001c + '\x01';
+	DAT_001c = DAT_001c + 1;
 	FUN_0d6c();
 	*(char *)(_DAT_003f + 9) = *(char *)(_DAT_003f + 9) + -3;
 	DAT_0067 = 0;
 	*(undefined1 *)(_DAT_003f + 0x1f) = 0;
 	DAT_001b = 0;
-	DAT_0085 = '\0';
+	DAT_0085 = 0;
 	DAT_009a = 0;
 	do {
 		FUN_0f9d();
-	} while(DAT_0085 == '\0');
+	} while(DAT_0085 == 0);
 LAB_0f37:
 	FUN_1cad(0xb);
 	goto LAB_0f3c;
@@ -1574,11 +1593,11 @@ void FUN_0f53(void)
 		DAT_0067 = 0;
 		*(undefined1 *)(_DAT_003f + 0x1f) = 0;
 		DAT_001b = 0;
-		DAT_0085 = '\0';
+		DAT_0085 = 0;
 		DAT_009a = 0;
 		do {
 			FUN_0f9d();
-		} while(DAT_0085 == '\0');
+		} while(DAT_0085 == 0);
 	}
 	else {
 		DAT_0067 = 0;
@@ -1601,11 +1620,11 @@ void FUN_0f92(void)
 {
 	char cStack0000;
 
-	cStack0000 = '\x05';
+	cStack0000 = 5;
 	do {
 		FUN_0f9d();
 		cStack0000 = cStack0000 + -1;
-	} while(cStack0000 != '\0');
+	} while(cStack0000 != 0);
 	return;
 }
 
@@ -1620,7 +1639,7 @@ void FUN_0f94(char param_1)
 		cStack0000 = param_1;
 		FUN_0f9d();
 		param_1 = cStack0000 + -1;
-	} while(param_1 != '\0');
+	} while(param_1 != 0);
 	return;
 }
 
@@ -1630,7 +1649,7 @@ void FUN_0f9d(void)
 
 {
 	FUN_0b7f();
-	DAT_0008 = DAT_0008 + '\x01';
+	DAT_0008 = DAT_0008 + 1;
 	FUN_15cc();
 	FUN_12cb();
 	FUN_0576();
@@ -1644,7 +1663,7 @@ void FUN_0fae(void)
 
 {
 	FUN_0b7f();
-	DAT_0008 = DAT_0008 + '\x01';
+	DAT_0008 = DAT_0008 + 1;
 	FUN_15cc();
 	FUN_12cb();
 	FUN_0576();
@@ -1703,16 +1722,16 @@ void FUN_1064(void)
 	short sVar2;
 	char cStack0000;
 
-	DAT_0029 = DAT_0029 + '\x01';
-	DAT_005d = '\0';
-	cVar1 = '\x03';
+	DAT_0029 = DAT_0029 + 1;
+	DAT_005d = 0;
+	cVar1 = 3;
 	do {
 		*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = *(undefined1 *)(ushort)(byte)(cVar1 + 0x7c);
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	cVar1 = FUN_1cad(3);
 	DAT_0081 = cVar1 + -1;
-	DAT_0086 = '\x03';
+	DAT_0086 = 3;
 LAB_107d:
 	do {
 		while(true) {
@@ -1723,22 +1742,22 @@ LAB_107d:
 					if((DAT_0046 & 0x20) != 0) break;
 					FUN_1058();
 					DAT_0086 = DAT_0086 + -1;
-					if(DAT_0086 < '\0') {
-						DAT_0086 = '\0';
+					if(DAT_0086 < 0) {
+						DAT_0086 = 0;
 					}
 				}
 				if((DAT_0046 & 0x10) != 0) break;
 				FUN_1058();
-				if(DAT_0086 != '\x03') {
-					DAT_0086 = DAT_0086 + '\x01';
+				if(DAT_0086 != 3) {
+					DAT_0086 = DAT_0086 + 1;
 				}
 			}
 			if((DAT_0046 & 0x40) != 0) break;
 LAB_10cd:
 			FUN_1cad(4);
-			cVar1 = *(char *)(ushort)(byte)(DAT_0086 + 0x74) + '\x01';
-			if(cVar1 == '\v') {
-				cVar1 = '\0';
+			cVar1 = *(char *)(ushort)(byte)(DAT_0086 + 0x74) + 1;
+			if(cVar1 == 11) {
+				cVar1 = 0;
 			}
 			*(char *)(ushort)(byte)(DAT_0086 + 0x74) = cVar1;
 		}
@@ -1746,16 +1765,16 @@ LAB_10cd:
 LAB_10e7:
 			FUN_1cad(4);
 			cVar1 = *(char *)(ushort)(byte)(DAT_0086 + 0x74) + -1;
-			if(cVar1 < '\0') {
-				cVar1 = '\n';
+			if(cVar1 < 0) {
+				cVar1 = 10;
 			}
 			*(char *)(ushort)(byte)(DAT_0086 + 0x74) = cVar1;
 			goto LAB_107d;
 		}
 		if((DAT_fcb0 & 0xc0) == 0) {
-			DAT_005d = '\n';
+			DAT_005d = 10;
 		}
-		if(DAT_005d == '\0') {
+		if(DAT_005d == 0) {
 			if((DAT_fcb0 & 0x80) != 0) {
 				FUN_0fae();
 				FUN_0fae();
@@ -1771,19 +1790,19 @@ LAB_10e7:
 			DAT_005d = DAT_005d + -1;
 		}
 		if((DAT_fcb0 & 3) != 0) {
-			cVar1 = ':';
+			cVar1 = 58;
 			do {
 				cStack0000 = cVar1;
 				FUN_103c();
-				cVar1 = '\x03';
+				cVar1 = 3;
 				while(*(char *)(ushort)(byte)(cVar1 + 0x74) == *(char *)(ushort)(byte)(cVar1 + 0x78)) {
 					cVar1 = cVar1 + -1;
-					if(cVar1 < '\0') {
+					if(cVar1 < 0) {
 						DAT_002f = cStack0000;
 						DAT_0087 = cStack0000;
 						DAT_0084 = cStack0000;
 						DAT_0080 = cStack0000;
-						cVar1 = '\x03';
+						cVar1 = 3;
 						do {
 							*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) =
 								*(undefined1 *)(ushort)(byte)(cVar1 + 0x74);
@@ -1794,9 +1813,9 @@ LAB_10e7:
 					}
 				}
 				cVar1 = cStack0000 + -1;
-			} while(cVar1 != '\0');
+			} while(cVar1 != 0);
 			FUN_1cad(5);
-			cVar1 = '\x03';
+			cVar1 = 3;
 			do {
 				*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = 0xb;
 				cVar1 = cVar1 + -1;
@@ -1804,73 +1823,73 @@ LAB_10e7:
 			do {
 				FUN_0fae();
 			} while((DAT_fcb0 & 3) != 0);
-			while(DAT_007c == '\v') {
-				cVar1 = '\x03';
+			while(DAT_007c == 11) {
+				cVar1 = 3;
 				do {
 					*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
 					cVar1 = cVar1 + -1;
 				} while(-1 < cVar1);
 			}
-			sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-			*(undefined2 *)(sVar2 + -1) = 0x50f;
+			// sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+			// *(undefined2 *)(sVar2 + -1) = 0x50f;
 			FUN_0765();
-			*(undefined2 *)(sVar2 + -1) = 0x512;
+			// *(undefined2 *)(sVar2 + -1) = 0x512;
 			FUN_0c4b();
-			*(undefined2 *)(sVar2 + -1) = 0x515;
+			// *(undefined2 *)(sVar2 + -1) = 0x515;
 			FUN_07c3();
 			cVar1 = DAT_0010;
 			while(true) {
 				do {
 					DAT_0010 = cVar1;
-					DAT_0008 = DAT_0008 + '\x01';
+					DAT_0008 = DAT_0008 + 1;
 					DAT_005a = DAT_005a + -1;
-					if(DAT_005a < '\0') {
-						DAT_005a = '\x02';
+					if(DAT_005a < 0) {
+						DAT_005a = 2;
 					}
-					*(undefined2 *)(sVar2 + -1) = 0x522;
+					// *(undefined2 *)(sVar2 + -1) = 0x522;
 					FUN_1766();
-					*(undefined2 *)(sVar2 + -1) = 0x525;
+					// *(undefined2 *)(sVar2 + -1) = 0x525;
 					FUN_190e();
-					*(undefined2 *)(sVar2 + -1) = 0x528;
+					// *(undefined2 *)(sVar2 + -1) = 0x528;
 					FUN_15cc();
-					*(undefined2 *)(sVar2 + -1) = 0x52b;
+					// *(undefined2 *)(sVar2 + -1) = 0x52b;
 					FUN_12cb();
-					if(DAT_0013 != '\0') {
-						if(DAT_0013 == '\x10') {
-							*(undefined2 *)(sVar2 + -1) = 0x538;
+					if(DAT_0013 != 0) {
+						if(DAT_0013 == 16) {
+							// *(undefined2 *)(sVar2 + -1) = 0x538;
 							FUN_0968(0);
 						}
 						DAT_0013 = DAT_0013 + -1;
-						if(DAT_0013 == '\0') {
-							*(undefined2 *)(sVar2 + -1) = 0x53f;
+						if(DAT_0013 == 0) {
+							// *(undefined2 *)(sVar2 + -1) = 0x53f;
 							FUN_0954();
-							*(undefined2 *)(sVar2 + -1) = 0x542;
+							// *(undefined2 *)(sVar2 + -1) = 0x542;
 							FUN_0de7();
-							*(undefined2 *)(sVar2 + -1) = 0x545;
+							// *(undefined2 *)(sVar2 + -1) = 0x545;
 							FUN_07c3();
 						}
 					}
-					*(undefined2 *)(sVar2 + -1) = 0x548;
+					// *(undefined2 *)(sVar2 + -1) = 0x548;
 					FUN_2203();
-					*(undefined2 *)(sVar2 + -1) = 0x54b;
+					// *(undefined2 *)(sVar2 + -1) = 0x54b;
 					FUN_0b7f();
-					*(undefined2 *)(sVar2 + -1) = 0x54e;
+					// *(undefined2 *)(sVar2 + -1) = 0x54e;
 					FUN_0576();
-					*(undefined2 *)(sVar2 + -1) = 0x551;
+					// *(undefined2 *)(sVar2 + -1) = 0x551;
 					FUN_0619();
 					cVar1 = DAT_0010;
-				} while((DAT_0010 == '\0') || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-				*(undefined2 *)(sVar2 + -1) = 0x55e;
+				} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+				// *(undefined2 *)(sVar2 + -1) = 0x55e;
 				FUN_0954();
-				DAT_0010 = '\0';
+				DAT_0010 = 0;
 				DAT_0082 = DAT_0082 + -1;
-				if(DAT_0082 < '\0') break;
+				if(DAT_0082 < 0) break;
 				DAT_002f = DAT_0084;
-				*(undefined2 *)(sVar2 + -1) = 0x56b;
+				// *(undefined2 *)(sVar2 + -1) = 0x56b;
 				FUN_0f53();
-				*(undefined2 *)(sVar2 + -1) = 0x56e;
+				// *(undefined2 *)(sVar2 + -1) = 0x56e;
 				FUN_07c3();
-				DAT_0013 = '\0';
+				DAT_0013 = 0;
 				cVar1 = DAT_0010;
 			}
 			FUN_0dc2();
@@ -1902,14 +1921,14 @@ void FUN_1265(void)
 	DAT_00dc = 0;
 	DAT_0039._0_1_ = 0xf2;
 	DAT_0039._1_1_ = 0x14;
-	if(DAT_0063 != '\0') {
+	if(DAT_0063 != 0) {
 		FUN_1281();
 		FUN_128c(0);
 		return;
 	}
 	FUN_12a7();
 	FUN_12a7();
-	cVar1 = '\x03';
+	cVar1 = 3;
 	do {
 		FUN_128c(*(undefined1 *)(ushort)(byte)(cVar1 + 0x32));
 		cVar1 = cVar1 + -1;
@@ -1924,7 +1943,7 @@ void FUN_1281(void)
 {
 	char cVar1;
 
-	cVar1 = '\x03';
+	cVar1 = 3;
 	do {
 		FUN_128c(*(undefined1 *)(ushort)(byte)(cVar1 + 0x32));
 		cVar1 = cVar1 + -1;
@@ -1950,11 +1969,11 @@ void FUN_128c(byte param_1, undefined1 param_2)
 void FUN_129d(byte param_1)
 
 {
-	if((DAT_00dc == '\0') && (param_1 == 0)) {
+	if((DAT_00dc == 0) && (param_1 == 0)) {
 		param_1 = 10;
 	}
 	else {
-		DAT_00dc = '\x01';
+		DAT_00dc = 1;
 	}
 	*(undefined *)(DAT_0039 + 5) = (&DAT_14dc)[param_1];
 	*(undefined *)(DAT_0039 + 6) = (&DAT_14e7)[param_1];
@@ -1981,13 +2000,13 @@ void FUN_12cb(void)
 	char cStack0000;
 
 	DAT_003d = 0x14f2;
-	cStack0000 = '\n';
+	cStack0000 = 10;
 	do {
 		*(undefined1 *)(DAT_003d + 9) = DAT_00c8;
 		*(undefined1 *)(DAT_003d + 10) = DAT_00c9;
 		FUN_366b();
 		cStack0000 = cStack0000 + -1;
-	} while(cStack0000 != '\0');
+	} while(cStack0000 != 0);
 	return;
 }
 
@@ -1996,8 +2015,8 @@ void FUN_12cb(void)
 void FUN_15b5(char param_1)
 
 {
-	DAT_004c = param_1 * '\x02' + 0x14;
-	DAT_004d = ('C' - (param_1 >> 7)) + (0xeb < (byte)(param_1 * '\x02'));
+	DAT_004c = param_1 * 2 + 0x14;
+	DAT_004d = (67 - (param_1 >> 7)) + (0xeb < (byte)(param_1 * 2));
 	return;
 }
 
@@ -2012,7 +2031,7 @@ void FUN_15cc(void)
 	char in_C;
 
 	DAT_00bd = 0;
-	DAT_0061 = '\0';
+	DAT_0061 = 0;
 	FUN_2ff4();
 	FUN_366b();
 	do {
@@ -2021,17 +2040,17 @@ void FUN_15cc(void)
 			DAT_004a = *_DAT_004c;
 			/* Guest LE address at +2/+3 — same as ._0_1_ / ._1_1_ stores */
 			DAT_002d = *(ushort *)(DAT_004a + 2);
-			if((DAT_0062 == '\0') && ((DAT_000a & 4) == 0)) {
+			if((DAT_0062 == 0) && ((DAT_000a & 4) == 0)) {
 				FUN_1b02(0xff);
 			}
 			DAT_35f6 = 0;
-			DAT_0065 = '\0';
-			DAT_00ba = '\0';
+			DAT_0065 = 0;
+			DAT_00ba = 0;
 			FUN_165f();
-		} while(DAT_00ba != '\0');
+		} while(DAT_00ba != 0);
 		FUN_1729();
-		if((DAT_0065 == '\0') && (FUN_1662(), in_C != '\0')) {
-			if(*(char *)(DAT_003d + 2) == '\x05') {
+		if((DAT_0065 == 0) && (FUN_1662(), in_C != 0)) {
+			if(*(char *)(DAT_003d + 2) == 5) {
 				bVar1 = DAT_0061 - 1;
 				do {
 					if(((char)DAT_003d == *(char *)(bVar1 + 0x62c8)) &&
@@ -2125,7 +2144,7 @@ byte FUN_1662(void)
 void FUN_1729(void)
 
 {
-	if((*(char *)(DAT_003d + 5) == -0x28) && (*(char *)(DAT_003d + 6) == '\x14')) {
+	if((*(char *)(DAT_003d + 5) == -0x28) && (*(char *)(DAT_003d + 6) == 20)) {
 		*(byte *)(DAT_003d + 1) = *(byte *)(DAT_003d + 1) | 0x44;
 		return;
 	}
@@ -2143,11 +2162,11 @@ void FUN_1766(void)
 	if((DAT_000a & 1) != 0) {
 		return;
 	}
-	DAT_0064 = '\x04';
+	DAT_0064 = 4;
 	FUN_1784();
 	DAT_0064 = DAT_0064 + -1;
 	do {
-		if(*(char *)(ushort)(byte)(DAT_0064 + 0x24) != '\0') {
+		if(*(char *)(ushort)(byte)(DAT_0064 + 0x24) != 0) {
 			FUN_1784();
 		}
 		DAT_0064 = DAT_0064 + -1;
@@ -2168,12 +2187,12 @@ void FUN_1784(void)
 	undefined1 uVar4;
 	char cVar5;
 
-	if((DAT_000e != '\0') ||
+	if((DAT_000e != 0) ||
 		(cVar5 = *(char *)(ushort)(byte)(DAT_0064 + 0x8e) + -1,
-			*(char *)(ushort)(byte)(DAT_0064 + 0x8e) = cVar5, cVar5 != '\0')) {
+			*(char *)(ushort)(byte)(DAT_0064 + 0x8e) = cVar5, cVar5 != 0)) {
 		return;
 	}
-	DAT_35f6 = '\x01';
+	DAT_35f6 = 1;
 LAB_1794:
 	do {
 		while(true) {
@@ -2185,12 +2204,12 @@ LAB_1794:
 				*(byte *)((short)register0x22 + -1) = 0x9a;
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				bVar2 = FUN_19a5();
-				if((char)bVar2 < '\0') {
+				if((char)bVar2 < 0) {
 					*(byte *)register0x22 = bVar2 & 0x7f;
 					*(byte *)((short)register0x22 + -2) = 0xb2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					bVar2 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(byte *)(DAT_0044 + (ushort)*(byte *)register0x22) =
 							bVar2 ^ *(byte *)(DAT_0044 + (ushort)*(byte *)register0x22);
 					}
@@ -2200,13 +2219,13 @@ LAB_1794:
 					*(byte *)((short)register0x22 + -2) = 0xa2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					uVar4 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(undefined1 *)(DAT_0044 + (ushort)*(byte *)register0x22) = uVar4;
 					}
 				}
 			}
 			if(bVar2 != 0xfd) break;
-			cVar5 = '\0';
+			cVar5 = 0;
 			do {
 				*(char *)register0x22 = cVar5;
 				*(byte *)((short)register0x22 + -2) = 0x8a;
@@ -2220,7 +2239,7 @@ LAB_1794:
 		}
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
-				if(DAT_0064 != '\x04') {
+				if(DAT_0064 != 4) {
 					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
 					return;
 				}
@@ -2237,7 +2256,7 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xfc) {
-				DAT_000b = '\x01';
+				DAT_000b = 1;
 			}
 			else {
 				if(bVar2 == 0xf3) {
@@ -2254,11 +2273,11 @@ LAB_1794:
 				}
 				else {
 					*(byte *)register0x22 = bVar2;
-					if(DAT_000b == '\0') {
+					if(DAT_000b == 0) {
 						DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 					}
 					else {
-						DAT_000b = '\0';
+						DAT_000b = 0;
 						*(byte *)((short)register0x22 + -2) = 0xeb;
 						*(byte *)((short)register0x22 + -1) = 0x17;
 						FUN_2ff4();
@@ -2296,7 +2315,7 @@ LAB_1821:
 						*(byte *)((short)register0x22 + -1) = 0x1f;
 						*(byte *)((short)register0x22 + 0x10000) = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != '\0') goto LAB_1821;
+						if(cVar5 != 0) goto LAB_1821;
 						*(undefined1 *)(_DAT_00f6 + 7) = 200;
 						*(undefined1 *)(_DAT_00f6 + 8) = 0;
 						*(byte *)((short)register0x22 + -1) = 0x37;
@@ -2335,14 +2354,14 @@ LAB_1821:
 			*(byte *)((short)register0x22 + -1) = 0xe3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_366b();
-		} while(cVar5 == '\0');
-		DAT_008d = '\x05';
+		} while(cVar5 == 0);
+		DAT_008d = 5;
 		while(true) {
 			*(byte *)((short)register0x22 + -1) = 0xec;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
-			if(DAT_008d == '\0') break;
+			if(DAT_008d == 0) break;
 			*(byte *)((short)register0x22 + -1) = 0xf3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_2ff4();
@@ -2351,7 +2370,7 @@ LAB_1821:
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
-				cVar5 = '\x01';
+				cVar5 = 1;
 				if((0x1d < *(byte *)(DAT_003d + 2)) ||
 					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
 				*(byte *)((short)register0x22 + -1) = 9;
@@ -2370,10 +2389,10 @@ void FUN_190e(void)
 	if((DAT_000a & 4) != 0) {
 		return;
 	}
-	DAT_0382 = DAT_0382 + '\x01';
+	DAT_0382 = DAT_0382 + 1;
 	DAT_0043 = DAT_0043 + -1;
-	if(DAT_0043 == '\0') {
-		DAT_0043 = 'P';
+	if(DAT_0043 == 0) {
+		DAT_0043 = 80;
 		FUN_2ff4();
 		FUN_366b();
 		DAT_00a3 = 0;
@@ -2437,16 +2456,16 @@ undefined1 FUN_19a5(void)
 	byte bVar1;
 	undefined1 uVar2;
 
-	if(DAT_0064 == '\x04') {
+	if(DAT_0064 == 4) {
 		uVar2 = *DAT_0030;
-		if((char)((char)DAT_0030 + '\x01') == '\0') {
-			DAT_0030._1_1_ = DAT_0030._1_1_ + '\x01';
+		if((char)((char)DAT_0030 + 1) == 0) {
+			DAT_0030._1_1_ = DAT_0030._1_1_ + 1;
 		}
-		DAT_0030 = (undefined1 *)CONCAT11(DAT_0030._1_1_, (char)DAT_0030 + '\x01');
+		DAT_0030 = (undefined1 *)CONCAT11(DAT_0030._1_1_, (char)DAT_0030 + 1);
 		return uVar2;
 	}
 	bVar1 = *(byte *)(ushort)(byte)(DAT_0064 + 0x94);
-	*(char *)(ushort)(byte)(DAT_0064 + 0x94) = *(char *)(ushort)(byte)(DAT_0064 + 0x94) + '\x01';
+	*(char *)(ushort)(byte)(DAT_0064 + 0x94) = *(char *)(ushort)(byte)(DAT_0064 + 0x94) + 1;
 	return *(undefined1 *)(bVar1 + 0x200);
 }
 
@@ -2478,12 +2497,12 @@ LAB_1794:
 				*(byte *)((short)register0x22 + -1) = 0x9a;
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				bVar2 = FUN_19a5();
-				if((char)bVar2 < '\0') {
+				if((char)bVar2 < 0) {
 					*(byte *)register0x22 = bVar2 & 0x7f;
 					*(byte *)((short)register0x22 + -2) = 0xb2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					bVar2 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(byte *)(DAT_0044 + (ushort)*(byte *)register0x22) =
 							bVar2 ^ *(byte *)(DAT_0044 + (ushort)*(byte *)register0x22);
 					}
@@ -2493,13 +2512,13 @@ LAB_1794:
 					*(byte *)((short)register0x22 + -2) = 0xa2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					uVar4 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(undefined1 *)(DAT_0044 + (ushort)*(byte *)register0x22) = uVar4;
 					}
 				}
 			}
 			if(bVar2 != 0xfd) break;
-			cVar5 = '\0';
+			cVar5 = 0;
 			do {
 				*(char *)register0x22 = cVar5;
 				*(byte *)((short)register0x22 + -2) = 0x8a;
@@ -2513,7 +2532,7 @@ LAB_1794:
 		}
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
-				if(DAT_0064 != '\x04') {
+				if(DAT_0064 != 4) {
 					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
 					return;
 				}
@@ -2530,7 +2549,7 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xfc) {
-				DAT_000b = '\x01';
+				DAT_000b = 1;
 			}
 			else {
 				if(bVar2 == 0xf3) {
@@ -2547,11 +2566,11 @@ LAB_1794:
 				}
 				else {
 					*(byte *)register0x22 = bVar2;
-					if(DAT_000b == '\0') {
+					if(DAT_000b == 0) {
 						DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 					}
 					else {
-						DAT_000b = '\0';
+						DAT_000b = 0;
 						*(byte *)((short)register0x22 + -2) = 0xeb;
 						*(byte *)((short)register0x22 + -1) = 0x17;
 						FUN_2ff4();
@@ -2589,7 +2608,7 @@ LAB_1821:
 						*(byte *)((short)register0x22 + -1) = 0x1f;
 						*(byte *)((short)register0x22 + 0x10000) = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != '\0') goto LAB_1821;
+						if(cVar5 != 0) goto LAB_1821;
 						*(undefined1 *)(_DAT_00f6 + 7) = 200;
 						*(undefined1 *)(_DAT_00f6 + 8) = 0;
 						*(byte *)((short)register0x22 + -1) = 0x37;
@@ -2628,14 +2647,14 @@ LAB_1821:
 			*(byte *)((short)register0x22 + -1) = 0xe3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_366b();
-		} while(cVar5 == '\0');
-		DAT_008d = '\x05';
+		} while(cVar5 == 0);
+		DAT_008d = 5;
 		while(true) {
 			*(byte *)((short)register0x22 + -1) = 0xec;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
-			if(DAT_008d == '\0') break;
+			if(DAT_008d == 0) break;
 			*(byte *)((short)register0x22 + -1) = 0xf3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_2ff4();
@@ -2644,7 +2663,7 @@ LAB_1821:
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
-				cVar5 = '\x01';
+				cVar5 = 1;
 				if((0x1d < *(byte *)(DAT_003d + 2)) ||
 					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
 				*(byte *)((short)register0x22 + -1) = 9;
@@ -2669,7 +2688,7 @@ void FUN_19d1(char param_1)
 	char cVar5;
 	char cStack0000;
 
-	cStack0000 = param_1 + '\f';
+	cStack0000 = param_1 + 12;
 	uVar4 = FUN_19a5();
 	*(undefined1 *)(ushort)(byte)(cStack0000 + 0x94) = uVar4;
 	*(undefined1 *)(ushort)(byte)(cStack0000 + 0x24) = 1;
@@ -2685,12 +2704,12 @@ LAB_1794:
 				*(byte *)((short)register0x22 + -1) = 0x9a;
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				bVar2 = FUN_19a5();
-				if((char)bVar2 < '\0') {
+				if((char)bVar2 < 0) {
 					*(byte *)register0x22 = bVar2 & 0x7f;
 					*(byte *)((short)register0x22 + -2) = 0xb2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					bVar2 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(byte *)(DAT_0044 + (ushort)*(byte *)register0x22) =
 							bVar2 ^ *(byte *)(DAT_0044 + (ushort)*(byte *)register0x22);
 					}
@@ -2700,13 +2719,13 @@ LAB_1794:
 					*(byte *)((short)register0x22 + -2) = 0xa2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					uVar4 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(undefined1 *)(DAT_0044 + (ushort)*(byte *)register0x22) = uVar4;
 					}
 				}
 			}
 			if(bVar2 != 0xfd) break;
-			cVar5 = '\0';
+			cVar5 = 0;
 			do {
 				*(char *)register0x22 = cVar5;
 				*(byte *)((short)register0x22 + -2) = 0x8a;
@@ -2720,7 +2739,7 @@ LAB_1794:
 		}
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
-				if(DAT_0064 != '\x04') {
+				if(DAT_0064 != 4) {
 					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
 					return;
 				}
@@ -2737,7 +2756,7 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xfc) {
-				DAT_000b = '\x01';
+				DAT_000b = 1;
 			}
 			else {
 				if(bVar2 == 0xf3) {
@@ -2754,11 +2773,11 @@ LAB_1794:
 				}
 				else {
 					*(byte *)register0x22 = bVar2;
-					if(DAT_000b == '\0') {
+					if(DAT_000b == 0) {
 						DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 					}
 					else {
-						DAT_000b = '\0';
+						DAT_000b = 0;
 						*(byte *)((short)register0x22 + -2) = 0xeb;
 						*(byte *)((short)register0x22 + -1) = 0x17;
 						FUN_2ff4();
@@ -2796,7 +2815,7 @@ LAB_1821:
 						*(byte *)((short)register0x22 + -1) = 0x1f;
 						*(byte *)((short)register0x22 + 0x10000) = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != '\0') goto LAB_1821;
+						if(cVar5 != 0) goto LAB_1821;
 						*(undefined1 *)(_DAT_00f6 + 7) = 200;
 						*(undefined1 *)(_DAT_00f6 + 8) = 0;
 						*(byte *)((short)register0x22 + -1) = 0x37;
@@ -2835,14 +2854,14 @@ LAB_1821:
 			*(byte *)((short)register0x22 + -1) = 0xe3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_366b();
-		} while(cVar5 == '\0');
-		DAT_008d = '\x05';
+		} while(cVar5 == 0);
+		DAT_008d = 5;
 		while(true) {
 			*(byte *)((short)register0x22 + -1) = 0xec;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
-			if(DAT_008d == '\0') break;
+			if(DAT_008d == 0) break;
 			*(byte *)((short)register0x22 + -1) = 0xf3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_2ff4();
@@ -2851,7 +2870,7 @@ LAB_1821:
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
-				cVar5 = '\x01';
+				cVar5 = 1;
 				if((0x1d < *(byte *)(DAT_003d + 2)) ||
 					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
 				*(byte *)((short)register0x22 + -1) = 9;
@@ -2884,7 +2903,7 @@ void FUN_19e5(void)
 		*(undefined1 *)(bStack0000 + 0x200) = uVar3;
 		bVar5 = bStack0000 + 1;
 		DAT_00a4 = DAT_00a4 + -1;
-	} while(DAT_00a4 != '\0');
+	} while(DAT_00a4 != 0);
 	DAT_0024 = 0;
 	DAT_0025 = 0;
 	DAT_0026 = 0;
@@ -2901,12 +2920,12 @@ LAB_1794:
 				*(byte *)((short)register0x22 + -1) = 0x9a;
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				bVar5 = FUN_19a5();
-				if((char)bVar5 < '\0') {
+				if((char)bVar5 < 0) {
 					*(byte *)register0x22 = bVar5 & 0x7f;
 					*(byte *)((short)register0x22 + -2) = 0xb2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					bVar5 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(byte *)(DAT_0044 + (ushort)*(byte *)register0x22) =
 							bVar5 ^ *(byte *)(DAT_0044 + (ushort)*(byte *)register0x22);
 					}
@@ -2916,13 +2935,13 @@ LAB_1794:
 					*(byte *)((short)register0x22 + -2) = 0xa2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					uVar3 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(undefined1 *)(DAT_0044 + (ushort)*(byte *)register0x22) = uVar3;
 					}
 				}
 			}
 			if(bVar5 != 0xfd) break;
-			cVar4 = '\0';
+			cVar4 = 0;
 			do {
 				*(char *)register0x22 = cVar4;
 				*(byte *)((short)register0x22 + -2) = 0x8a;
@@ -2936,7 +2955,7 @@ LAB_1794:
 		}
 		if(bVar5 != 0xfe) {
 			if(bVar5 == 0xff) {
-				if(DAT_0064 != '\x04') {
+				if(DAT_0064 != 4) {
 					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
 					return;
 				}
@@ -2953,7 +2972,7 @@ LAB_1794:
 				return;
 			}
 			if(bVar5 == 0xfc) {
-				DAT_000b = '\x01';
+				DAT_000b = 1;
 			}
 			else {
 				if(bVar5 == 0xf3) {
@@ -2970,11 +2989,11 @@ LAB_1794:
 				}
 				else {
 					*(byte *)register0x22 = bVar5;
-					if(DAT_000b == '\0') {
+					if(DAT_000b == 0) {
 						DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 					}
 					else {
-						DAT_000b = '\0';
+						DAT_000b = 0;
 						*(byte *)((short)register0x22 + -2) = 0xeb;
 						*(byte *)((short)register0x22 + -1) = 0x17;
 						FUN_2ff4();
@@ -3012,7 +3031,7 @@ LAB_1821:
 						*(byte *)((short)register0x22 + -1) = 0x1f;
 						*(byte *)((short)register0x22 + 0x10000) = 0x18;
 						FUN_3420(bVar5);
-						if(cVar4 != '\0') goto LAB_1821;
+						if(cVar4 != 0) goto LAB_1821;
 						*(undefined1 *)(_DAT_00f6 + 7) = 200;
 						*(undefined1 *)(_DAT_00f6 + 8) = 0;
 						*(byte *)((short)register0x22 + -1) = 0x37;
@@ -3051,14 +3070,14 @@ LAB_1821:
 			*(byte *)((short)register0x22 + -1) = 0xe3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_366b();
-		} while(cVar4 == '\0');
-		DAT_008d = '\x05';
+		} while(cVar4 == 0);
+		DAT_008d = 5;
 		while(true) {
 			*(byte *)((short)register0x22 + -1) = 0xec;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
-			if(DAT_008d == '\0') break;
+			if(DAT_008d == 0) break;
 			*(byte *)((short)register0x22 + -1) = 0xf3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_2ff4();
@@ -3067,7 +3086,7 @@ LAB_1821:
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				FUN_366b();
 				if((bool)cVar4) goto LAB_1794;
-				cVar4 = '\x01';
+				cVar4 = 1;
 				if((0x1d < *(byte *)(DAT_003d + 2)) ||
 					(cVar4 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar4)) break;
 				*(byte *)((short)register0x22 + -1) = 9;
@@ -3104,12 +3123,12 @@ LAB_1794:
 				*(byte *)((short)register0x22 + -1) = 0x9a;
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				bVar2 = FUN_19a5();
-				if((char)bVar2 < '\0') {
+				if((char)bVar2 < 0) {
 					*(byte *)register0x22 = bVar2 & 0x7f;
 					*(byte *)((short)register0x22 + -2) = 0xb2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					bVar2 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(byte *)(DAT_0044 + (ushort)*(byte *)register0x22) =
 							bVar2 ^ *(byte *)(DAT_0044 + (ushort)*(byte *)register0x22);
 					}
@@ -3119,13 +3138,13 @@ LAB_1794:
 					*(byte *)((short)register0x22 + -2) = 0xa2;
 					*(byte *)((short)register0x22 + -1) = 0x18;
 					uVar4 = FUN_19a5();
-					if(DAT_0044._1_1_ != '\0') {
+					if(DAT_0044._1_1_ != 0) {
 						*(undefined1 *)(DAT_0044 + (ushort)*(byte *)register0x22) = uVar4;
 					}
 				}
 			}
 			if(bVar2 != 0xfd) break;
-			cVar5 = '\0';
+			cVar5 = 0;
 			do {
 				*(char *)register0x22 = cVar5;
 				*(byte *)((short)register0x22 + -2) = 0x8a;
@@ -3139,7 +3158,7 @@ LAB_1794:
 		}
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
-				if(DAT_0064 != '\x04') {
+				if(DAT_0064 != 4) {
 					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
 					return;
 				}
@@ -3156,7 +3175,7 @@ LAB_1794:
 				return;
 			}
 			if(bVar2 == 0xfc) {
-				DAT_000b = '\x01';
+				DAT_000b = 1;
 			}
 			else {
 				if(bVar2 == 0xf3) {
@@ -3173,11 +3192,11 @@ LAB_1794:
 				}
 				else {
 					*(byte *)register0x22 = bVar2;
-					if(DAT_000b == '\0') {
+					if(DAT_000b == 0) {
 						DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 					}
 					else {
-						DAT_000b = '\0';
+						DAT_000b = 0;
 						*(byte *)((short)register0x22 + -2) = 0xeb;
 						*(byte *)((short)register0x22 + -1) = 0x17;
 						FUN_2ff4();
@@ -3215,7 +3234,7 @@ LAB_1821:
 						*(byte *)((short)register0x22 + -1) = 0x1f;
 						*(byte *)((short)register0x22 + 0x10000) = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != '\0') goto LAB_1821;
+						if(cVar5 != 0) goto LAB_1821;
 						*(undefined1 *)(_DAT_00f6 + 7) = 200;
 						*(undefined1 *)(_DAT_00f6 + 8) = 0;
 						*(byte *)((short)register0x22 + -1) = 0x37;
@@ -3254,14 +3273,14 @@ LAB_1821:
 			*(byte *)((short)register0x22 + -1) = 0xe3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_366b();
-		} while(cVar5 == '\0');
-		DAT_008d = '\x05';
+		} while(cVar5 == 0);
+		DAT_008d = 5;
 		while(true) {
 			*(byte *)((short)register0x22 + -1) = 0xec;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
-			if(DAT_008d == '\0') break;
+			if(DAT_008d == 0) break;
 			*(byte *)((short)register0x22 + -1) = 0xf3;
 			*(byte *)((short)register0x22 + 0x10000) = 0x18;
 			FUN_2ff4();
@@ -3270,7 +3289,7 @@ LAB_1821:
 				*(byte *)((short)register0x22 + 0x10000) = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
-				cVar5 = '\x01';
+				cVar5 = 1;
 				if((0x1d < *(byte *)(DAT_003d + 2)) ||
 					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
 				*(byte *)((short)register0x22 + -1) = 9;
@@ -3309,7 +3328,7 @@ void FUN_1a4c(char param_1)
 	if(_DAT_004c[1] != 0) {
 		return;
 	}
-	FUN_42c9(DAT_00e2 + '\x01');
+	FUN_42c9(DAT_00e2 + 1);
 	FUN_4161();
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
@@ -3323,8 +3342,8 @@ void FUN_1a4c(char param_1)
 	}
 	else if(bVar2 < 0xc0) {
 LAB_1a8c:
-		if(*_DAT_00f6 == '\0' && _DAT_00f6[1] == '\0') {
-			_DAT_00f6[1] = '\x14';
+		if(*_DAT_00f6 == 0 && _DAT_00f6[1] == 0) {
+			_DAT_00f6[1] = 20;
 			*_DAT_00f6 = -0x28;
 			bVar4 = CARRY1(_DAT_00f6[2], DAT_00f6);
 			_DAT_00f6[2] = _DAT_00f6[2] + DAT_00f6;
@@ -3335,73 +3354,73 @@ LAB_1a8c:
 		FUN_1aaa(2);
 		return;
 	}
-	while(DAT_007c == '\v') {
-		cVar1 = '\x03';
+	while(DAT_007c == 11) {
+		cVar1 = 3;
 		do {
 			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	*(undefined2 *)(sVar3 + -1) = 0x50f;
+	// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+	// *(undefined2 *)(sVar3 + -1) = 0x50f;
 	FUN_0765();
-	*(undefined2 *)(sVar3 + -1) = 0x512;
+	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
-	*(undefined2 *)(sVar3 + -1) = 0x515;
+	// *(undefined2 *)(sVar3 + -1) = 0x515;
 	FUN_07c3();
 	cVar1 = DAT_0010;
 	while(true) {
 		do {
 			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + '\x01';
+			DAT_0008 = DAT_0008 + 1;
 			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < '\0') {
-				DAT_005a = '\x02';
+			if(DAT_005a < 0) {
+				DAT_005a = 2;
 			}
-			*(undefined2 *)(sVar3 + -1) = 0x522;
+			// *(undefined2 *)(sVar3 + -1) = 0x522;
 			FUN_1766();
-			*(undefined2 *)(sVar3 + -1) = 0x525;
+			// *(undefined2 *)(sVar3 + -1) = 0x525;
 			FUN_190e();
-			*(undefined2 *)(sVar3 + -1) = 0x528;
+			// *(undefined2 *)(sVar3 + -1) = 0x528;
 			FUN_15cc();
-			*(undefined2 *)(sVar3 + -1) = 0x52b;
+			// *(undefined2 *)(sVar3 + -1) = 0x52b;
 			FUN_12cb();
-			if(DAT_0013 != '\0') {
-				if(DAT_0013 == '\x10') {
-					*(undefined2 *)(sVar3 + -1) = 0x538;
+			if(DAT_0013 != 0) {
+				if(DAT_0013 == 16) {
+					// *(undefined2 *)(sVar3 + -1) = 0x538;
 					FUN_0968(0);
 				}
 				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == '\0') {
-					*(undefined2 *)(sVar3 + -1) = 0x53f;
+				if(DAT_0013 == 0) {
+					// *(undefined2 *)(sVar3 + -1) = 0x53f;
 					FUN_0954();
-					*(undefined2 *)(sVar3 + -1) = 0x542;
+					// *(undefined2 *)(sVar3 + -1) = 0x542;
 					FUN_0de7();
-					*(undefined2 *)(sVar3 + -1) = 0x545;
+					// *(undefined2 *)(sVar3 + -1) = 0x545;
 					FUN_07c3();
 				}
 			}
-			*(undefined2 *)(sVar3 + -1) = 0x548;
+			// *(undefined2 *)(sVar3 + -1) = 0x548;
 			FUN_2203();
-			*(undefined2 *)(sVar3 + -1) = 0x54b;
+			// *(undefined2 *)(sVar3 + -1) = 0x54b;
 			FUN_0b7f();
-			*(undefined2 *)(sVar3 + -1) = 0x54e;
+			// *(undefined2 *)(sVar3 + -1) = 0x54e;
 			FUN_0576();
-			*(undefined2 *)(sVar3 + -1) = 0x551;
+			// *(undefined2 *)(sVar3 + -1) = 0x551;
 			FUN_0619();
 			cVar1 = DAT_0010;
-		} while((DAT_0010 == '\0') || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-		*(undefined2 *)(sVar3 + -1) = 0x55e;
+		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+		// *(undefined2 *)(sVar3 + -1) = 0x55e;
 		FUN_0954();
-		DAT_0010 = '\0';
+		DAT_0010 = 0;
 		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < '\0') break;
+		if(DAT_0082 < 0) break;
 		DAT_002f = DAT_0084;
-		*(undefined2 *)(sVar3 + -1) = 0x56b;
+		// *(undefined2 *)(sVar3 + -1) = 0x56b;
 		FUN_0f53();
-		*(undefined2 *)(sVar3 + -1) = 0x56e;
+		// *(undefined2 *)(sVar3 + -1) = 0x56e;
 		FUN_07c3();
-		DAT_0013 = '\0';
+		DAT_0013 = 0;
 		cVar1 = DAT_0010;
 	}
 	FUN_0dc2();
@@ -3420,7 +3439,7 @@ void FUN_1a58(void)
 	short sVar3;
 	bool bVar4;
 
-	FUN_42c9(DAT_00e2 + '\x01');
+	FUN_42c9(DAT_00e2 + 1);
 	FUN_4161();
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
@@ -3434,8 +3453,8 @@ void FUN_1a58(void)
 	}
 	else if(bVar2 < 0xc0) {
 LAB_1a8c:
-		if(*_DAT_00f6 == '\0' && _DAT_00f6[1] == '\0') {
-			_DAT_00f6[1] = '\x14';
+		if(*_DAT_00f6 == 0 && _DAT_00f6[1] == 0) {
+			_DAT_00f6[1] = 20;
 			*_DAT_00f6 = -0x28;
 			bVar4 = CARRY1(_DAT_00f6[2], DAT_00f6);
 			_DAT_00f6[2] = _DAT_00f6[2] + DAT_00f6;
@@ -3446,73 +3465,73 @@ LAB_1a8c:
 		FUN_1aaa(2);
 		return;
 	}
-	while(DAT_007c == '\v') {
-		cVar1 = '\x03';
+	while(DAT_007c == 11) {
+		cVar1 = 3;
 		do {
 			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	*(undefined2 *)(sVar3 + -1) = 0x50f;
+	// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
+	// *(undefined2 *)(sVar3 + -1) = 0x50f;
 	FUN_0765();
-	*(undefined2 *)(sVar3 + -1) = 0x512;
+	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
-	*(undefined2 *)(sVar3 + -1) = 0x515;
+	// *(undefined2 *)(sVar3 + -1) = 0x515;
 	FUN_07c3();
 	cVar1 = DAT_0010;
 	while(true) {
 		do {
 			DAT_0010 = cVar1;
-			DAT_0008 = DAT_0008 + '\x01';
+			DAT_0008 = DAT_0008 + 1;
 			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < '\0') {
-				DAT_005a = '\x02';
+			if(DAT_005a < 0) {
+				DAT_005a = 2;
 			}
-			*(undefined2 *)(sVar3 + -1) = 0x522;
+			// *(undefined2 *)(sVar3 + -1) = 0x522;
 			FUN_1766();
-			*(undefined2 *)(sVar3 + -1) = 0x525;
+			// *(undefined2 *)(sVar3 + -1) = 0x525;
 			FUN_190e();
-			*(undefined2 *)(sVar3 + -1) = 0x528;
+			// *(undefined2 *)(sVar3 + -1) = 0x528;
 			FUN_15cc();
-			*(undefined2 *)(sVar3 + -1) = 0x52b;
+			// *(undefined2 *)(sVar3 + -1) = 0x52b;
 			FUN_12cb();
-			if(DAT_0013 != '\0') {
-				if(DAT_0013 == '\x10') {
-					*(undefined2 *)(sVar3 + -1) = 0x538;
+			if(DAT_0013 != 0) {
+				if(DAT_0013 == 16) {
+					// *(undefined2 *)(sVar3 + -1) = 0x538;
 					FUN_0968(0);
 				}
 				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == '\0') {
-					*(undefined2 *)(sVar3 + -1) = 0x53f;
+				if(DAT_0013 == 0) {
+					// *(undefined2 *)(sVar3 + -1) = 0x53f;
 					FUN_0954();
-					*(undefined2 *)(sVar3 + -1) = 0x542;
+					// *(undefined2 *)(sVar3 + -1) = 0x542;
 					FUN_0de7();
-					*(undefined2 *)(sVar3 + -1) = 0x545;
+					// *(undefined2 *)(sVar3 + -1) = 0x545;
 					FUN_07c3();
 				}
 			}
-			*(undefined2 *)(sVar3 + -1) = 0x548;
+			// *(undefined2 *)(sVar3 + -1) = 0x548;
 			FUN_2203();
-			*(undefined2 *)(sVar3 + -1) = 0x54b;
+			// *(undefined2 *)(sVar3 + -1) = 0x54b;
 			FUN_0b7f();
-			*(undefined2 *)(sVar3 + -1) = 0x54e;
+			// *(undefined2 *)(sVar3 + -1) = 0x54e;
 			FUN_0576();
-			*(undefined2 *)(sVar3 + -1) = 0x551;
+			// *(undefined2 *)(sVar3 + -1) = 0x551;
 			FUN_0619();
 			cVar1 = DAT_0010;
-		} while((DAT_0010 == '\0') || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != '\0'));
-		*(undefined2 *)(sVar3 + -1) = 0x55e;
+		} while((DAT_0010 == 0) || (cVar1 = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
+		// *(undefined2 *)(sVar3 + -1) = 0x55e;
 		FUN_0954();
-		DAT_0010 = '\0';
+		DAT_0010 = 0;
 		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < '\0') break;
+		if(DAT_0082 < 0) break;
 		DAT_002f = DAT_0084;
-		*(undefined2 *)(sVar3 + -1) = 0x56b;
+		// *(undefined2 *)(sVar3 + -1) = 0x56b;
 		FUN_0f53();
-		*(undefined2 *)(sVar3 + -1) = 0x56e;
+		// *(undefined2 *)(sVar3 + -1) = 0x56e;
 		FUN_07c3();
-		DAT_0013 = '\0';
+		DAT_0013 = 0;
 		cVar1 = DAT_0010;
 	}
 	FUN_0dc2();
@@ -3542,8 +3561,8 @@ void FUN_1b02(byte param_1)
 {
 	byte bVar1;
 
-	DAT_00a8 = '\0';
-	if((char)param_1 < '\0') {
+	DAT_00a8 = 0;
+	if((char)param_1 < 0) {
 		DAT_00a8 = -1;
 	}
 	bVar1 = *(byte *)(DAT_003d + 7);
@@ -3568,7 +3587,7 @@ void FUN_1c55(byte param_1, byte param_2)
 	do {
 		cVar2 = bVar3 - 1;
 		FUN_1c98();
-		cVar2 = cVar2 + '\x01';
+		cVar2 = cVar2 + 1;
 		FUN_1c6f();
 		bVar3 = cVar2 - 1;
 	} while(bVar3 != DAT_00aa);
@@ -3624,7 +3643,7 @@ void FUN_1cad(byte param_1)
 {
 	undefined1 uStack0000;
 
-	if(DAT_009a != '\0') {
+	if(DAT_009a != 0) {
 		return;
 	}
 	uStack0000 = (&DAT_1ce8)[param_1];
@@ -3641,7 +3660,7 @@ void FUN_2203(void)
 
 	DAT_00e6 = DAT_0021;
 	DAT_00e7 = DAT_0022;
-	if((((DAT_0068 & 3) == 1) && (DAT_001b == '\0')) && (DAT_0067 != '\x02')) goto LAB_2221;
+	if((((DAT_0068 & 3) == 1) && (DAT_001b == 0)) && (DAT_0067 != 2)) goto LAB_2221;
 	do {
 		do {
 			DAT_006b = 200;
@@ -3715,7 +3734,7 @@ void FUN_23a1(void)
 	pcVar1 = (char *)(_DAT_00f6 + 3);
 	pcVar2 = (char *)(_DAT_00f6 + 4);
 	_DAT_00f6 = *(undefined2 *)pcVar1;
-	if(*pcVar1 != '\0' || *pcVar2 != '\0') {
+	if(*pcVar1 != 0 || *pcVar2 != 0) {
 		return;
 	}
 	return;
@@ -3752,7 +3771,7 @@ void FUN_23ba(byte param_1)
 
 	DAT_00bf = param_1;
 	FUN_2385();
-	if(DAT_00f7 != '\0') {
+	if(DAT_00f7 != 0) {
 		do {
 			bVar1 = DAT_00bf <= *(byte *)(_DAT_00f6 + 2);
 			if(*(byte *)(_DAT_00f6 + 2) == DAT_00bf) {
@@ -3803,11 +3822,11 @@ void FUN_33d8(void)
 		}
 		*(undefined1 *)((short)DAT_0037 + 4) = uVar4;
 		if(0xd8 < (byte)DAT_0037) {
-			DAT_0037._1_1_ = DAT_0037._1_1_ + '\x01';
+			DAT_0037._1_1_ = DAT_0037._1_1_ + 1;
 		}
 		DAT_0037 = (byte *)CONCAT11(DAT_0037._1_1_, (byte)DAT_0037 + 0x27);
 		cVar6 = cVar6 + -1;
-	} while(cVar6 != '\0');
+	} while(cVar6 != 0);
 	DAT_003d._0_1_ = 0x50;
 	DAT_0037 = (byte *)0x4450;
 	DAT_003d._1_1_ = 0x44;
@@ -3843,7 +3862,7 @@ void FUN_33d8(void)
 			bVar5 = bVar7 & 0xf0;
 			if(bVar5 != 0xf0) break;
 			bVar7 = bVar7 & 0xf | 0x80;
-			cVar6 = '\x03';
+			cVar6 = 3;
 LAB_3572:
 			*DAT_0037 = bVar7;
 			bVar7 = 0xf;
@@ -3857,12 +3876,12 @@ LAB_3572:
 		}
 		if(bVar5 == 0xe0) {
 			bVar7 = bVar7 & 0xf | 0x40;
-			cVar6 = '\x01';
+			cVar6 = 1;
 			goto LAB_3572;
 		}
 		if(bVar5 == 0xd0) {
 			bVar7 = bVar7 & 0xf;
-			cVar6 = '\0';
+			cVar6 = 0;
 			goto LAB_3572;
 		}
 		if((bVar7 & 0x80) == 0) {
@@ -3906,7 +3925,7 @@ void FUN_3420(void)
 		*(undefined1 *)(DAT_003d + 4) = DAT_00f7;
 		*(undefined1 *)(_DAT_00f6 + 0x17) = (undefined1)DAT_003d;
 		*(undefined1 *)(_DAT_00f6 + 0x18) = DAT_003d._1_1_;
-		if(DAT_0039._1_1_ != '\0' || (char)DAT_0039 != '\0') {
+		if(DAT_0039._1_1_ != 0 || (char)DAT_0039 != 0) {
 			*(undefined1 *)(DAT_0039 + 0x17) = DAT_00f6;
 			*(undefined1 *)(DAT_0039 + 0x18) = DAT_00f7;
 		}
@@ -3925,7 +3944,7 @@ void FUN_345d(undefined1 param_1)
 	while(true) {
 		FUN_15b5(DAT_35c9);
 		DAT_00f6 = *_DAT_004c;
-		if(_DAT_004c[1] != '\0') break;
+		if(_DAT_004c[1] != 0) break;
 		FUN_1a45(DAT_35c9);
 	}
 	DAT_00f7 = _DAT_004c[1];
@@ -3983,10 +4002,10 @@ void FUN_34b1(void)
 	do {
 		cVar5 = (byte)DAT_0037 + 0x27;
 		if(0xd8 < (byte)DAT_0037) {
-			DAT_0037._1_1_ = DAT_0037._1_1_ + '\x01';
+			DAT_0037._1_1_ = DAT_0037._1_1_ + 1;
 		}
 		DAT_0037 = (byte *)CONCAT11(DAT_0037._1_1_, cVar5);
-		if((cVar5 == -0x38) && (DAT_0037._1_1_ == 'b')) {
+		if((cVar5 == -0x38) && (DAT_0037._1_1_ == 98)) {
 			DAT_0037 = (byte *)0x4450;
 		}
 	} while(DAT_0037[4] != 0xff);
@@ -4020,7 +4039,7 @@ void FUN_34b1(void)
 			bVar4 = bVar6 & 0xf0;
 			if(bVar4 != 0xf0) break;
 			bVar6 = bVar6 & 0xf | 0x80;
-			cVar5 = '\x03';
+			cVar5 = 3;
 LAB_3572:
 			*DAT_0037 = bVar6;
 			bVar6 = 0xf;
@@ -4034,12 +4053,12 @@ LAB_3572:
 		}
 		if(bVar4 == 0xe0) {
 			bVar6 = bVar6 & 0xf | 0x40;
-			cVar5 = '\x01';
+			cVar5 = 1;
 			goto LAB_3572;
 		}
 		if(bVar4 == 0xd0) {
 			bVar6 = bVar6 & 0xf;
-			cVar5 = '\0';
+			cVar5 = 0;
 			goto LAB_3572;
 		}
 		if((bVar6 & 0x80) == 0) {
@@ -4070,8 +4089,8 @@ void FUN_35f7(void)
 	undefined1 uStack0000;
 
 	if(((char)DAT_003d == DAT_0021) && (DAT_003d._1_1_ == DAT_0022)) {
-		DAT_0021 = '\0';
-		DAT_0022 = '\0';
+		DAT_0021 = 0;
+		DAT_0022 = 0;
 		DAT_006b = 200;
 	}
 	DAT_00ba = 1;
@@ -4093,14 +4112,14 @@ void FUN_362a(void)
 {
 	DAT_0039 = *(short *)(_DAT_00f6 + 0x17);
 	_DAT_003b = *(short *)(_DAT_00f6 + 3);
-	if(*(char *)(_DAT_00f6 + 4) != '\0' || *(char *)(_DAT_00f6 + 3) != '\0') {
+	if(*(char *)(_DAT_00f6 + 4) != 0 || *(char *)(_DAT_00f6 + 3) != 0) {
 		*(undefined1 *)(_DAT_003b + 0x17) = *(undefined1 *)(_DAT_00f6 + 0x17);
 		*(undefined1 *)(_DAT_003b + 0x18) = DAT_0039._1_1_;
 	}
 	*(undefined1 *)(DAT_0039 + 3) = DAT_003b;
 	*(undefined1 *)(DAT_0039 + 4) = DAT_003c;
 	*(undefined1 *)(_DAT_00f6 + 4) = 0xff;
-	DAT_0036 = DAT_0036 + '\x01';
+	DAT_0036 = DAT_0036 + 1;
 	_DAT_00f6 = DAT_0039;
 	return;
 }
@@ -4112,7 +4131,7 @@ void FUN_366b(void)
 {
 	DAT_3688 = *(undefined1 *)(DAT_003d + 3);
 	DAT_3689 = *(char *)(DAT_003d + 4);
-	if(DAT_3689 != '\0') {
+	if(DAT_3689 != 0) {
 		DAT_003d = CONCAT11(DAT_3689, *(undefined1 *)(DAT_003d + 3));
 		return;
 	}
@@ -4126,7 +4145,7 @@ void FUN_368a(void)
 {
 	DAT_3688 = *(char *)(DAT_003d + 0x17);
 	DAT_3689 = *(char *)(DAT_003d + 0x18);
-	if(DAT_3689 != '\0' || DAT_3688 != '\0') {
+	if(DAT_3689 != 0 || DAT_3688 != 0) {
 		DAT_003d = CONCAT11(DAT_3689, DAT_3688);
 		return;
 	}
@@ -4277,8 +4296,8 @@ void FUN_382c(byte param_1)
 			DAT_3a33 = DAT_3a33 << 1;
 			if(bVar4) break;
 			if((((&DAT_3a02)[param_1] & 0x40) == 0) ||
-				(((&DAT_3a16)[param_1] != '\0' &&
-				(cVar2 = (&DAT_3a16)[param_1] + -1, (&DAT_3a16)[param_1] = cVar2, cVar2 == '\0')))) {
+				(((&DAT_3a16)[param_1] != 0 &&
+				(cVar2 = (&DAT_3a16)[param_1] + -1, (&DAT_3a16)[param_1] = cVar2, cVar2 == 0)))) {
 				if(((&DAT_3a02)[param_1] & 0x80) != 0) {
 					(&DAT_3a1a)[param_1] = (byte)DAT_00f8;
 					(&DAT_3a1e)[param_1] = DAT_00f8._1_1_;
@@ -4296,8 +4315,8 @@ LAB_388f:
 		DAT_3a34 = DAT_3a34 << 1;
 		if(bVar4) goto LAB_38cd;
 		if((((&DAT_3a02)[param_1] & 0x10) == 0) ||
-			(((&DAT_3a22)[param_1] != '\0' &&
-			(cVar2 = (&DAT_3a22)[param_1] + -1, (&DAT_3a22)[param_1] = cVar2, cVar2 == '\0')))) {
+			(((&DAT_3a22)[param_1] != 0 &&
+			(cVar2 = (&DAT_3a22)[param_1] + -1, (&DAT_3a22)[param_1] = cVar2, cVar2 == 0)))) {
 			if(((&DAT_3a02)[param_1] & 0x20) != 0) {
 				(&DAT_3a26)[param_1] = (byte)DAT_00f8;
 				(&DAT_3a2a)[param_1] = DAT_00f8._1_1_;
@@ -4307,7 +4326,7 @@ LAB_38cd:
 			}
 			DAT_3a32 = (&DAT_3a02)[param_1];
 			bVar1 = (&DAT_39fe)[param_1];
-			cVar2 = '\x03';
+			cVar2 = 3;
 			do {
 				bVar5 = bVar1 >> 7;
 				bVar1 = bVar1 << 1;
@@ -4317,7 +4336,7 @@ LAB_38cd:
 			} while(-1 < cVar2);
 			do {
 				bVar1 = DAT_3a32 << 1;
-				bVar4 = (char)DAT_3a32 < '\0';
+				bVar4 = (char)DAT_3a32 < 0;
 				DAT_3a32 = bVar1;
 				if(bVar4) {
 					(&DAT_39be)[bVar5] = DAT_00f8[bVar3];
@@ -4360,7 +4379,7 @@ void FUN_3947(byte param_1)
 	char cVar5;
 	char cVar6;
 
-	cVar5 = '\x06';
+	cVar5 = 6;
 	(&DAT_3a3e)[param_1] = (&DAT_39be)[param_1];
 	bVar4 = (&DAT_39c2)[param_1];
 	if(-1 < (char)bVar4) {
@@ -4369,9 +4388,9 @@ void FUN_3947(byte param_1)
 			bVar1 = (&DAT_3a3e)[param_1];
 			(&DAT_3a3e)[param_1] = bVar1 << 1;
 			bVar4 = bVar4 << 1 | bVar1 >> 7;
-			if((char)bVar4 < '\0') break;
+			if((char)bVar4 < 0) break;
 			cVar5 = cVar6 + -1;
-		} while(cVar5 != '\0');
+		} while(cVar5 != 0);
 		cVar5 = cVar6 + -1;
 	}
 	(&DAT_3a3a)[param_1] = bVar4;
@@ -4392,10 +4411,10 @@ void FUN_3947(byte param_1)
 	(&DAT_3a3e)[param_1] = (&DAT_39d2)[param_1] & 0xc0 | (&DAT_3a3e)[param_1];
 	(&DAT_3a36)[param_1] =
 		((&DAT_39d2)[param_1] & 8) << 4 | (&DAT_3a46)[param_1] | (&DAT_3a36)[param_1];
-	cVar5 = (&DAT_3a0e)[param_1] + '\x01';
+	cVar5 = (&DAT_3a0e)[param_1] + 1;
 	(&DAT_3a0e)[param_1] = cVar5;
-	if(cVar5 == '\0') {
-		(&DAT_3a12)[param_1] = (&DAT_3a12)[param_1] + '\x01';
+	if(cVar5 == 0) {
+		(&DAT_3a12)[param_1] = (&DAT_3a12)[param_1] + 1;
 	}
 	return;
 }
@@ -4436,7 +4455,7 @@ void FUN_3b16(void)
 	bStack0000 = in_N << 7 | 0x20U | in_V << 6 | in_B << 4 | in_D << 3 | in_I << 2 | in_Z << 1 | in_C;
 	bVar1 = 3;
 	do {
-		if((&DAT_3f34)[bVar1] != '\0') {
+		if((&DAT_3f34)[bVar1] != 0) {
 			FUN_3b29();
 		}
 		bVar1 = bVar1 - 1;
@@ -4553,7 +4572,7 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 		(&DAT_4151)[bVar1] = _DAT_0000[bVar1] ^ 0xff;
 		bVar1 = bVar1 - 1;
 	} while(5 < bVar1);
-	if(param_1 == '\0') {
+	if(param_1 == 0) {
 		param_2 = _DAT_0000[4];
 		param_3 = _DAT_0000[5];
 	}
@@ -4561,20 +4580,20 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 	DAT_36aa = DAT_36aa & 0xfd | 0x10;
 	DAT_36ab = DAT_36ab | 0x12;
 	DAT_428b = -DAT_4154 - 1 ^ 0xff;
-	DAT_428c = ('\x01' - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
+	DAT_428c = (1 - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
 	DAT_fd8a = DAT_36ab;
 	DAT_fd8b = DAT_36aa;
 	cStack0000 = param_1;
-	while((DAT_4157 = DAT_4157 + '\x01', DAT_4157 != '\0' ||
-		(DAT_4158 = DAT_4158 + '\x01', DAT_4158 != '\0'))) {
+	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
+		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
 		*_DAT_0000 = DAT_fcb2;
-		if((char)(DAT_0000 + '\x01') == '\0') {
-			DAT_0001 = DAT_0001 + '\x01';
+		if((char)(DAT_0000 + 1) == 0) {
+			DAT_0001 = DAT_0001 + 1;
 		}
-		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + '\x01');
+		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + 1);
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
-			DAT_4156 = DAT_4156 + '\x01';
+			DAT_4156 = DAT_4156 + 1;
 			FUN_428d(DAT_4156);
 			DAT_428b = 0;
 			DAT_428c = 0xfe;
@@ -4599,19 +4618,19 @@ void FUN_41fe(void)
 	DAT_36aa = DAT_36aa & 0xfd | 0x10;
 	DAT_36ab = DAT_36ab | 0x12;
 	DAT_428b = -DAT_4154 - 1 ^ 0xff;
-	DAT_428c = ('\x01' - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
+	DAT_428c = (1 - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
 	DAT_fd8a = DAT_36ab;
 	DAT_fd8b = DAT_36aa;
-	while((DAT_4157 = DAT_4157 + '\x01', DAT_4157 != '\0' ||
-		(DAT_4158 = DAT_4158 + '\x01', DAT_4158 != '\0'))) {
+	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
+		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
 		*_DAT_0000 = DAT_fcb2;
-		if((char)(DAT_0000 + '\x01') == '\0') {
-			DAT_0001 = DAT_0001 + '\x01';
+		if((char)(DAT_0000 + 1) == 0) {
+			DAT_0001 = DAT_0001 + 1;
 		}
-		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + '\x01');
+		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + 1);
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
-			DAT_4156 = DAT_4156 + '\x01';
+			DAT_4156 = DAT_4156 + 1;
 			FUN_428d(DAT_4156);
 			DAT_428b = 0;
 			DAT_428c = 0xfe;
@@ -4641,7 +4660,7 @@ void FUN_428d(byte param_1)
 	do {
 		bVar2 = bVar1;
 		DAT_fd8b = DAT_36aa & 0xfd;
-		if((char)param_1 < '\0') {
+		if((char)param_1 < 0) {
 			DAT_fd8b = DAT_36aa | 2;
 		}
 		DAT_fd87 = 2;
@@ -4658,10 +4677,10 @@ byte FUN_42c9(char param_1)
 {
 	bool bVar1;
 
-	param_1 = param_1 + '\x01';
+	param_1 = param_1 + 1;
 	DAT_4312 = 0;
 	DAT_4313 = 0;
-	while(param_1 = param_1 + -1, param_1 != '\0') {
+	while(param_1 = param_1 + -1, param_1 != 0) {
 		bVar1 = 0xf7 < DAT_4312;
 		DAT_4312 = DAT_4312 + 8;
 		DAT_4313 = DAT_4313 + bVar1;
