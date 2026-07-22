@@ -373,7 +373,7 @@ void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
 void FUN_345d(undefined1 param_1);
-void FUN_347d(void);
+void FUN_347d(undefined1 param_1);
 void FUN_34b1(void);
 void FUN_35f7(void);
 void FUN_362a(void);
@@ -2477,11 +2477,9 @@ undefined1 FUN_19a5(void)
 	undefined1 uVar2;
 
 	if(DAT_0064 == 4) {
-		uVar2 = *DAT_0030;
-		if((char)((char)DAT_0030 + 1) == 0) {
-			DAT_0030._1_1_ = DAT_0030._1_1_ + 1;
-		}
-		DAT_0030 = (undefined1 *)CONCAT11(DAT_0030._1_1_, (char)DAT_0030 + 1);
+		/* LDA (DAT_0030) / INC pointer $30/$31 */
+		uVar2 = *GUEST_PTR(DAT_0030);
+		DAT_0030 = DAT_0030 + 1;
 		return uVar2;
 	}
 	bVar1 = *(byte *)(ushort)(byte)(DAT_0064 + 0x94);
@@ -3981,13 +3979,14 @@ void FUN_345d(undefined1 param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_347d(void)
+void FUN_347d(undefined1 param_1)
 
 {
 	undefined1 uVar1;
 	undefined1 in_C;
 
-	FUN_345d();
+	/* Y = object-type index, same as FUN_3420 -> FUN_345d */
+	FUN_345d(param_1);
 	FUN_34b1();
 	if(!(bool)in_C) {
 		DAT_0039._0_1_ = *(undefined1 *)(DAT_003d + 0x17);
