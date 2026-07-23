@@ -27,8 +27,9 @@ typedef void code(void);
  *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad: Up +y, Down -y,
  * Left +x, Right -x (X inverted vs screen-right; world/scroll frame TBD).
- * A/B do not move x/y. +5/+6 is NOT per-frame velocity (stays flat while
- * x accelerates on L/R); more like mode/ptr/anim — still open.
+ * A/B do not move x/y. +5/+6 is a discrete vertical mode word (not vx):
+ * idle/L/R stay $294D; Up -> $2A3A; Down -> $29BE; release -> $294D.
+ * A/B leave it unchanged. May be anim/AI ptr in $29xx — still open.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -40,8 +41,8 @@ typedef struct GoObj {
 	byte type;        /* +2  $01 player, $11 other, $FF list end */
 	byte next_lo;     /* +3  LE next ptr */
 	byte next_hi;     /* +4 */
-	byte u05;         /* +5  vel/facing candidate (with +6) */
-	byte u06;         /* +6 */
+	byte u05;         /* +5  with +6: vertical mode word (see below) */
+	byte u06;         /* +6  idle/L/R=$294D; Up=$2A3A; Down=$29BE; A/B no change */
 	byte x_lo;        /* +7  LE X — Left +, Right - */
 	byte x_hi;        /* +8 */
 	byte y_lo;        /* +9  LE Y — Up +, Down - */

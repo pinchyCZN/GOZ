@@ -1,18 +1,31 @@
-Gates of Zendocon - Code Overview (Phase 1 engines)
-====================================================
+Gates of Zendocon - Code Overview (Phase 1–2 map)
+=================================================
 Plain-text map of goz_pc/goz.c systems for the PC port.
 
-Sources: goz_pc/goz.c (~95 FUN_ defs), decompiled/main_menu.asm LAB_0501.
-Sizes are C line counts (Ghidra inflation included). Confidence: High =
-confirmed vs ASM/MMIO; Med = strong structure, name still provisional.
+Sources: goz_pc/goz.c, decompiled/main_menu.asm, Gear probes.
+Confidence: High = confirmed vs ASM/logs; Med = provisional.
 
-See also: port_plan.txt
+See also: port_plan.txt (strategy — leave alone unless wrong)
+          game_notes.txt (cheats, passwords, Gear probe tips)
+
+
+WHERE TO RECORD NEW FINDINGS
+----------------------------
+  1) goz_pc/goz.c       PRIMARY — rename FUN_ / fields; block comments at
+                        defs; GoObj field comments. Keep // FUN_XXXX.
+  2) code_overview.txt  INDEX — engines table, KEY GLOBALS, append to
+                        FINDINGS LOG (newest at bottom of that section).
+  3) game_notes.txt     CHEATS / RE aids only (godmode, passwords, BPs).
+  4) port_plan.txt      Do NOT edit unless a phase goal is wrong.
+
+Do not invent a fourth notebook. Chat is disposable; code + these three
+files are the record.
 
 
 QUICK STATS
 -----------
-  FUN_ definitions ......... 95
-  True main loop (ASM) ..... LAB_0501 ($0501)
+  FUN_ definitions ......... ~97 (incl. FUN_11a3 / FUN_2349)
+  True main loop (ASM) ..... LAB_0501 -> main_loop_tick ($0501)
   Stream-VM clones ......... 5 bodies ~200 lines each
   Steps per frame tick ..... 9
 
@@ -22,7 +35,7 @@ IMPORTANT NOTE - THE "MASSIVE MIDDLE"
 The huge mid-file functions are mostly ONE shared cart/script bytecode
 engine (LAB_1794), duplicated by Ghidra into:
 
-  FUN_1784, FUN_19c2, FUN_19d1, FUN_19e5, FUN_1a04
+  cart_script_vm / FUN_1784, and clones 19c2/19d1/19e5/1a04
 
 That is not five separate gameplay systems. Collapse those before
 renaming.
@@ -30,38 +43,26 @@ renaming.
 
 WHERE IS THE MAIN LOOP?
 -----------------------
-Guest entry is JMP/fall into LAB_0501 ($0501).
+Guest: LAB_0501 / LAB_0515 ($0501).
 
-In C it is INLINED (not a named function) at the end of FUN_0400, again
-inside FUN_0dc2, and partially pasted into input paths (FUN_0699).
-
-Look for the fixed call chain below - that is the frame tick
-(LAB_0515 body; while(true) in FUN_0400).
+In C: extracted as main_loop_tick() (was inlined in boot / 0dc2 / input).
 
 
-PER-FRAME TICK
---------------
-  #  Call                        Role (working name)
+PER-FRAME TICK (main_loop_tick)
+-------------------------------
+  #  Call                        Role
   -  --------------------------  -----------------------------------------------
   1  FUN_1766                    Frame / camera / scroll tick (early)
   2  FUN_190e                    Related update (often paired with 1766)
-  3  FUN_15cc                    Walk object list -> per-object AI dispatch
-  4  FUN_12cb                    Post-object pass (likely collision / cleanup)
+  3  update_objects / FUN_15cc   Walk object list -> per-object AI dispatch
+  4  FUN_12cb                    Post-object pass (collision / cleanup?)
   5  FUN_0968 / 0954 / 0de7      Stage transition when DAT_0013 counts down
   6  FUN_2203                    Player / camera Y clamp vs object fields
   7  FUN_0b7f                    HUD / status (pre-blit)
-  8  FUN_0576                    Suzy blit handoff (wait SPRSYS, kick paint)
-  9  FUN_0619                    Input / pause / option (joypad + option)
+  8  suzy_wait_blit / FUN_0576   Suzy blit handoff
+  9  poll_input / FUN_0619       Input / pause / option
 
-Outer control:
-  - DAT_0010 = frame delay
-  - when it hits 0 -> FUN_0954, then DEC DAT_0082 (lives/continues)
-  - BMI (DAT_0082 < 0) -> FUN_0dc2 restart
-  - else FUN_0f53 + FUN_07c3 reload stage
-
-Also note: FUN_0619 / FUN_0699 look huge because Ghidra inlined the same
-main-loop body used after JMP LAB_0501 (option->continue path). Treat the
-shared call chain as one engine, not three copies of "game logic."
+Outer: DAT_0010 delay -> DEC DAT_0082 (lives); BMI -> FUN_0dc2 restart.
 
 
 MAJOR ENGINES (RENAME TARGETS)
@@ -73,105 +74,37 @@ Main gameplay loop      main_loop_tick / LAB_0501           extracted           
 Title / game-over       FUN_0dc2                            ~96 lines            High
 Stage / level load      load_stage / FUN_07c3               ~107 lines           High
 Menu / attract          FUN_0c4b                            ~116 lines           Med
-Menu navigation UI      FUN_1064                            ~183 lines           Med
+Menu / password UI      FUN_1064 + FUN_103c                 ~183 + unpack        High
 Input / option          poll_input / FUN_0619 + FUN_0699    ~166 + ~111          High
 Object list walk        update_objects / FUN_15cc           ~49 lines            High
 Per-object AI dispatch  FUN_165f                            stub switch          High
 Object pool alloc/free  FUN_33d8/34b1/3420/362a             cluster              High
-Cart stream / script VM cart_script_vm / FUN_1784+clones    ~200 x 5             High
-Suzy math / blit setup  FUN_4161/4182/41fe/428d             cluster              Med
-Audio voices            audio_voice / FUN_36e4+             cluster              High
-IRQ vector table        FUN_40ca / FUN_40ce                 stubs                Med
-Draw / Suzy handoff     suzy_wait_blit / FUN_0576           small                High
-
-Notes by engine:
-
-  Boot / hardware init (FUN_0400)
-    Zero pages, Suzy/Mikey regs, IRQ vector, palette stub; falls into
-    main loop.
-
-  Main gameplay loop (LAB_0501)
-    ASM $0501; Ghidra duplicated into several FUN_s. Tick DAT_0008 /
-    DAT_005a; lives in DAT_0082.
-
-  Title / game-over restart (FUN_0dc2)
-    Setup then JMP $0501; BMI lives -> JMP self (goto, not recurse).
-
-  Stage / level load (FUN_07c3)
-    Clear audio, reset ZP, FUN_33d8 pool, FUN_4161 Suzy math, spawn via
-    FUN_3420.
-
-  Menu / attract (FUN_0c4b)
-    Sets DAT_002f modes, waits joy (DAT_fcb0), can enter FUN_1064.
-
-  Menu navigation UI (FUN_1064)
-    Largest non-clone body; joy bits via FUN_1156; nested mode loops.
-
-  Input / option (FUN_0619 + FUN_0699)
-    Edge-detect joy/option (FUN_0715/06ff); option toggles Suzy SPRSYS
-    bits.
-
-  Object list walk (FUN_15cc)
-    Per object: type->table (FUN_15b5), load AI vector DAT_002d,
-    FUN_165f, cull FUN_1662/362a.
-
-  Per-object AI dispatch (FUN_165f)
-    JMP (DAT_002d) - fill cases from dumps; this is the AI engine entry.
-
-  Object pool alloc/free (FUN_33d8 / 34b1 / 3420 / 362a)
-    Slots stride $27 from $4450; free count DAT_0036; list links at
-    +3/+4 and +$17/+$18.
-
-  Cart stream / script VM (FUN_1784 + clones)
-    Shared LAB_1794 bytecode: FUN_19a5 fetch, opcodes (0xFB...); Ghidra
-    cloned into 19c2/19d1/19e5/1a04.
-
-  Suzy math / blit setup (FUN_4161 / 4182 / 41fe / 428d)
-    Programs Suzy multiply/math regs; used when loading stage geometry.
-
-  Audio voices (FUN_36e4 / 3763 / 382c / 3947)
-    4 slots DAT_39b9...; claim by priority; stream ptr $F8/$F9;
-    FUN_3b16 clears channels.
-
-  IRQ vector table (FUN_40ca / FUN_40ce)
-    JMP (DAT_0372,X); boot installs vector; Phase0 stub switch.
+Extent prep (screen)    FUN_11a3 ($11a3)                    ~90 lines            High
+AABB hit test           FUN_2349 ($2349) SEC=hit CLC=miss   ~20 lines            High
+On-screen cull          FUN_1662                            ~                    High
+Cart stream / script VM cart_script_vm + clones             ~200 each            High
+Suzy math / blit setup  FUN_4161 / 4182 / ...               cluster              Med
+Audio voices            audio_voice / FUN_36e4 ...          cluster              Med
 
 
-LARGEST C BODIES
-----------------
-  Function     Lines  What it really is
-  -----------  -----  ------------------------------------
-  FUN_19e5       212  LAB_1794 clone (stream VM)
-  FUN_1784       203  LAB_1794 primary + clones call in
-  FUN_19d1       203  LAB_1794 clone
-  FUN_19c2       201  LAB_1794 clone
-  FUN_1a04       199  LAB_1794 clone
-  FUN_1064       183  Menu UI loop (real unique body)
-  FUN_0619       166  Input; also inlines 0699 + main-loop junk
-  FUN_0400       151  Boot + inlined main loop
-  FUN_0de7       128  Stage transition / continue
-  FUN_0c4b       116  Menu / mode select
+FINDINGS LOG (append newest at bottom)
+--------------------------------------
+2026-07 Phase2 pool/GoObj:
+  Pool $4450 stride $27; $3D cursor; $36 free; $37 scan; links +3/+4, +$17/+$18.
+  Type $01 player @$44C5 stage $04; $FF list end.
+  +7/+8 = X (Left+, Right-); +9/+10 = Y (Up+, Down-); A/B no xy.
+  +5/+6 vertical mode word: idle/L/R=$294D, Up=$2A3A, Down=$29BE;
+  release -> $294D; A/B unchanged. Likely anim/AI ptr in $29xx — open.
+  $2F stage; boot/default gameplay often $04 = password BASE.
 
+2026-07 collision / death:
+  FUN_2349 AABB vs $0368..$036B; needs FUN_11a3 extents in $E8..$EB.
+  Godmode (Gear): patch_game writes $18 at $2381 (SEC->CLC).
+  Lives=$82; $88 death-armed is rare (dock OOB ~$8B5F); combat often
+  leaves $88=0. See game_notes.txt.
 
-PHASE 2 NOTES (from Gearlynx goz_debug log)
--------------------------------------------
-Confirmed:
-  - Pool base $4450, stride $27, free count $36, scan $37, cursor $3D
-  - Doubly-linked: +3/+4 next, +$17/+$18 back
-  - +2 type: $01 player (seen @$44C5), $11 other; $FF = end
-  - +7/+8 = X (Left+, Right-), +9/+10 = Y (Up+, Down-); A/B no xy motion
-  - +5/+6 jumps on direction change (vel/facing candidate)
-  - $2F stage/mode: menus then gameplay often $04
-  - GoObj + GOZ_POOL_BASE / GOZ_OBJ_SIZE in goz_pc/goz.c (X/Y frozen)
-
-Not frozen yet: flags; +5/+6 meaning (NOT per-frame vx — flat during L/R
-accel); why X is inverted vs screen-right.
-
-Passwords (menu FUN_1064 / table $0FC6): 4-letter from ABENORSTXYZ.
-  $04 BASE, $06 ZORT, $07 STAR, $11 RAZE, $20 STAB, $58 SSSS, ...
-Death: $88 armed -> FUN_0de7 DEC $82; collision via FUN_2349 ($2349).
-RE tip: savestate pre-ship; or password a quieter stage; godmode poke
-  in goz_debug ($88=0, pin $82) for probe runs.
+2026-07 passwords:
+  Table $0FC6; alphabet ABENORSTXYZ; full list in game_notes.txt.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
@@ -186,22 +119,23 @@ PHASE 1 RENAMES (done in goz_pc/goz.c)
   FUN_19c2/19d1/19e5/1a04 -> cart_script_vm_* (LAB_1794 clones)
   FUN_36e4              -> audio_voice
 
-Each renamed def has // FUN_XXXX above it (Ghidra cross-ref). Complex
-ones also have a block comment. main_loop_tick replaces 7 inlined
-LAB_0501 copies.
+Each renamed def has // FUN_XXXX above it (Ghidra cross-ref).
 
 
-KEY GLOBALS TO CHASE
---------------------
-  DAT_003d      current object pointer
-  DAT_0037      object pool scan pointer
-  _DAT_00f6     alloc / link pointer
-  DAT_002d      per-object AI vector (JMP target)
-  DAT_002f      mode / stage id
-  DAT_0082      lives / continues
-  DAT_fcb0/1    joypad / option MMIO
-  DAT_0010      frame delay counter
-  DAT_0013      stage-transition countdown
-  DAT_0008      frame tick counter
-  DAT_005a      related tick / divisor
-  DAT_0036      free object-slot count
+KEY GLOBALS
+-----------
+  DAT_003d / $3D   current object ptr (pool)
+  DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
+  DAT_0037 / $37   pool scan ptr
+  DAT_0036 / $36   free object-slot count
+  _DAT_00f6 /$F6   alloc / link ptr
+  DAT_002d         per-object AI vector (JMP target)
+  DAT_002f / $2F   stage / mode id
+  DAT_0082 / $82   lives
+  DAT_0088 / $88   death-armed (FUN_0de7 only; often unused in combat)
+  DAT_0010 / $10   frame delay (death/transition often $13)
+  DAT_0013         stage-transition countdown
+  DAT_0fc6         password table (packed nibbles)
+  DAT_fcb0/1       joypad / switches MMIO
+  DAT_0368..036B   collision box for FUN_2349
+  DAT_00e8..00eb   object extents after FUN_11a3

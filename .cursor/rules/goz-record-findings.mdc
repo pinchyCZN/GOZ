@@ -1,0 +1,35 @@
+---
+description: Where to record GOZ RE findings
+alwaysApply: true
+---
+
+# Recording RE findings
+
+## Primary: `goz_pc/goz.c`
+
+When a routine or field meaning is known ("this is input", "this is X"):
+- Rename the function (keep `// FUN_XXXX` / guest addr in a comment).
+- Add/update a short block comment at the definition.
+- Update `GoObj` field names/comments for frozen layout.
+
+Keep functions in **guest address order**.
+
+## Index: `code_overview.txt`
+
+- Engines table, KEY GLOBALS, and **FINDINGS LOG** (append newest at bottom).
+- Fix stale map entries when renames land.
+- Do not dump long passwords or cheat recipes here — point at `game_notes.txt`.
+
+## Cheats / probe aids: `game_notes.txt`
+
+Passwords, godmode patches, Gear breakpoints, keyboard defaults.
+
+## Leave alone: `port_plan.txt`
+
+Strategy/phases only. Edit only if a phase goal is wrong.
+
+## Do not
+
+- Create extra notebooks for the same facts.
+- Touch `Gearlynx_src/src/goz_debug.h` (full rebuild); probes stay in `.cpp`.
+- Put semantic game design only in chat — write it into `goz.c` / overview.

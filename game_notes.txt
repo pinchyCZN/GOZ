@@ -1,8 +1,11 @@
 Gates of Zendocon — game notes (RE / probe aids)
 ================================================
-Evidence from disassembly (goz_pc/goz.c, main_menu.bin, guest asm)
-and Gearlynx goz_debug probes. Soft godmode also lives in
-Gearlynx_src/src/goz_debug.cpp (GOZ_GODMODE).
+Cheats, passwords, Gear tips. Semantic game meaning lives in goz_pc/goz.c
+and code_overview.txt — not here.
+
+Gear defaults: Z=A, X=B, arrows=dpad (config.cpp KeyA/KeyB).
+Godmode: Gearlynx_src/src/goz_debug.cpp patch_game() -> $2381=$18 (CLC).
+Log probes: B:\goz_debug_log.txt
 
 
 -----------------------------------------------------------------------------
@@ -10,47 +13,33 @@ INVINCIBILITY / DEATH HACKS
 -----------------------------------------------------------------------------
 
 Zero-page
-  $82  DAT_0082   lives (boot / FUN_0765 init = 4)
-  $88  DAT_0088   death armed; non-zero means ship destroyed this transition
+  $82  DAT_0082   lives (boot / FUN_0765 init = 4)  ← break here for life loss
+  $88  DAT_0088   optional "death armed" flag for FUN_0de7 only
+  $10  DAT_0010   frame delay; often $13 during death/transition
 
-Death flow (main bank)
-  1. Something writes LDA #$01 / STA $88
-  2. FUN_0de7 ($0DE7): if $88 != 0 -> DEC $82, delay ($10=$13), then
-     reload stage or JMP FUN_0dc2 if lives went negative
-  3. main_loop_tick / LAB_0501 also DEC $82 when frame delay $10 expires
-     (guest ~$0560)
+$88 is normal ZP RAM — not a hardware register (Suzy/Mikey are $FCxx/$FDxx).
+Nothing outside the 6502 writes it.
 
-Where $88 gets set (found so far)
-  - Collision path: JSR ... -> FUN_2349 ($2349) AABB test vs $0368..$036B
-      SEC = hit, CLC = miss; on hit: LDA #1 / STA $88
-      (banked writer also seen in cart / gates.lnx)
-  - Dock / knockback OOB: guest ~$8B5F (title_dump) — if player X
-      ( ($3F),Y=$07 ) outside $37..$4B during knockback -> STA $88
+Main-bank XREFs for $88 (only three):
+  $0D81  STZ $88   FUN_0d79 — stage reload / fade path (clear)
+  $0E42  LDA $88   FUN_0de7 — if non-zero, DEC $82 then later STZ $88
+  $0E6D  STZ $88   FUN_0de7 — clear after handling
 
-Related (not instant kill)
-  FUN_1662 ($1662)  on-screen cull / unlink — not lives
-  update_objects / FUN_15cc ($15CC)  AI + cull
+There is NO STA $88 in the main bank. The only LDA #$01 / STA $88 found
+so far is banked/RAM at ~$8B5F (dock/knockback OOB). Enemy deaths can
+leave $88 == 0 the whole time; seeing only STZ $88 after the fade is
+expected (FUN_0d79 clearing an already-zero flag).
 
+Death flow
+  A) $88 path (rare in combat): STA $88 (~$8B5F) -> FUN_0de7 DEC $82
+  B) Common: explode / $10 setup; main_loop ~$0560 DEC $82; FUN_0d79 reload
 
-Patch / cheat options (guest)
+Patch options (guest)
+  Best for probes: $2381 SEC ($38) -> CLC ($18)  [FUN_2349 always miss]
+  Also: NOP DEC $82 at $0E46 or $0560; pin $82=$04
 
-  Priority  What                         Guest / how
-  --------  ---------------------------  ---------------------------------
-  1 BEST    Never arm death              NOP or skip STA $88 writers
-                                         (cart collision path; ~$8B5F dock)
-  2         Collisions never hit         FUN_2349 hit path ($2381): always
-                                         CLC / RTS (18 60) instead of SEC
-  3         Ignore $88 in transition     FUN_0de7 @ ~$0E44: force branch
-                                         past death, or NOP DEC $82 @ $0E46
-  4         No life loss from $10 timer  NOP DEC $82 @ ~$0560 (EA EA)
-  5 SOFT    Infinite lives (anim may     Keep writing $82 = $04 (and/or
-            still play if $88 set)       $88 = $00) every frame
-
-Soft godmode (emulator probe — already in goz_debug.cpp)
-  Each main_loop ($0515) while stage >= $04:
-    write $88 = 0
-    write $82 = 4
-  Enough to finish movement scripts; not a real collision NOP.
+Soft godmode (Gear goz_debug.cpp)
+  patch_game(): each debug hook, wb($2381, $18); // god mode
 
 
 -----------------------------------------------------------------------------
@@ -136,5 +125,4 @@ Index  Password  Table bytes   Notes
  57    ????      BB BB
  58    SSSS      66 66
 
-RE tip: use a password (or a pre-ship savestate) plus soft godmode when
-probing movement / object fields so enemies do not end the run.
+RE tip: password or pre-ship savestate + patch_game godmode for probes.

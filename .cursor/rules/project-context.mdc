@@ -1,0 +1,25 @@
+---
+description: Gates of Zendecon RE and PC port project context
+alwaysApply: true
+---
+
+# Gates of Zendecon (GOZ)
+
+This workspace reverse-engineers **Gates of Zendecon** for the **Atari Lynx**.
+
+## Goal
+
+Understand the original game well enough to build a **modern PC port** that preserves gameplay, feel, and content—not just a ROM wrapper.
+
+## How to work
+
+- Prefer evidence from disassembly, traces, assets, and emulator behavior over guessing.
+- Document findings in `goz_pc/goz.c` first, then `code_overview.txt` / `game_notes.txt`
+  (see rule goz-record-findings). Leave `port_plan.txt` alone unless a phase goal is wrong.
+- When proposing PC-side design, separate **original behavior** from **port adaptations**.
+- Treat `decomp/`, `handy/`, `gearlynx/`, `tools/`, and Lynx artifacts (`gates.lnx`, etc.) as RE and tooling context for that goal.
+
+## GearLynx GOZ debug
+
+- **Never edit** `Gearlynx_src/src/goz_debug.h` unless the user explicitly asks for a new hook API. Touching that header forces a full project rebuild.
+- Put all Phase debug changes in `Gearlynx_src/src/goz_debug.cpp` only.

@@ -1,0 +1,25 @@
+---
+description: Git and MSVC project files are read-only unless explicitly requested
+alwaysApply: true
+---
+
+# Read-only constraints
+
+## Git — read only
+
+The agent has **read-only** access to git.
+
+- Do **not** run write operations: `commit`, `add`, `push`, `pull`, `fetch`, `merge`, `rebase`, `cherry-pick`, `reset`, `checkout` (mutating), `branch -d/-D`, `tag`, `stash`, `am`, `revert`, or rewrite history.
+- Do **not** stage files or amend commits.
+- Read-only git is allowed (`status`, `log`, `diff`, `show`, `blame`, `branch` listing).
+- Never suggest or run commands that change the repo state unless the user explicitly asks.
+
+## MSVC / Visual Studio projects — read only
+
+MSVC project and solution files are **read-only by default**.
+
+Includes (non-exhaustive): `*.sln`, `*.vcxproj`, `*.vcxproj.filters`, `*.vcxproj.user`, `*.vcproj`, `*.dsp`, `*.dsw`, `*.props`, `*.targets`, and related Visual Studio project config under this tree (e.g. `handy/`).
+
+- You may **read** these files to understand build setup.
+- Do **not** create, edit, delete, or regenerate them unless the user **explicitly** asks to modify MSVC/VS project files.
+- Prefer changing source or documenting build notes over touching project files.

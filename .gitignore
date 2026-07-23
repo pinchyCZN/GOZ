@@ -8,7 +8,7 @@ goz_pc/Debug/*
 goz_pc/SDL/*
 goz_pc/.vs/*
 
-.cursor/rules/*
+#.cursor/rules/*
 
 decompiled/*
 

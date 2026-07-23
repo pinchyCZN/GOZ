@@ -1,0 +1,15 @@
+---
+description: Do not modify goz_debug.h (full rebuild)
+globs: Gearlynx_src/src/goz_debug.*
+alwaysApply: false
+---
+
+# goz_debug.h is frozen
+
+Do **not** create, edit, or rewrite `Gearlynx_src/src/goz_debug.h` unless the user explicitly requests a new debug-hook API.
+
+Changing that header causes the entire GearLynx project to recompile.
+
+- Implement / rewrite probes only in `Gearlynx_src/src/goz_debug.cpp`.
+- Keep the existing `goz_debug_hook(M6502*, Memory*, u16)` signature.
+- Do not "refresh" comments or formatting in the header.
