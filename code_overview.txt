@@ -274,6 +274,25 @@ Next: godmode OFF — knockback ($1E/$1F / xy), part loss ($02), shield.
 
 Next: shield meter — ZP drain while A held; recharge after release.
 
+2026-07 shield ZP run (hold till empty ×2–3, partial recharge):
+  $AE = energy: drains ~−8/sample while A held (from ~$F0 → floor ~$1D);
+  recharges ~+8/sample when released. Short wait ⇒ short shield (e.g. start
+  at ~$38). No HUD — matches player. $BE toggles 0/1 with A (active flag?).
+  $08 free-running +8 timer (not meter). $43/$92 other wrap timers.
+  Next: confirm STA $AE / $BE PCs.
+
+2026-07 $AE/$BE writers (main_menu.bin @$71A0.. matches Gear log):
+  Recharge @$71A0: A=$AE; INC; INC; STA $AE (+2/call); LDA #10 STA $93;
+  STZ $BE; ORA #$04 into player flags1 (+1).
+  Activate cost @$71E5: SEC SBC #$14 STA $AE (e.g. F0→DC).
+  Drain tick @$71EE: DEC A STA $AE (−1/frame while held).
+  Floor: CMP #$1E BCC fail; also CMP #$14 → STZ $AE → recharge path.
+  INC $AE @$7206 (side branch). STA $BE #1 @$7246; STZ $BE @$71A8.
+  Prior “±8/sample” was subsampled (−1×8 / +2×4). No HUD. Hard level
+  save (chain on restore) — prefer calmer save for future combat.
+
+Next: B / laser (part t$02) — godmode ON OK.
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -309,6 +328,8 @@ KEY GLOBALS
   DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
   Tables: $2FDC signed steps; $2FE4 joy-nibble→step index; $2D6C/$2D75 mode lo/hi
 
+  DAT_00ae / $AE   shield energy (init $F0; −$14 activate; −1/fr; +2 recharge @$71A0)
+  DAT_00be / $BE   shield active (STA #1 @$7246; STZ @$71A8)
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
   _DAT_00f6 /$F6   alloc / link ptr

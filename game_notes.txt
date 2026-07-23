@@ -56,12 +56,13 @@ Exhaust / rear flame (player report + idle crawl run)
   no in-pool “kill” fields. Flame destroy may need godmode off, or acts
   on other types / VFX only — still open.
 
-Combat feel (player recall + 2026-07 godmode-OFF probe)
-  Shield: hold A ($FCB0 bit0). Absorbs hits; ship still gets knockback
-  (mostly game −Y / screen-up, steps of 4–8). Eventually shuts down;
-  recharge period reported. Knockback ≠ $1E/$1F.
-  Enemies bump/push when shield down / overlapping.
-  Staged damage: first lose laser cannon; exhaust still works (TBD).
+Combat feel (player recall + 2026-07 probes)
+  Shield: hold A ($FCB0 bit0). $AE energy (init $F0): activate SBC #$14
+  @$71E5; hold DEC @$71EE (−1/frame); recharge INC×2 @$71A0; $BE set
+  @$7246 / clear @$71A8. Refuse/empty near $AE<$1E. No HUD. Knockback
+  mostly game −Y (screen-up), not $1E/$1F. Hard chain-on-load save —
+  prefer calmer level save for combat probes.
+  Staged damage: lose laser first; exhaust remains (TBD).
 
 
 -----------------------------------------------------------------------------

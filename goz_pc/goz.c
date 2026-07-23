@@ -63,7 +63,8 @@ typedef void code(void);
  * X (scroll) in the $27 blob — no in-pool kill. Staged damage / shield /
  * knockback need godmode OFF probes. Shield = A ($FCB0 bit0); while up,
  * hits still AABB but parts/lives safe; knockback mostly −Y (screen-up),
- * not via $1E/$1F. Energy/recharge ZP TBD.
+ * not via $1E/$1F. Shield energy ZP $AE (init $F0; ≈±8/tick; floor ~$1D;
+ * no HUD); $BE ≈ A-held active flag.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -196,7 +197,7 @@ byte DAT_0369;
 byte DAT_036a;
 byte DAT_036b;
 undefined1 DAT_0371;
-undefined1 DAT_00ae;
+undefined1 DAT_00ae; /* ZP $AE shield; init $F0; activate −$14; hold −1/fr; recharge +2 @$71A0 */
 byte DAT_006b;
 char DAT_0064;
 ushort DAT_0030;
