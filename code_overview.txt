@@ -934,7 +934,46 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   word — pipe death after cap. PIPE LETHAL confirmed (user); next catch
   dome mode/+20 and pipe $72→$67 without spam.
 
-Next: quiet probe — mode chg only if both sides live; pipe 22CD/$72.
+2026-07 L06 dome latch + pipe type LOCKED:
+  Dome laser chain (quiet log):
+    hold-B → spawn t$6C mode $7C95
+    → [SEC] on $6C → [3031] → [6C+20] +$20:=1
+    → mode $7C95→$7DC5 (busted-open sprite; stays; immune to re-break)
+  After +$20≠0, $6C AI BNE → $7C6E JMP $1FE9 (becomes hazard solid).
+  Pipe: t$72 mode $84F0 — [pipe1FE9]+[pipe2349] god=0 (lethal; not
+  in break chain). $74 mode $8B78 sibling. Grey dome break DONE.
+  Next: green tower — same $7C95→$7DC5 or other crumpled mode?
+
+2026-07 L06 green crumple = same FSM:
+  Laser green only: spawn $6C $7C95 → SEC → $3031 → +$20=1 →
+  mode $7C95→$7DC5 (identical to grey dome). Visual dome-wreck vs
+  green-crumple is art/state inside shared $6C/$7DC5, not a second
+  mode word. Parent $6B:$7B8A present. BUILDING BREAK FSM DONE for
+  strip (dome, green, pipe lethal). Open: how $7DC5 picks wreck art.
+
+2026-07 L06 wreck blob (dome+green run; only green captured):
+  One [wreck] $6C@$52A2 mode $7DC5 +$20=1; nearest parent t$6B@$4930
+  mode $7B8A (green). Blob: CTL $85/$10, hsiz/vsiz $0200, pal
+  06 9A DE F0 89 AB CD EF vs parent pal 08 9A BC EF 89 AB CD EF
+  (pens +$0F/+11/+12 differ). Grey dome wreck dump MISSING this run.
+  Next: dome-only until [blob] then stop.
+
+2026-07 L06 dome-only blob attempt:
+  Log = [baseline] only — no $6C/+20/7DC5. Visual break may have
+  happened without hooks (timing) or different early-strip path.
+  Retry with wide SEC/3031/spawn/chg dumps.
+
+2026-07 L06 dome wreck retry (held laser; waited for green on-screen):
+  $6C spawn mode $7C95 @$5317 xy~$C7,$152; [7C71] runs; SEC on parent
+  $6A. blobspawn pal 06 9A DE F0 89 AB CD EF — SAME pens as green’s
+  $7DC5 wreck blob; CTL/size/ext match too. Diff vs green wreck: mode
+  ($7C95 vs $7DC5), +$20 (0 vs 1), x, links. No [6C+20]/[3031]/7DC5
+  this log — latch not observed while user saw break + held base.
+  Hypothesis: visible break ≈ $6C $7C95 appearing over/near $6A; wreck
+  art swap is mode $7C95→$7DC5 (script), palette not dome-vs-green.
+  Dome-vs-green look may be parent $6A/$6B still in list underneath.
+
+Next: poll any $6C with +$20=1 or mode $7DC5; watch parent $6A CTL/mode.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

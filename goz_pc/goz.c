@@ -100,11 +100,10 @@ typedef struct GoObj {
 	                     ZORT L06 overlay: $2B barrier (AI $794E → $1FC9/
 	                     $2289; often free via $35F7 w/o $0B FX), $6A solid/
 	                     hazard (AI=$7AC6→JMP $1FE9→$1FFF/$2294; also $72/$74),
-	                     $6A mode $7AC9 grey dome; laser → busted sprite +
-	                     immune (+$20 latch via $6C/$7C71 path, not unlink);
-	                     $6B mode $7B8A green tower → crumpled + immune;
-	                     $6C mode $7C95 chip/damaged AI $7C71; pipe $72/$74
-	                     mode $84F0/$8B78 — lethal ($1FE9), not breakable;
+	                     $6A mode $7AC9 grey dome; laser spawns $6C $7C95 →
+	                     hit: $3031, +$20=1, mode→$7DC5 wreck (immune;
+	                     AI then JMP $1FE9). $6B green same FSM→$7DC5.
+	                     Pipe t$72/$74 $84F0/$8B78 lethal $1FE9, no break.
 	                     $63 stage; $11 chain $8648 */
 	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
