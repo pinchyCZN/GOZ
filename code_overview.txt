@@ -710,6 +710,33 @@ Next (stay L1): Suzy blit / draw @$0576 (probe ready). Next-level save when
 
 Next: GoObj unknown pads (+$0B..+$16, +$19..) on player.
 
+2026-07 player GoObj pads (tilt all dirs; A/B taps; no hit):
+  Blob @$44C5: CTL $C5/$10 t$01 img$294D xy~$45,$A2.
+  +$0B..+$0E = HSIZ/VSIZ $0100/$0100 (Suzy reload_depth=1).
+  +$0F..+$16 = 8-byte palette; idle chatter every ~2fr on +$10
+    (45↔54) and +$15/$16 (3-cycle $45C6→$64C5→$56C4) — same
+    “+$10/$15/$16 chatter” noted in dock; = pen anim, not tilt.
+  +$17/$18 back $44EC (=player+$27). +$1B..+$1E = 03 0A 04 05
+    (extents; unchanged). +$19/$1A and +$20..+$26 = 00.
+  Tilt → +5/+6 only. A/B → no player-pad changes (fire is ZP/child).
+  PLAYER SCB+$palette DONE. Next: palette writer PC; or +$19/$20 under hit.
+
+2026-07 palette writer (idle):
+  All +$10/$15/$16 stores = FUN_1c6f STA ($3D),Y @$1C82 (lo nib) /
+    @$1C94 (hi nib). Index→offset: +$0F+(idx>>1); odd/even = lo/hi nib.
+  FUN_1c55(X..Y) blends pens; player @$50D8 even frames: X=$0D Y=$0F.
+  $3D=$44C5. PALETTE ANIM DONE (nibble lerp on SCB pens).
+
+Next: +$19/$1A / +$20 under hit; or password / next-level content.
+
+2026-07 player pads on 2 hits ($67 0→1→2, no death):
+  +$19..+$26 unchanged (all 0 except extents 03 0A 04 05). +$1F stays 0.
+  flags1 stays $10. Only +5/+6 mode word shifts (dmg sprites $2C11/$2AC7…).
+  Player does not use +$19/$20 for damage — ZP $67 + SPRIMAGE cover it.
+  +$19/$1A used on other objs (@$248D read, @$2734 counter). PLAYER PADS DONE.
+
+Next: hostile +$19 meaning; or next-level savestate / password UI.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

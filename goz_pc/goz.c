@@ -29,6 +29,8 @@ typedef void code(void);
  * Suzy SCB overlay (LOCKED 2026-07): each GoObj *is* a collideable SCB.
  *   +0 SPRCTL0  +1 SPRCTL1  +2 SPRCOLL (= type)  +3/+4 SCBNEXT
  *   +5/+6 SPRIMAGE (mode/anim word)  +7/+8 HPOS  +9/+10 VPOS
+ *   CTL1=$10 ⇒ reload_depth=1 + palette: +$0B..+$0E H/VSIZ ($0100),
+ *   +$0F..+$16 = 8-byte pen palette (+$10/$15/$16 idle-cycle).
  * Display list = pool linked list; FUN_0576 sets SCBNEXT=$4450 each frame.
  * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
  *
@@ -102,16 +104,24 @@ typedef struct GoObj {
 	byte x_hi;        /* +8 */
 	byte y_lo;        /* +9  VPOS — +Y = screen-up; Up stick adds */
 	byte y_hi;        /* +10 */
-	byte pad_0b[0x0c]; /* +11..+$16 — not frozen yet */
+	/* CTL1=$10 → reload_depth=1 + palette on: Suzy reads +$0B..+$16 */
+	byte hsiz_lo;     /* +$0B  SPRHSIZ; player $0100 (scale 1.0) */
+	byte hsiz_hi;     /* +$0C */
+	byte vsiz_lo;     /* +$0D  SPRVSIZ; player $0100 */
+	byte vsiz_hi;     /* +$0E */
+	byte pal[8];      /* +$0F..+$16 Suzy pens (nibbles); FUN_1c55/1c6f anim */
 	byte back_lo;     /* +$17 LE back/prev ptr */
 	byte back_hi;     /* +$18 */
-	byte pad_19[2];   /* +$19..+$1A */
-	byte ext_1b;      /* +$1B..+$1E extents / half-sizes (FUN_1662) */
+	byte pad_19[2];   /* +$19..+$1A — unused on player; other types: word/
+	                     counter (LDA @$248D; INC/STA @$2734) */
+	byte ext_1b;      /* +$1B..+$1E extents / half-sizes (FUN_1662); player
+	                     03 0A 04 05 — unchanged on stage-up hits */
 	byte ext_1c;
 	byte ext_1d;
 	byte ext_1e;
 	byte state;       /* +$1F  hostile death countdown OR spawner child-type ($2D) */
-	byte pad_20[7];   /* +$20..+$26 to fill $27 */
+	byte pad_20[7];   /* +$20..+$26 — 00 on player even through $67=2; +$24
+	                     written on some spawns ($2F7x ← $C7) */
 } GoObj;
 #pragma pack(pop)
 
@@ -3658,6 +3668,9 @@ void FUN_1c55(byte param_1, byte param_2)
 	char cVar2;
 	byte bVar3;
 
+	/* Palette nibble blend on GoObj at $3D: pens [X..Y] packed in +$0F..+$16.
+	 * FUN_1c98 reads nibble; FUN_1c6f writes (@$1C82 lo / @$1C94 hi).
+	 * Player idle @$50D8: when ($08&1)==0 → FUN_1c55($0D,$0F) (pen shimmer). */
 	DAT_00aa = param_1;
 	DAT_00ab = param_2;
 	/* Y = DAT_00ab */
