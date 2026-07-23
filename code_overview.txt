@@ -870,7 +870,71 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   when +$21==$40, and/or $1FC9/$2289 paths). $6A/$1FE9 LOCKED as
   solid/hazard stub (JSR $1FFF then $2294).
 
-Next: $2B despawn cause ($1FC9 hit vs $35F7 timer vs scroll).
+2026-07 L06 $2B despawn paths:
+  Every $2B AI tick: $1FC9 ($BB:=$05) → $1FFF; always miss this run
+  (no $1F93 / $2269 / $35F7). +$21 ages upward (→$40 would $35F7).
+  $6A/$72/$74: $1FFF with $BB=$30 then $2294 (player-hurt path).
+  $1FFF body: needs $68==$01 (B alone / laser) + geometry vs $3F —
+  not exhaust, not godmode-$2349. Prior “exhaust broke barrier” may be
+  $2289/other or visual; laser break = $1FC9→$1FFF SEC→$1F93+$2269(#5).
+
+2026-07 L06 laser vs bomb (user + short log):
+  Log: $68 $03→$01 on joy=$02 (B) then release; only [miss] on $2B
+  (B held ~1 frame — no [HIT]/[1f93]). User: laser breaks a building
+  easily; bombs weak / many needed. Matches $1FFF gate: kill stub only
+  while $68=$01 (B held). Bomb tap spawns t$07 then B up → $68=$03 so
+  barrier $1FC9→$1FFF cannot SEC; bomb AI ($6CC8) has no $1F93/enemy
+  kill stub. Laser hold keeps $68=$01 → easy $2B (and peers on that
+  stub) breaks. BOMB VS LASER GATE explained; need long hold-B HIT log.
+
+2026-07 L06 laser buildings + bomb fail:
+  User laser-killed 2 buildings; bomb next scrolled off unbroken.
+  Log: hold-B ($68=$01) frees three t$6A in a row; later t$2B frees
+  mixed $68=$01/$03. t$05 shots + t$07 bombs spawn. Zero [HIT]/[1f93]
+  — building break ≠ $2B $1FC9 kill (missB even at $68=$01). t$6A AI is
+  only JMP $1FE9 (player-hazard); related laser-chip AI lives on t$6C
+  @$7C71 (JSR $1FFF / score #$37) and t$6F @$7FEC. Bombs don’t keep
+  $68=$01 so $1FFF-gated chip fails. Next: $35F7 victim+ret during laser.
+
+2026-07 L06 grey dome vs green rect (2 buildings lasered):
+  User: destroyed grey dome + green rectangle (next grey dome untouched).
+  Log: hold-B; [1FFF_SEC] t=$6A@$4909 (mode $7AC9 row Y=$0154 in dump);
+  zp6A=$05. Heavy [ai] $7C71 with $3D=$52F0 (past prior 80-slot window —
+  live t$6C chip AI: wait +$20=0 → $1FFF → score #$37 → $3031 → +$20=1).
+  No [35F7] (log capped by $7C71 spam). Candidates: t$6A mode $7AC9 vs
+  t$6B mode $7B8A (Y~$0153) = the two looks. BUILDING LASER LOCK on $6A
+  confirmed; map dome/rect → type next.
+
+2026-07 L06 dome/rect ordered kill:
+  Grey then green. On first hold-B: spawn t$6C mode $7C95 (slot $60
+  xy~$C7,$152) then $6A:$7AC9 frees; later SEC t$6A:$7AC9. Second hold-B:
+  SEC t$6C@$52F0 mode $7C95 @68=$01. Provisional map:
+    grey dome  ≈ t$6A mode $7AC9 (Y=$0154 row; laser SEC)
+    green rect ≈ t$6B mode $7B8A (Y=$0153 peer row)
+    laser chip ≈ t$6C mode $7C95 (spawns under hold-B; AI $7C71)
+  DOME/RECT TYPES provisional LOCK; next harden $6C break→free.
+
+2026-07 L06 building damage — player-facing (user):
+  Sequence on ZORT strip: (1) grey dome — laser → busted-open dome sprite,
+  then immune; (2) vertical green building — laser → crumpled green, immune;
+  (3) skinny vertical pipe — not destroyable (damage-to-ship unknown;
+  godmode on); (4) another grey dome like (1).
+  Correction: “kill” is NOT pool-free — object stays as damaged sprite.
+  $6C AI @$7C71: +$20==0 can $1FFF; on hit score #$37 / $3031 / +$20:=1
+  then further laser ignored — matches immune busted/crumpled state.
+  Pool [free] earlier = scroll/cull off-screen, not the visible break.
+  Map still: dome↔$6A/$7AC9, green↔$6B/$7B8A, chip/damaged form↔$6C
+  (+$20 latch); pipe ↔ likely $72/$74 (hazard AI only).
+
+2026-07 L06 dome + pipe kill:
+  User: dome broke; god OFF; vertical pipe killed player (likely not
+  destructible). Log: $6C:$7C95 spawn under hold-B; SEC t$6A; $72/$74
+  present mode $84F0/$8B78 and run $1FE9. God OFF: [2349] vs t$6A
+  (domes also solid). Log capped before [22CD]/[6C+20]/busted mode
+  word — pipe death after cap. PIPE LETHAL confirmed (user); next catch
+  dome mode/+20 and pipe $72→$67 without spam.
+
+Next: quiet probe — mode chg only if both sides live; pipe 22CD/$72.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

@@ -76,14 +76,15 @@ typedef void code(void);
  * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser). Tap → $12 ROF
  * arms $11 → shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
  * share death FX via FUN_1f93 (type=$0B, +$1F=3). Exhaust: cart AI JMPs
- * $1F93; laser: JSR @$1FE0. Staged damage ZP $67 via INC @$22CD:
- * 0 full; 1 no shield (A noop); 2 no hold-laser (t02f1 stays $94; tap
- * fire still works). Hit at $67==2 → death arm @$22F0 ($10=$13, +$1F=1,
- * f1|=4, $1B=1); $88 unused. Main loop: DEC $10 → DEC $82 @$0560 →
- * FUN_0f53 + load_stage reload (BMI → game over). Stage-up JSR $217C×3
- * → $24A8 then ADC knock tables into $1E/$1F; frame @$2E11 applies via
- * FUN_1b02/1afe. Soft bump same ($1F often −4). Idle/A+B: no shield.
- * level1/dock dumps.
+ * $1F93; laser: JSR @$1FE0. Scenery $2B kill stub $1FC9→$1FFF needs
+ * $68=$01 (B held) — bombs after release cannot SEC that path.
+ * Staged damage ZP $67 via INC @$22CD: 0 full; 1 no shield (A noop);
+ * 2 no hold-laser (t02f1 stays $94; tap fire still works). Hit at
+ * $67==2 → death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
+ * Main loop: DEC $10 → DEC $82 @$0560 → FUN_0f53 + load_stage reload
+ * (BMI → game over). Stage-up JSR $217C×3 → $24A8 then ADC knock tables
+ * into $1E/$1F; frame @$2E11 applies via FUN_1b02/1afe. Soft bump same
+ * ($1F often −4). Idle/A+B: no shield. level1/dock dumps.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -99,7 +100,12 @@ typedef struct GoObj {
 	                     ZORT L06 overlay: $2B barrier (AI $794E → $1FC9/
 	                     $2289; often free via $35F7 w/o $0B FX), $6A solid/
 	                     hazard (AI=$7AC6→JMP $1FE9→$1FFF/$2294; also $72/$74),
-	                     $63/$6B stage objs, $11 chain AI $8648 (≠ L1 $7BC5) */
+	                     $6A mode $7AC9 grey dome; laser → busted sprite +
+	                     immune (+$20 latch via $6C/$7C71 path, not unlink);
+	                     $6B mode $7B8A green tower → crumpled + immune;
+	                     $6C mode $7C95 chip/damaged AI $7C71; pipe $72/$74
+	                     mode $84F0/$8B78 — lethal ($1FE9), not breakable;
+	                     $63 stage; $11 chain $8648 */
 	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  SPRIMAGE lo — mode/anim / sprite data ptr */
