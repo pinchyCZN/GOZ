@@ -106,6 +106,15 @@ FINDINGS LOG (append newest at bottom)
 2026-07 passwords:
   Table $0FC6; alphabet ABENORSTXYZ; full list in game_notes.txt.
 
+2026-07 dock savestate probe (Gear log v3):
+  Dock is stage $2F=00 (not $04). Loop sits at ~$05E9/$05EC/$05EE —
+  does NOT hit $0515 until exit to level. Player GoObj @$481F in dock;
+  after post_pool_init / stage->04 relocates to @$44C5.
+  +5/+6 mode words DO update in dock (same map as stage $04).
+  +$10 / +$15 / +$16 chatter while idle (anim/timer-ish; not tilt).
+  Exit dock: [post_pool_init] $3D=4450, stage 00->04, brief +5/+6=$14D8
+  then settles $294D.
+
 Next probe: dump bytes at +5/+6 targets ($294D/$2A3A/$29BE) via goz_debug
   mode-ptr pass — are they AI/anim code pointers?
 

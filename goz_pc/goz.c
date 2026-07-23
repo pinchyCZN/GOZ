@@ -23,13 +23,15 @@ typedef void code(void);
  *
  * Pool: GOZ_POOL_BASE ($4450), stride GOZ_OBJ_SIZE ($27).
  * Cursor $3D, free count $36, scan $37. Links: +3/+4 next, +$17/+$18 back.
- * Type $01 at $44C5 observed as player in stage $04.
+ * Type $01: dock (stage $00) @$481F; level (stage $04) @$44C5.
+ * Dock loop ~$05E9/$05EC/$05EE (not $0515 until after pool re-init).
  *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad: Up +y, Down -y,
  * Left +x, Right -x (X inverted vs screen-right; world/scroll frame TBD).
  * A/B do not move x/y. +5/+6 is a discrete vertical mode word (not vx):
  * idle/L/R stay $294D; Up -> $2A3A; Down -> $29BE; release -> $294D.
- * A/B leave it unchanged. May be anim/AI ptr in $29xx — still open.
+ * Same in dock and level. A/B leave it unchanged. May be anim/AI ptr
+ * in $29xx — still open. +$10/+$15/+$16 idle chatter (anim-ish).
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
