@@ -98,7 +98,8 @@ How they work
   Unpack:    FUN_103c / FUN_1044 ($103C / $1044) -> $78..$7B
   Entry UI:  FUN_1064 ($1064)  digits in $74..$77, cursor $86
   Menu:      FUN_0c4b ($0C4B)  Option -> password entry
-  Match:     trials index 58..1; on hit sets $2F / $87 / $84 / $80 = index
+  Match:     trials 58..1; HIT STA $2F@$1123 then $87/$84/$80 (=index).
+             Screen L→R=$77..$74; “ZORT” entry mem=TROZ. → stage idx 6.
 
 Alphabet (nibble 0..10)
   0 A   1 B   2 E   3 N   4 O   5 R   6 S   7 T   8 X   9 Y   10 Z
@@ -106,7 +107,10 @@ Alphabet (nibble 0..10)
 
 Encoding
   For stage index i, two bytes at $0FC6 + (i * 2):
-    password letters = hi0, lo0, hi1, lo1  (each nibble = alphabet index)
+    manual letters = hi0, lo0, hi1, lo1  (each nibble = alphabet index)
+  FUN_103c unpacks REVERSED into $78..$7B = lo1, hi1, lo0, hi0.
+  Entry $74..$77 must match that (e.g. ZORT → mem T,R,O,Z).
+  Screen may show manual order; log both mem= and rev=.
 
 Boot default stage is $04 = BASE (FUN_0765).
 

@@ -112,8 +112,8 @@ typedef struct GoObj {
 	byte pal[8];      /* +$0F..+$16 Suzy pens (nibbles); FUN_1c55/1c6f anim */
 	byte back_lo;     /* +$17 LE back/prev ptr */
 	byte back_hi;     /* +$18 */
-	byte pad_19[2];   /* +$19..+$1A — unused on player; other types: word/
-	                     counter (LDA @$248D; INC/STA @$2734) */
+	byte pad_19[2];   /* +$19..+$1A — player unused. t$2D: +$19 phase/
+	                     counter (steps/wraps); +$1A param (often ←$6C) */
 	byte ext_1b;      /* +$1B..+$1E extents / half-sizes (FUN_1662); player
 	                     03 0A 04 05 — unchanged on stage-up hits */
 	byte ext_1c;
@@ -340,7 +340,10 @@ byte DAT_0033;
 char DAT_0034;
 undefined1 DAT_0035;
 byte DAT_00bf;
-byte DAT_0036; /* free object-slot count */
+byte DAT_0036; /* free object-slot count (init $C8); in-use ≈ $C8−$36.
+                  Free mark on slot: +4=$FF (FUN_362a). Type +2 may linger.
+                  Link-walk length ≈ ($C8−$36)+9 (L1 bias); prefer walk for
+                  Suzy list length. */
 ushort DAT_0037; /* pool scan ptr $37/$38 (stride $27 from $4450) */
 byte DAT_35c9;
 undefined DAT_35f1;
@@ -1258,6 +1261,16 @@ byte FUN_0bdb(byte param_1, undefined1 param_2)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_0c4b — post-boot / menu→game cinematic gate (guest $0C4B).
+ * Option→FUN_1064 password; A/B leaves menu with $2F saved.
+ * Then: load_stage($01) portal wait (~77) → load_stage($38) brain wait
+ * (~150). Any button in either wait → LAB_0cde (skips remaining intros).
+ * Live: portal mash → LAB_0cde with saw38=0/digi=0; restore $2F then dock.
+ * LAB_0cde restores saved $2F (e.g. ZORT=$06) and starts gameplay setup.
+ * Brain digi (overlay @$8DA7) runs under $38; separate joy abort inside
+ * sample loop. Digi: ($F6)→AUDF×4, vol held, len $46/$47, passes $5D.
+ */
 void FUN_0c4b(void)
 
 {
@@ -1703,7 +1716,11 @@ void FUN_0fae(void)
 
 /*
  * FUN_103c — unpack stage password from DAT_0fc6 into $78..$7B.
- * Alphabet indices 0..10 = A B E N O R S T X Y Z. Stage $04 = BASE.
+ * Table bytes store manual order as nibbles (ZORT = A4 57 = Z,O,R,T),
+ * but unpack writes REVERSED into $78..$7B (T,R,O,Z). Match compares
+ * $74..$77 to that — so entry buffer for “ZORT” is mem TROZ.
+ * Alphabet indices 0..10 = A B E N O R S T X Y Z. Stage $04 = BASE
+ * (10 62 → mem ESAB / rev BASE).
  */
 void FUN_103c(char param_1)
 
@@ -1747,11 +1764,18 @@ void FUN_1058(void)
 
 
 
+/*
+ * FUN_1064 — password entry UI (guest $1064).
+ * Letters in $74..$77 (nibble idx 0..10 = ABENORSTXYZ; $0B=blank).
+ * Screen left→right is $77..$74 (rev of mem); cursor $86=0..3 (3=mem
+ * right / screen left). Up/Down wrap blank↔A and A↔Z.
+ * A/B: trial idx 58..1 via FUN_103c; HIT STA $2F/$87/$84/$80 @$1123.
+ * Table name ZORT stores as mem TROZ. SFX $03 enter, $04 letter, $05 fail.
+ */
 void FUN_1064(void)
 
 {
 	char cVar1;
-	// short sVar2; /* fake 6502 stack — used by commented JSR return pushes */
 	char cStack0000;
 
 	DAT_0029 = DAT_0029 + 1;

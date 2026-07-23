@@ -188,9 +188,9 @@ not from simulating 64KB of Lynx RAM.
 
 Evidence sources:
   - tools/_gates_blobs (cart file dump)
-  - main_menu.bin / first_stage.bin (good 64K RAM dumps)
-  - file_001 is main code @ $0400 (~98% match in those dumps)
-  - title_dump.bin had a bad strided cart mirror; prefer menu/stage dumps
+  - 64K RAM dumps — canonical list in code_overview.txt RAM DUMP LIBRARY
+  - file_001 is main code @ $0400 (~98% match in menu/level dumps)
+  - title_dump.bin removed (pre-menu stub)
 
 
 RELATED PATHS
