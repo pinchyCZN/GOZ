@@ -134,7 +134,39 @@ PORT METHOD (ongoing):
   eventually frame visuals/audio) for high-level behavioral parity —
   sane C, not cycle-exact 6502.
 
-Next probe: ZP $B1 write watch (who sets tilt row 0/1/2; role of $67).
+2026-07 $B1 write probe:
+  Writers: $2DF0/$2DF2 (INC $B1) and $2DC1 (STZ $B1/$B2).
+  Disasm: LDA $2FDC,X / BEQ skip / BPL one-INC / else two-INC;
+  then STA $B2, JSR $2FC5. Down⇒double-INC cycle 0-2-0; Up⇒0-1-0.
+  Mode copy still sees $B1=0/1/2 → $294D/$2A3A/$29BE ($67 was 0).
+  Same FSM on dock stage $00 and level $04. $2F flickers as scratch —
+  do not treat every $2F write as stage (probe filtered next).
+
+2026-07 tilt FSM dump ($2DCx / $2FDC):
+  Entry ~$2DC1: STZ $B1/$B2; $CC=$23>>2; LDA $FCB0 if $14==0;
+  Y=(joy>>4)&$0F (else Y=2 if $1C); $CD=$2FE4[Y]; X=$CD;
+  signed $2FDC[X] → INC $B1 0/1/2 times; $B2=$B1; JSR $2FC5;
+  then $23+=2, clamp/wrap at $1E. Tables: $2FDC =
+  FF FF 00 01 01 01 00 FF | FF 06 02 FF 00 07 01 FF | …
+  D(Y=4)→$2FE4[4]=0 → step FF (-1) → row 2; U(Y=8)→4 → step +1 → row 1.
+  Mode copy unchanged. Open: body of JSR $2FC5.
+
+2026-07 player X/Y probe:
+  Primary writer PC=$1B0F STA ($3D),Y — body of FUN_1b02 ($1B02).
+  Y=7 → X word, Y=9 → Y word; cpu X = joy index (L=2 R=6 U=4 D=0).
+  Deltas ±1/call. Also clamp/fix PCs $748A/$74A0/$2E49/$2E67.
+  After L release, calls continue with X=2 dx=+1 (coasting/latched dir).
+  Hit 200-sample cap in dock before level.
+
+2026-07 $2FC5 apply_joy_step:
+  $2FC5: TAX; dx=$2FD4,X → JSR $1B02 (X); dy=$2FDC,X → JMP $1AFE (Y).
+  $2FD4: 00 01 01 01 00 FF FF FF; $2FDC dual-use Y-delta + tilt sign.
+  Index A=$CD: R=6 L=2 U=4 D=0. Added FUN_2fc5/FUN_1afe stubs in goz.c.
+  Coasting: after L release still enters $2FC5 with A/CD=02 (latched) —
+  not fresh joy=0 path ($2FE4[0]=$FF would BEQ out of tilt FSM).
+
+Next probe: who re-calls $2FC5 with latched $CD after joy release
+  (coast/inertia), or scroll/camera ($C8/$C9) — player control core done.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
@@ -148,17 +180,28 @@ PHASE 1 RENAMES (done in goz_pc/goz.c)
   FUN_1784              -> cart_script_vm
   FUN_19c2/19d1/19e5/1a04 -> cart_script_vm_* (LAB_1794 clones)
   FUN_36e4              -> audio_voice
+  FUN_2fc5              -> apply_joy_step (documented; C tables from Gear)
+  FUN_1afe              -> add delta to GoObj Y (stub mirror of FUN_1b02)
 
 Each renamed def has // FUN_XXXX above it (Ghidra cross-ref).
 
 
 KEY GLOBALS
 -----------
-  DAT_00b1 / $B1   tilt/mode table row (0 idle, 1 up, 2 down) — writer TBD
-  DAT_0067 / $67   feeds $B1+=3*$67 near mode copy — role TBD
+  DAT_00b1 / $B1   tilt row (0/1/2) from FSM ~$2DC1
+  DAT_00b2 / $B2   copy of $B1 after step
+  DAT_00cd / $CD   index from $2FE4[joy_nibble]; arg to JSR $2FC5
+  DAT_00cc / $CC   loop counter ($23>>2)
+  DAT_0023 / $23   tilt phase (+=2, wrap >=$1E)
+  DAT_001c / $1C   if nonzero forces Y=2 for $2FE4 lookup
+  DAT_0014 / $14   if nonzero skips joy→tilt path
+  DAT_0067 / $67   *3 added into $B1 near mode copy; 0 during tilt
+  DAT_002f / $2F   stage (0 dock, 4 level) when stable; also scratch
   DAT_003d / $3D   current object ptr (pool)
-  DAT_003f / $3F   obj ptr used by mode-copy STA ($3F),Y
+  DAT_003f / $3F   obj ptr for mode-copy STA ($3F),Y
   DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
+  Tables: $2FDC signed steps; $2FE4 joy-nibble→step index; $2D6C/$2D75 mode lo/hi
+
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
   _DAT_00f6 /$F6   alloc / link ptr

@@ -26,18 +26,22 @@ typedef void code(void);
  * Type $01: dock (stage $00) @$481F; level (stage $04) @$44C5.
  * Dock loop ~$05E9/$05EC/$05EE (not $0515 until after pool re-init).
  *
- * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad: Up +y, Down -y,
- * Left +x, Right -x (X inverted vs screen-right; world/scroll frame TBD).
- * A/B do not move x/y. +5/+6 is a discrete vertical mode word (not vx):
+ * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad via FUN_1b02 family @$1B0F:
+ * Left +x, Right -x, Up +y, Down -y (±1 per call). Clamps ~$748A/$2Exx.
+ * A/B do not move x/y. +5/+6 = vertical mode word:
  * idle/L/R stay $294D; Up -> $2A3A; Down -> $29BE; release -> $294D.
  * Same in dock and level. A/B leave it unchanged. Targets are RAM data
  * records in $29xx (anim/sprite-ish; shared frags across modes) — not the
  * per-type AI vector (that is type-table → $2D → FUN_165f JMP).
- * Writer: @$2F1F-ish — LDX $B1 / LDY #$05 /
- *   LDA $2D6C,X / STA ($3F),Y / LDA $2D75,X / INY / STA ($3F),Y
- *   then $3F→$41, JSR $11A3 (extents). ZP $B1 selects row:
- *   X=0 → $294D idle, X=1 → $2A3A up, X=2 → $29BE down.
- * Parallel lo/hi tables @$2D6C / @$2D75 (short; then other code).
+ * Tilt / mode pipeline (frozen from Gear probes):
+ *   FUN ~$2DC1: STZ $B1/$B2; $CC=$23>>2; if $14==0 read $FCB0,
+ *   Y=(joy>>4)&$0F (or 2 if $1C!=0); A=$2FE4,Y → $CD/X; signed
+ *   step=$2FDC,X: <0 INC $B1 x2, >0 x1, 0 none; $B1→$B2; JSR $2FC5
+ *   (apply_joy_step: X+=$2FD4[i], Y+=$2FDC[i] via FUN_1b02/FUN_1afe).
+ *   $23 phase +=2 each call, wrap at >=$1E.
+ *   Joy nibble Y: D=4 → X=0; U=8 → X=4; L=2; R=6 (via $2FE4).
+ *   Mode copy ~$2F1F: LDX $B1; lo=$2D6C,X hi=$2D75,X → obj+5/+6 via $3F
+ *   ($67==0): 0→$294D, 1→$2A3A, 2→$29BE. Then JSR $11A3 extents.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -418,7 +422,8 @@ void FUN_1a45(undefined1 param_1);
 void FUN_1a4c(char param_1);
 void FUN_1a58(void);
 void FUN_1aaa(byte param_1);
-void FUN_1b02(byte param_1);
+void FUN_1afe(byte param_1); /* add signed delta to GoObj Y */
+void FUN_1b02(byte param_1); /* add signed delta to GoObj X */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
 byte FUN_1c98(byte param_1);
@@ -431,6 +436,7 @@ void FUN_2385(void);
 void FUN_23a1(void);
 void FUN_23b6(byte param_1);
 void FUN_23ba(byte param_1);
+void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
@@ -3508,6 +3514,38 @@ void FUN_1aaa(byte param_1)
 
 
 
+/*
+ * FUN_1afe — add signed 8-bit delta to GoObj Y word (+9/+10).
+ *
+ * Guest $1AFE. Twin of FUN_1b02; JMP target from apply_joy_step ($2FC5)
+ * after X-axis add. Not fully recovered by Ghidra — body mirrors $1B02
+ * with field Y=9 instead of 7 (Gear STA @$1B0F with Y=9).
+ */
+// FUN_1afe
+void FUN_1afe(byte param_1)
+
+{
+	byte bVar1;
+
+	DAT_00a8 = 0;
+	if((char)param_1 < 0) {
+		DAT_00a8 = -1;
+	}
+	bVar1 = *(byte *)(DAT_003d + 9);
+	*(byte *)(DAT_003d + 9) = param_1 + bVar1;
+	*(char *)(DAT_003d + 10) = DAT_00a8 + *(char *)(DAT_003d + 10) + CARRY1(param_1, bVar1);
+	return;
+}
+
+
+
+/*
+ * FUN_1b02 — add signed 8-bit delta to GoObj X word (+7/+8).
+ *
+ * Guest $1B02. Sign-extends param into $A8, ADC into obj at ($3D)+7/+8.
+ * Called from apply_joy_step ($2FC5) with delta = $2FD4[index].
+ */
+// FUN_1b02
 void FUN_1b02(byte param_1)
 
 {
@@ -3769,6 +3807,30 @@ void FUN_23ba(byte param_1)
 			FUN_23a1();
 		} while(!bVar1);
 	}
+	return;
+}
+
+
+
+/*
+ * FUN_2fc5 / apply_joy_step — apply one joy-index step to current obj ($3D).
+ *
+ * Guest $2FC5 (Gear): PHA TAX; LDA $2FD4,X; JSR $1B02; PLX;
+ * LDA $2FDC,X; JMP $1AFE. Index from tilt FSM $CD (via $2FE4[joy>>4]).
+ * Tables (idx 0..7): $2FD4 dx = 0,1,1,1,0,-1,-1,-1;
+ * $2FDC dy = -1,-1,0,1,1,1,0,-1 (also tilt INC signs).
+ * D=0 U=4 L=2 R=6.
+ */
+// FUN_2fc5
+void FUN_2fc5(byte index)
+
+{
+	static const char dx_tab[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+	static const char dy_tab[8] = {-1, -1, 0, 1, 1, 1, 0, -1};
+
+	index = index & 7;
+	FUN_1b02((byte)dx_tab[index]);
+	FUN_1afe((byte)dy_tab[index]);
 	return;
 }
 
