@@ -49,6 +49,16 @@ Exhaust / rear flame (player report + idle crawl run)
   still kills the player (godmode needed to sit in a swarm). So flame kill
   and player-hurt are not the same path under the $2381 CLC patch.
 
+  Gear hit probe (godmode ON): FUN_2349 only saw types $2D and $66 vs
+  player $01 — never type $11. Exhaust kills do not use that AABB path.
+  Off-screen $11 removals are culls, not flame kills.
+
+Combat feel (player recall — confirm in probes)
+  Enemies bump/push the ship (knockback) when godmode off.
+  Staged damage: first lose laser cannon; exhaust still works.
+  Shield: activate to block hits/bumps without damage until it fails
+  (overpowered / overheat — exact rules TBD).
+
 
 -----------------------------------------------------------------------------
 LEVEL PASSWORDS

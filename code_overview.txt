@@ -227,6 +227,18 @@ Next probe: idle auto-scroll — hold still in level; watch $C8/xy/enemies.
 
 Next: exhaust/collision — how flame kills $11 while body would kill player.
 
+2026-07 exhaust/hit run (godmode forced ON; sine-chain + solos):
+  FUN_2349 only: t$2D→player (17) and t$66→player (15). Never t$11.
+  Those are hostile→player tests (miss under CLC). Exhaust kill ≠ 2349.
+  [die]×8 all lastxy off-screen (dx -92..-132) — list cull / scroll-off,
+  not proximity kills. 18 spawns. Need type-change / other hit path.
+  Player notes: without godmode enemies bump/push (knockback); damage is
+  staged (lose laser cannon first, exhaust remains); shield absorbs bumps
+  until overpowered/overheat. “Jiggle” at edge ≠ combat bump.
+
+Next: track $11 type-byte changes near player (exhaust kill); later
+  godmode-OFF for knockback/shield/damage stages.
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

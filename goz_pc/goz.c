@@ -55,6 +55,9 @@ typedef void code(void);
  * scroll dx≈−1/frame while player holds still (same sign as Right).
  * Exhaust flame always on — kills enemies on contact (rear weapon);
  * player body hit is separate (godmode CLC @$2381 does not stop flame kills).
+ * FUN_2349 under godmode only sees types $2D/$66 vs player — not $11;
+ * flame kill path still open. Staged player damage (laser lost before
+ * hull) and shield (temp bump absorb) — player-reported, unprobed.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
