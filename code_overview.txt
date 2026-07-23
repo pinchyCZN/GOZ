@@ -115,8 +115,24 @@ FINDINGS LOG (append newest at bottom)
   Exit dock: [post_pool_init] $3D=4450, stage 00->04, brief +5/+6=$14D8
   then settles $294D.
 
-Next probe: dump bytes at +5/+6 targets ($294D/$2A3A/$29BE) via goz_debug
-  mode-ptr pass — are they AI/anim code pointers?
+2026-07 mode-ptr dump (dock):
+  @$294D / @$29BE / @$2A3A are RAM *data* records (not AI code).
+  Shared frags across modes (e.g. 8CD0AE12, 046E42C0, 735C5C00) ⇒
+  related anim/sprite tables. AI dispatch is separate: type→table→$2D
+  → JMP (FUN_165f); +5/+6 is not that vector.
+  Mode changes observed at $05E9/$05A7 (after writer; Suzy-wait region).
+
+2026-07 mode WRITE probe:
+  All +5/+6 stores from $2F23 (lo) / $2F29 (hi):
+    2F23: 91 3F          STA ($3F),Y
+    2F25: BD 75 2D       LDA $2D75,X
+    2F28: C8             INY
+    2F29: 91 3F          STA ($3F),Y
+  Table $2D75,X → GoObj +5/+6 via ZP $3F. Routine not yet in goz.c
+  (between ~$23xx and FUN_2ff4). Lo/hi can tear (e.g. 293A, 2A4D).
+
+Next probe: decompile/identify routine containing $2F23; map X index
+  → $2D75 table rows for idle/up/down.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)

@@ -30,8 +30,13 @@ typedef void code(void);
  * Left +x, Right -x (X inverted vs screen-right; world/scroll frame TBD).
  * A/B do not move x/y. +5/+6 is a discrete vertical mode word (not vx):
  * idle/L/R stay $294D; Up -> $2A3A; Down -> $29BE; release -> $294D.
- * Same in dock and level. A/B leave it unchanged. May be anim/AI ptr
- * in $29xx — still open. +$10/+$15/+$16 idle chatter (anim-ish).
+ * Same in dock and level. A/B leave it unchanged. Targets are RAM data
+ * records in $29xx (anim/sprite-ish; shared frags across modes) — not the
+ * per-type AI vector (that is type-table → $2D → FUN_165f JMP).
+ * Writer (Gear WRITE probe): $2F23 STA ($3F),Y then LDA $2D75,X / INY /
+ * STA ($3F),Y @$2F29 — copies mode word from table $2D75,X into obj via
+ * ZP $3F/$40. Not in goz.c yet (gap before FUN_2ff4). +$10/+$15/+$16
+ * idle chatter (anim-ish).
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
