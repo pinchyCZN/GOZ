@@ -4391,11 +4391,22 @@ void FUN_36c6(void)
 
 
 /*
+ * Music pattern VM (guest @$3C40 note / @$3D10 meta; tick from @$3B36):
+ *   bit7=0 note: lo-nibble→($FA) period pair; bits6-4→($FC) env/vol;
+ *   bit7=1 meta: op+arg, then opcode bits $02/$04/$08 eat payload
+ *   (program list / reload table bases). Arg bits do loop/jump.
+ * L1 banks ~$82BA/$85FA/$83E2/$84BC. Streams $4077/$4041/$400B/$3FD5
+ * share FUN_382c hdr with SFX; claim via audio_voice (pri $CC/$CA/$32/$28).
+ *
  * audio_voice — claim a voice slot and start a sound stream.
  *
  * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = voice id.
  * FUN_3763 picks lowest-priority slot; if new priority wins, clear state,
  * then FUN_382c / FUN_3947 program the channel. PHP/SEI/PLP = IRQ mask.
+ * Mikey AUD flush @$3780: Y=$39B5,X (00/08/10/18); VOL←$39DA
+ * BACKUP←$3A3A FEEDBACK←$3A3E L8←$39C6 CTL←$3A36.
+ * Note op sets per/env state @$3FD9/$4005; shBak at note ≈ next AUDF
+ * backup. Vol envelopes between notes. L1: ch0+3 active, ch1+2 drone.
  */
 // FUN_36e4
 void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)

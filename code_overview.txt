@@ -670,6 +670,46 @@ Next (stay L1): Suzy blit / draw @$0576 (probe ready). Next-level save when
   = last $0E×3 (laser loss) and/or ambient $04 during death anim.
   PLAYER DEATH SFX: no unique id; $06 unused in live paths.
 
+2026-07 music bytecode (idle, no combat):
+  Pattern VM: IRQ → @$3B36 → fetch @$3C40 via ($F8). Banks seen L1:
+    $82BA…, $85FA…, $83E2…, $84BC… (RAM overlay).
+  Note ops (bit7=0): packed nibbles —
+    low nibble → (ASL)&$1E index into ($FA) → 2B period @$3FD9/DA
+    bits6-4 → (LSR×3)&$0E index into ($FC) → env/vol @$4005/06 + $3F7D/81
+    then slide/compare vs chan state; ptr++ ($3F6D/$3F71).
+  Meta ops (bit7=1): op@$3F85 + arg@$3F86; arg bits = loop/jump flags
+    ($08 jump via ($FE)+$3FC6; $10/$40 loop restore; $80/$20 loop mark;
+     $03 duration@$3F65/69). Opcode bits consume extra payload:
+    $02 → Mikey/program list until $FF (e.g. $82); $04 reload ($FA) base
+    ($84); $08 reload ($FC) base ($88). Hist: notes dense $20–$23/$01;
+    metas $88×26 $84×8 $82×9 $81×5 $8E×5.
+  Stream ctrl blocks $4077/$4041/$400B/$3FD5 keep FUN_382c hdr shape
+    `00 00 B0 0F [timerLE] …` — timer field walks while score loops.
+  MUSIC BYTECODE DONE (note/meta encoding). Next: note→Mikey $FDxx.
+
+2026-07 note→Mikey (idle; note RTS hook missed — no [note] lines):
+  Hardware flush @$3780 (from music tick): for X=3..0 if slot live
+    ($39B9), Y=$39B5,X → STA $FD20,Y:
+      $39DA,X → VOL (+0); $3A3A,X → BACKUP/period (+4);
+      $3A3E,X → FEEDBACK (+1); $39C6,X → L8SHFT (+3);
+      $3A36,X mixed into CTL (+5); MISC (+7) from $3A42.
+  Idle snapshot: ch0–2 steady (e.g. 0: vol$36 fb$01 bak$9F ctl$1A);
+    ch3 envelope walks vol $72→$6D, bak $FA→$E6 (score voice).
+  NOTE→PERIOD correl still open (probe used wrong RTS $3D12; real=$3D0F).
+
+2026-07 note→Mikey retry (RTS @$3D0F fixed):
+  Note x = hw chan 0..3; $39B5 = 00/08/10/18 → $FD20+Y.
+  Pattern banks: x0@$85FA… x1@$84BC… x2@$83E2… x3@$82BA…
+  shBak@$3A3A,X at note time = next Mikey BACKUP for that chan
+    (e.g. x0 shBak EF/8E/9F → ch0 bak; x3 → ch3). VOL shows
+    attack/decay between notes (00→2A→54→…→09), not raw note byte.
+  Note `per`@$3FD9 (from ($FA)) ≠ AUDF; pitch-slide/target state.
+  BACKUP set via FUN_3947 when streams reclaim (audio_voice / tick).
+  L1 idle: ch0+ch3 active; ch1+ch2 drone bak=$D4 vol steady.
+  MUSIC→MIKEY CHAIN DONE for port.
+
+Next: GoObj unknown pads (+$0B..+$16, +$19..) on player.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
