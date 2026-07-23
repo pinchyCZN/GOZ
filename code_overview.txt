@@ -518,7 +518,32 @@ Next: B / laser (part t$02) — godmode ON OK.
   visible but flash stopped (expected). $3D always $4783; glyphs
   1=$1F13 2=$4E13 3=$7E13 4=$AF13 match $14DC tables. HUD/lives DONE.
 
-Next: enemy spawn / hostile $2D lifecycle — or score ($32) if wanted.
+Next: enemy spawn / hostile $2D — probe FUN_3420 + morph @$6430/$64F4.
+
+2026-07 enemy spawn run (godmode ON; level $04):
+  morph @$6430/$64F4: 0 hits this segment — not used here.
+  FUN_3420 is the live path: alloc Y=$2D×61, also Y=$07×11 (FX/bomb),
+  Y=$66×5, Y=$08×3. Template index Y == object type byte for these.
+  ~20 t$2D already in pool at load (column X~$05..$23, Y spread).
+  New $2D from FUN_3420: initial xy almost always $0032,$00A2 (fixed
+  spawn point), then AI moves (later $9x,$CD etc.). $36 free-count
+  drops as pack fills. Prior probe ret=$3423 was nested JSR artifact.
+
+2026-07 spawn callers + place:
+  Real FUN_3420 callers (stack @ $345B):
+    $1B3A — FUN_1b34 (PHX/PHY/TAY/JSR $3420): ALL t$2D hostiles
+    $181F — script/stage path @$181C: t$08 / t$66
+    $306B — bomb/FX path @$3068: t$07 (sets +$1F=$09 then FUN_1b59)
+  Place: template $32,$A2 → age1 teleport dX≈+$6D to ~$9F, Y staggered
+  (formation); age8 X often $98. FUN_1b34 = typed spawn API (A→Y).
+  Outer JSR $1B34 in dump: $326C (A=$56 sample), $6C84 (A from +$1F).
+
+2026-07 wave director:
+  100% of t$2D: overlay @$6C84 → FUN_1b34 A=$2D → ret $6C87. $326C unused
+  this run. @$6C7C: LDA ($3D),Y +$1F / JSR $1B34 — *parent object AI*
+  spawns children; +$1F = child type. Timers/flags +$21..+$24; may
+  JMP FUN_35f7 free. Spawn pipeline for hostiles LOCKED for port.
+  Next: identify parent spawner type/fields at $6C84.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -567,6 +592,8 @@ KEY GLOBALS
   _DAT_00f6 /$F6   alloc / link ptr
   DAT_002d         per-object AI vector (JMP target)
   DAT_002f / $2F   stage / mode id
+  DAT_35c9         FUN_3420/345d type index (Y)
+  DAT_35f6         spawn-budget / mode (set 1 @$6C79 before child spawn)
   DAT_0082 / $82   lives — dock overlay LDX @$801F → $14DC glyph (auth)
   DAT_0083 / $83   dock blink gate: ≠0 + ($08&8)==0 → $7FFD (obj+1|=4, skip
                    LDX); bind path clears bit. :=1 on respawn; $00 = solid digit

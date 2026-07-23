@@ -84,7 +84,7 @@ typedef void code(void);
 typedef struct GoObj {
 	byte flags0;      /* +0  seen $4B/$C5/$61/$71 */
 	byte flags1;      /* +1  often $10; death arm |=4 */
-	byte type;        /* +2  $01 player; $02–$04 parts; $2D hostile; $0B death FX; $FF end */
+	byte type;        /* +2  $01 player; $02–$04 parts; $2D hostile; $07 FX; $66 other; $0B death FX; $FF end */
 	byte next_lo;     /* +3  LE next ptr */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  with +6: vertical mode word (see below) */
@@ -3602,6 +3602,18 @@ void FUN_1b02(byte param_1)
 }
 
 
+
+/*
+ * FUN_1b34 — typed spawn API: A = type/template index → FUN_3420.
+ * Guest: PHX PHY TAY JSR $3420; BCS fail. Hostiles use A=$2D.
+ * Callers of FUN_3420 also: @$181C (script $08/$66), @$3068 (t$07 FX).
+ */
+// FUN_1b34
+void FUN_1b34(byte param_1 /* A = type */)
+{
+	(void)param_1;
+	/* PHY/PHX; Y=A; FUN_3420(); link on CC — see asm $1B34 */
+}
 
 /*
  * FUN_1f93 — arm hostile death FX (exhaust AI JMP / laser JSR @$1FE0).
