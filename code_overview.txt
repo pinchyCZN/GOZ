@@ -122,17 +122,19 @@ FINDINGS LOG (append newest at bottom)
   → JMP (FUN_165f); +5/+6 is not that vector.
   Mode changes observed at $05E9/$05A7 (after writer; Suzy-wait region).
 
-2026-07 mode WRITE probe:
-  All +5/+6 stores from $2F23 (lo) / $2F29 (hi):
-    2F23: 91 3F          STA ($3F),Y
-    2F25: BD 75 2D       LDA $2D75,X
-    2F28: C8             INY
-    2F29: 91 3F          STA ($3F),Y
-  Table $2D75,X → GoObj +5/+6 via ZP $3F. Routine not yet in goz.c
-  (between ~$23xx and FUN_2ff4). Lo/hi can tear (e.g. 293A, 2A4D).
+2026-07 mode table/X probe:
+  Copy routine ~$2F1F: LDX $B1; LDY #5; LDA $2D6C,X STA ($3F),Y;
+  LDA $2D75,X INY STA ($3F),Y; then ptr→$41, JSR $11A3.
+  $B1 / X row: 0=$294D idle, 1=$2A3A up, 2=$29BE down.
+  Hi table @$2D75 starts 29 2A 29… (only a few entries then code).
 
-Next probe: decompile/identify routine containing $2F23; map X index
-  → $2D75 table rows for idle/up/down.
+PORT METHOD (ongoing):
+  Map systems from Gear probes → freeze into goz_pc/goz.c + this log.
+  Later: run port vs recorded Lynx input; compare GoObj xy/mode (and
+  eventually frame visuals/audio) for high-level behavioral parity —
+  sane C, not cycle-exact 6502.
+
+Next probe: ZP $B1 write watch (who sets tilt row 0/1/2; role of $67).
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
@@ -152,7 +154,10 @@ Each renamed def has // FUN_XXXX above it (Ghidra cross-ref).
 
 KEY GLOBALS
 -----------
+  DAT_00b1 / $B1   tilt/mode table row (0 idle, 1 up, 2 down) — writer TBD
+  DAT_0067 / $67   feeds $B1+=3*$67 near mode copy — role TBD
   DAT_003d / $3D   current object ptr (pool)
+  DAT_003f / $3F   obj ptr used by mode-copy STA ($3F),Y
   DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
