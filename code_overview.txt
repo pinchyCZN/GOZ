@@ -407,7 +407,36 @@ Next: B / laser (part t$02) — godmode ON OK.
   p04 +0F 00→0B after first hit. $67=2: B-weapon path CMP#$02 BEQ skip
   @$739A. Log hit MAX_LINES before B taps — reconfirm projectiles at $67=2.
 
-Next: B-only taps at $67=2 (shot vs bomb).
+2026-07 B fire at $67=2 (slow B taps after two hits):
+  Still arms @$21C6 and spawns t$05 shots (d≈+16,+6) + near bombs.
+  So strip does NOT kill tap ROF. “Lost laser” = hold-beam / overlay
+  path gated at $67==2 (@$739A skip; also FUN_2203 / $6B beam math
+  treats $67==2 differently). Stage 1 = shield off; stage 2 = no hold
+  laser; taps still shot+bomb. Combat staged-damage model LOCKED.
+
+2026-07 hold-B cue per $67 (user held B at each stage + tap at 2):
+  $67=0: t02f1 94→90 while held, release→94.
+  $67=1: same (hold laser still on without shield).
+  $67=2: B-down stays t02f1=94 (never $90); edge still spawned t$05;
+  hold samples all 94. Combat controls + staged damage DONE for port.
+
+2026-07 combat death (2 strip hits then 3rd; life lost; level restarted):
+  Hit1/2: RTS@$22D9 after INC $67 (01 then 02). $88 stayed 0.
+  Hit3 @$2307: $10=$13, $1B=1, pl f1 $10→$14 (|4), +1F 0→1; lives
+  still 03 at arm. Then stage 04→00 (reload). Combat death ≠ $88 path.
+  Main loop @$0551..$056B: DEC $10 each frame; on 0 → DEC $82 @$0560;
+  if lives>=0: $2F:=$84, FUN_0f53 (clears $67), FUN_07c3 reload;
+  BMI → FUN_0dc2 game over. Matches “lost life + level restarted.”
+  Player combat lifecycle DONE enough for port.
+
+2026-07 knockback stage-up (2 hits then death; user: weak-enemy push TBD):
+  $217C×3 → $24A8: player xy d=+0,+0 all steps both hits. Routine ends
+  @$2511 with $C4 from tables $2512/$251C (sep classifier), does NOT STA
+  object xy. Hit1 $C4=06; hit2 $C4=01. Lives DEC @$0560 → $82=02 confirmed.
+  Soft shove (earlier shield bumps dy≈−4/−8) is a different path — park;
+  weak enemies when stripped may use that (user; hard to test now).
+
+Next: dock walls / clamps (stage $00).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -436,13 +465,10 @@ KEY GLOBALS
   DAT_0023 / $23   tilt phase (+=2, wrap >=$1E)
   DAT_001c / $1C   dock edge / exit-related; set near tube right (forces $2FE4 Y=2)
   DAT_0014 / $14   if nonzero skips joy→tilt path
-  DAT_0067 / $67   *3 added into $B1 near mode copy; 0 during tilt
-  DAT_002f / $2F   stage (0 dock, 4 level) when stable; also scratch
-  DAT_003d / $3D   current object ptr (pool)
-  DAT_003f / $3F   obj ptr for mode-copy STA ($3F),Y
-  DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
-  Tables: $2FDC signed steps; $2FE4 joy-nibble→step index; $2D6C/$2D75 mode lo/hi
-
+  DAT_0067 / $67   damage stage 0/1/2 (INC @$22CD; death when hit at 2)
+  DAT_001b / $1B   set 1 on combat death arm @$2305
+  DAT_0010 / $10   frame delay; death arm sets $13; expire → DEC lives
+  DAT_0084 / $84   saved stage id restored to $2F on life-loss reload
   DAT_00ae / $AE   shield energy (A-only; init $F0; −$14/−1/fr; +2 else)
   DAT_00be / $BE   shield active (1 while A alone)
   DAT_0011 / $11   fire armed (1)

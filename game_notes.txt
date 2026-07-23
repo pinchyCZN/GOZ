@@ -69,10 +69,13 @@ Combat feel (player recall + 2026-07 probes)
   Each B-down edge (if $12==0) arms $11 → t$05 shot + t$07 bomb, then
   $12:=8. Hold after: laser on (t02f1=$90); kills chain (t$2D→$0B) without
   new bombs. Fast taps blocked by $12 ROF (~8 frames).
-  Staged damage: ZP $67 (0 full → 1 no-shield → 2 stripped). INC @$22CD.
-  $67!=0 blocks shield (ORA $67 BNE @$71B8). $67==2 skips B-weapon body
-  @$739A. Pool parts may remain; A after stage 1+ is noop (no BE).
-  Knockback on stage-up: JSR $217C×3 → $1E/$1F.
+  Staged damage: ZP $67 (0 full → 1 no-shield → 2 no-hold-laser). INC @$22CD.
+  $67!=0 blocks shield. $67==2 skips hold-laser (t02f1 stays $94); tap ROF OK.
+  3rd hit at $67==2: death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1);
+  $88 unused. Main loop DEC $10→DEC $82@$0560→FUN_0f53+$07c3 reload
+  (or BMI game over). Stage-up JSR $217C×3 → $24A8 sets $C4 sep code
+  only (no player xy). Soft bump (dy≈−4/−8 under shield) = other path.
+
 
 
 -----------------------------------------------------------------------------

@@ -65,9 +65,14 @@ typedef void code(void);
  * hits still AABB but parts/lives safe; knockback mostly −Y (screen-up),
  * not via $1E/$1F. $68=(FCB0^$FF)&3 ($03=none,$02=A,$01=B,$00=A+B).
  * Shield = A ($68=$02) @$71D0: $AE/$BE (−$14/−1/fr; +2 when not A).
- * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser?). Tap → $12 ROF
+ * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser). Tap → $12 ROF
  * arms $11 → shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
- * share death FX (t$2D→$0B). Staged damage: ZP $67 (0→1→2 via @$22CD).
+ * share death FX (t$2D→$0B). Staged damage ZP $67 via INC @$22CD:
+ * 0 full; 1 no shield (A noop); 2 no hold-laser (t02f1 stays $94; tap
+ * fire still works). Hit at $67==2 → death arm @$22F0 ($10=$13, +$1F=1,
+ * f1|=4, $1B=1); $88 unused. Main loop: DEC $10 → DEC $82 @$0560 →
+ * FUN_0f53 + load_stage reload (BMI → game over). Stage-up JSR $217C×3
+ * → $24A8 fills $C4 (sep); not the soft xy shove. Soft bump separate.
  * Idle/A+B: no shield. level1/dock dumps.
  */
 #define GOZ_POOL_BASE   0x4450
