@@ -32,8 +32,9 @@ Live GearLynx RAM wins for probes; dumps are labeled snapshots only.
 KEEP (canonical — match files on disk)
   dump_menu.bin          Music menu (password / start).
   dump_dock.bin          Dock, ship parked (no auto-roll).
-  dump_level1.bin        In-level gameplay (BASE / current L1).
-                         Add dump_level_NN.bin later only when $8xxx differs.
+  dump_level1.bin        In-level gameplay (BASE $04).
+  dump_level06.bin       ZORT in-level ($2F=$06) — preferred probe start.
+                         Overlay $6000+ differs from level1 (required).
   dump_portal.bin        Suit-through-portal transition anim.
   dump_brain.bin         Mother-brain intro (incl. digi/PWM phase OK).
 
@@ -837,7 +838,39 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   digi=0 joy=01 → restore $2F=$06 → load_stage $00 (dock). Confirmed:
   button on portal skips brain entirely. INTRO SEQUENCE DONE.
 
-Next: stage-$06 field gameplay (post-dock), or portal dump annotate.
+2026-07 dock→stage $06 field (ZORT):
+  HIT $06; $84=$87=$06 held through portal. FUN_0d79 @$0D7F: $2F→00,
+  @$0D85 $62→1, load_stage $00 (dock). Epilogue @$0F4A: $2F←$87 ($06);
+  @$0F50 $62→0; then load_stage $06 (main-loop $13 countdown / same
+  pattern as BASE $04). Field ticks: $2F=$06 $62=0 free~$90 xy moving.
+  Password stage id is live field id — not remapped. DOCK→FIELD DONE.
+
+2026-07 stage $06 type roles (godmode; sit / exhaust):
+  Arm only after load_stage $06 OK. FUN_2349 spam: t$6A dominant (many
+  pool addrs), t$63 fewer. No t$2B in capped 2349 sample — barriers may
+  die via exhaust/other path, not player AABB. Ghosting = godmode.
+  INTRO TRANSITIONS: no further probing needed (menu→portal skip→dock
+  →level locked). Prefer savestate at level start ($2F=$06 $62=0).
+
+2026-07 level06 save + dump + fly/shoot:
+  dump_level06.bin on disk ($2F=$06 $62=0 $84=$87=$06 free=$8B).
+  Overlay $6000–$BFFF ≠ dump_level1 (ZORT bank). Baseline live:
+  n2B=8 n63=1 n6A=8 n11=10 (dump cold: 14×$2B, 8×$6A, 2×$63, 7×$6B,
+  5×spawner $08 w/ +1F child $6B/$63/$2C). L1 has $2D hostiles instead.
+  Type→AI (L06): $2B→$794E (JSR $1FC9/$2289; movable bits); $6A→$7AC6
+  = JMP $1FE9 (hazard/solid path — explains 2349 spam + lethal buildings);
+  $63→$8B3B; $6B→$7B72; $11→$8648 (≠ L1 $7BC5). Probe: frees of $2B
+  while shooting/exhaust; also $6A/$11/$63 culls. LEVEL06 DUMP+MAP DONE.
+
+2026-07 L06 AI enter / barrier free:
+  Confirmed live: $2B@$794E; $6A@$7AC6→$1FE9 (same $3D); $63@$8B3B.
+  Also $72/$74 enter $1FE9 (same hazard family as $6A). Many $[free]
+  was=$2B (and later FF→$2B/$6A/$63 stream-in). Zero [1f93] / no
+  $2B→$0B — barriers often unlink without death-FX type (timer→$35F7
+  when +$21==$40, and/or $1FC9/$2289 paths). $6A/$1FE9 LOCKED as
+  solid/hazard stub (JSR $1FFF then $2294).
+
+Next: $2B despawn cause ($1FC9 hit vs $35F7 timer vs scroll).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

@@ -93,9 +93,13 @@ typedef struct GoObj {
 	byte flags0;      /* +0  SPRCTL0 (Suzy); seen $4B/$C5/$61/$71 */
 	byte flags1;      /* +1  SPRCTL1; often $10; death arm |=4 */
 	byte type;        /* +2  SPRCOLL + game type: $01 player; $02–$04 parts;
-	                     $08 spawner; $2D hostile; $07 FX; $66 scroll hazard
+	                     $08 spawner; $2D hostile (L1); $07 FX; $66 scroll hazard
 	                     (AI $7716; +27 when FUN_1FFF commits: B+geometry);
-	                     $0B death FX; $A9 list/camera head; $FF end */
+	                     $0B death FX; $A9 list/camera head; $FF end.
+	                     ZORT L06 overlay: $2B barrier (AI $794E → $1FC9/
+	                     $2289; often free via $35F7 w/o $0B FX), $6A solid/
+	                     hazard (AI=$7AC6→JMP $1FE9→$1FFF/$2294; also $72/$74),
+	                     $63/$6B stage objs, $11 chain AI $8648 (≠ L1 $7BC5) */
 	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  SPRIMAGE lo — mode/anim / sprite data ptr */
@@ -1267,7 +1271,9 @@ byte FUN_0bdb(byte param_1, undefined1 param_2)
  * Then: load_stage($01) portal wait (~77) → load_stage($38) brain wait
  * (~150). Any button in either wait → LAB_0cde (skips remaining intros).
  * Live: portal mash → LAB_0cde with saw38=0/digi=0; restore $2F then dock.
- * LAB_0cde restores saved $2F (e.g. ZORT=$06) and starts gameplay setup.
+ * LAB_0cde → FUN_0d79 (dock $2F=0/$62=1; $87 keeps password idx).
+ * After dock roll-out: $2F←$87, $84←$87, $62=0; $13 countdown →
+ * load_stage(password idx) — ZORT field is $06 (same id as HIT).
  * Brain digi (overlay @$8DA7) runs under $38; separate joy abort inside
  * sample loop. Digi: ($F6)→AUDF×4, vol held, len $46/$47, passes $5D.
  */
@@ -1402,7 +1408,9 @@ void FUN_0d6c(void)
 
 
 
-/* FUN_0d79 — enter dock-ish: $62=1, $2F=0, clamps C0/75/1C, then load_stage */
+/* FUN_0d79 — enter dock: $87←$2F, $2F=0, $62=1, clamps C0/75/1C,
+ * load_stage($00). Also FUN_0968($dba[$87&7]), FUN_103c($87) password
+ * unpack into $78..$7B, copy → $74..$77. */
 void FUN_0d79(void)
 
 {
