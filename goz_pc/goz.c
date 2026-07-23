@@ -72,8 +72,9 @@ typedef void code(void);
  * fire still works). Hit at $67==2 → death arm @$22F0 ($10=$13, +$1F=1,
  * f1|=4, $1B=1); $88 unused. Main loop: DEC $10 → DEC $82 @$0560 →
  * FUN_0f53 + load_stage reload (BMI → game over). Stage-up JSR $217C×3
- * → $24A8 fills $C4 (sep); not the soft xy shove. Soft bump separate.
- * Idle/A+B: no shield. level1/dock dumps.
+ * → $24A8 then ADC knock tables into $1E/$1F; frame @$2E11 applies via
+ * FUN_1b02/1afe. Soft bump same ($1F often −4). Idle/A+B: no shield.
+ * level1/dock dumps.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -257,11 +258,13 @@ undefined1 DAT_0016;
 char DAT_001a;
 undefined1 DAT_0019;
 char DAT_001c;
+char DAT_001e; /* knock impulse X; apply @$2E15 */
+char DAT_001f; /* knock impulse Y; apply @$2E1C; shove often -4 */
 char DAT_0085;
 byte DAT_0087;
-undefined1 DAT_0089;
-undefined1 DAT_008a;
-undefined1 DAT_008b;
+undefined1 DAT_0089; /* dock Y max; FUN_0d6c=$E6 / FUN_0d79=$C0 */
+undefined1 DAT_008a; /* dock Y min; FUN_0d6c=$D4 / FUN_0d79=$75 */
+undefined1 DAT_008b; /* dock X min (screen-left wall); $39 / $1C */
 char DAT_0088; /* death armed (ZP $88); non-zero -> FUN_0de7 DEC lives */
 undefined1 DAT_001d;
 undefined DAT_0fc6; /* password table $0FC6: packed nibbles, alphabet ABENORSTXYZ */
@@ -1348,6 +1351,7 @@ LAB_0cde:
 
 
 
+/* FUN_0d6c — set dock tube clamps: Ymax=$89=$E6, Ymin=$8A=$D4, Xmin=$8B=$39 */
 void FUN_0d6c(void)
 
 {
@@ -1359,6 +1363,7 @@ void FUN_0d6c(void)
 
 
 
+/* FUN_0d79 — enter dock-ish: $62=1, $2F=0, clamps C0/75/1C, then load_stage */
 void FUN_0d79(void)
 
 {
