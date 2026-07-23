@@ -2,9 +2,9 @@ Gates of Zendocon - Code Overview (Phase 1–2 map)
 =================================================
 Plain-text map of goz_pc/goz.c systems for the PC port.
 
-Sources: goz_pc/goz.c, decompiled/main_menu.asm, Gear probes.
-RAM dumps: level1_memory.bin (level+chain), dock_area.bin (dock sit),
-  main_menu.bin / title_dump.bin (older). Prefer level1 for level PCs.
+Sources: goz_pc/goz.c, decompiled/main_menu.asm, decompiled/level1_memory.asm
+  (level1 = live gameplay RAM; use for $4xxx–$6xxx cart/AI overlays),
+  Gear probes. RAM dumps: level1_memory.bin, dock_area.bin, main_menu.bin.
 Confidence: High = confirmed vs ASM/logs; Med = provisional.
 
 See also: port_plan.txt (strategy — leave alone unless wrong)
@@ -467,7 +467,33 @@ Next: B / laser (part t$02) — godmode ON OK.
 
   Soft knock DONE for port: $1E/$1F impulses → FUN_1b02/1afe @$2E11.
 
-Next: exhaust kill path (body hit vs rear flame) — still open.
+2026-07 exhaust kill reconfirm (godmode ON; user repositioned + moved):
+  t$04@$4513 exhaust. No t$11 rewrite. ×12 chg all t$2D→$0B with
+  near-exhaust dE (often |dE|≲15). Matches earlier rear-kill finding:
+  exhaust contact uses same death FX as laser ($2D→$0B st 3→2→1).
+  Port: rear kill zone on part t$04; body hits ≠ that path.
+
+2026-07 type=$0B writer (exhaust + laser at end):
+  All STA ($3D),Y type=$0B at PC=$1F9D inside FUN_1f93:
+    LDA #3 / STA +$1F; LDA #$0B / STA type / RTS.
+  Exhaust path: ret~$160C (JMP $1F93 from cart AI @$4xxx/$5xxx — no
+  new stack frame). Laser path: JSR @$1FE0 → ret~$1FE3.
+  Shared death arm DONE. Contact kill / beam both → FUN_1f93.
+
+2026-07 death anim +$1F (exhaust kills):
+  Arm: t$2D st=0 → FUN_1f93 → type $0B, +$1F=3.
+  Then +$1F 3→2→1 while t=$0B; FREE after last st=01.
+  Hostile death FX lifecycle LOCKED for port.
+
+2026-07 +$1F countdown writer (+ level1_memory.asm; multi-kill packs OK):
+  Arm store @$1F97 (FUN_1f93). Countdown STA @$674B in live overlay:
+    $6744: LDY #$1F / LDA ($3D),Y / BEQ rts / DEC A / STA /
+    BNE rts / else JSR FUN_35f7 (free when 1→0).
+  Also @$6CCD ticks +$1F on t$07 bomb/FX (separate). FUN_1f93 XREFs in
+  level1 include JMP @$5CD8 (AI death). Death FX pipeline DONE.
+  Exhaust touching a pack arms several $2D→$0B at once (expected).
+
+Next: HUD / status (FUN_0b7f) or enemy spawn — combat contact chapter closed.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

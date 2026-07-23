@@ -67,7 +67,8 @@ typedef void code(void);
  * Shield = A ($68=$02) @$71D0: $AE/$BE (−$14/−1/fr; +2 when not A).
  * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser). Tap → $12 ROF
  * arms $11 → shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
- * share death FX (t$2D→$0B). Staged damage ZP $67 via INC @$22CD:
+ * share death FX via FUN_1f93 (type=$0B, +$1F=3). Exhaust: cart AI JMPs
+ * $1F93; laser: JSR @$1FE0. Staged damage ZP $67 via INC @$22CD:
  * 0 full; 1 no shield (A noop); 2 no hold-laser (t02f1 stays $94; tap
  * fire still works). Hit at $67==2 → death arm @$22F0 ($10=$13, +$1F=1,
  * f1|=4, $1B=1); $88 unused. Main loop: DEC $10 → DEC $82 @$0560 →
@@ -82,15 +83,15 @@ typedef void code(void);
 #pragma pack(push, 1)
 typedef struct GoObj {
 	byte flags0;      /* +0  seen $4B/$C5/$61/$71 */
-	byte flags1;      /* +1  often $10 */
-	byte type;        /* +2  $01 player, $11 other, $FF list end */
+	byte flags1;      /* +1  often $10; death arm |=4 */
+	byte type;        /* +2  $01 player; $02–$04 parts; $2D hostile; $0B death FX; $FF end */
 	byte next_lo;     /* +3  LE next ptr */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  with +6: vertical mode word (see below) */
 	byte u06;         /* +6  idle/L/R=$294D; Up=$2A3A; Down=$29BE; A/B no change */
-	byte x_lo;        /* +7  LE X — Left +, Right - */
+	byte x_lo;        /* +7  LE X — +X = screen-right; Left stick adds */
 	byte x_hi;        /* +8 */
-	byte y_lo;        /* +9  LE Y — Up +, Down - */
+	byte y_lo;        /* +9  LE Y — +Y = screen-up; Up stick adds */
 	byte y_hi;        /* +10 */
 	byte pad_0b[0x0c]; /* +11..+$16 — not frozen yet */
 	byte back_lo;     /* +$17 LE back/prev ptr */
@@ -100,7 +101,7 @@ typedef struct GoObj {
 	byte ext_1c;
 	byte ext_1d;
 	byte ext_1e;
-	byte state;       /* +$1F */
+	byte state;       /* +$1F  death: FUN_1f93=3; @$6744 DEC→0 then FUN_35f7 free */
 	byte pad_20[7];   /* +$20..+$26 to fill $27 */
 } GoObj;
 #pragma pack(pop)
@@ -459,6 +460,7 @@ void FUN_1a58(void);
 void FUN_1aaa(byte param_1);
 void FUN_1afe(byte param_1); /* add signed delta to GoObj Y */
 void FUN_1b02(byte param_1); /* add signed delta to GoObj X */
+void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
 byte FUN_1c98(byte param_1);
@@ -3595,6 +3597,21 @@ void FUN_1b02(byte param_1)
 	bVar1 = *(byte *)(DAT_003d + 7);
 	*(byte *)(DAT_003d + 7) = param_1 + bVar1;
 	*(char *)(DAT_003d + 8) = DAT_00a8 + *(char *)(DAT_003d + 8) + CARRY1(param_1, bVar1);
+	return;
+}
+
+
+
+/*
+ * FUN_1f93 — arm hostile death FX (exhaust AI JMP / laser JSR @$1FE0).
+ * Guest $1F93: STA #3 to +$1F, STA #$0B to type.
+ */
+// FUN_1f93
+void FUN_1f93(void)
+
+{
+	*(byte *)(DAT_003d + 0x1f) = 3;
+	*(byte *)(DAT_003d + 2) = 0x0b;
 	return;
 }
 

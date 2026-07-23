@@ -72,6 +72,11 @@ Combat feel (player recall + 2026-07 probes)
   Dock tube (stage $00, $62=1): clamps @$747C via ZP $89/$8A/$8B.
   This room: Y $D4..$E6, Xmin wall $39 (screen-left); X>=$8C exit
   (screen-right). FUN_0d6c sets E6/D4/39; FUN_0d79 sets C0/75/1C + $62=1.
+  Exhaust/laser kill: FUN_1f93 @$1F93 sets +$1F=3 and type=$0B.
+  Exhaust: cart AI JMPs $1F93 (e.g. @$5CD8); laser: JSR @$1FE0.
+  Countdown @$6744 (level overlay): DEC +$1F each pass; at 0 → FUN_35f7
+  free. Packs: one exhaust touch can arm multiple $2Ds (expected).
+  Body hits use damage/$67 — not FUN_1f93.
   Staged damage: ZP $67 (0 full → 1 no-shield → 2 no-hold-laser). INC @$22CD.
   $67!=0 blocks shield. $67==2 skips hold-laser (t02f1 stays $94); tap ROF OK.
   3rd hit at $67==2: death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1);
