@@ -164,9 +164,38 @@ PORT METHOD (ongoing):
   Index A=$CD: R=6 L=2 U=4 D=0. Added FUN_2fc5/FUN_1afe stubs in goz.c.
   Coasting: after L release still enters $2FC5 with A/CD=02 (latched) —
   not fresh joy=0 path ($2FE4[0]=$FF would BEQ out of tilt FSM).
+  **Revisit:** dock has hard walls / tiny travel; “coast” in logs may be
+  same-frame multi-call with latched $CD, clamp, or post-release sample
+  lag — not a visible inertia feel. Do not treat as confirmed.
 
-Next probe: who re-calls $2FC5 with latched $CD after joy release
-  (coast/inertia), or scroll/camera ($C8/$C9) — player control core done.
+2026-07 coast/$CD latch run (user):
+  Dock Left drove xy toward ~$FC; $1C went 0→1 near right of tube.
+  Stage 00→04 at PC=$0F4A. $CD written @$2DE6 (tilt FSM). Level L/R/U/D
+  OK. Stack “ret=FCxx” was bogus (PHA at $2FC5 confuses peek).
+  Coast still unproven; user suspects 1–2px — probe for joy=0+$2FC5.
+
+2026-07 dock-exit / scroll / micro-coast run:
+  [coast?] count=0 — no $2FC5 while joy=0. Micro-coast via step applicator
+  not seen (1–2px feel still open as clamp/jiggle, not coast).
+  $C8 oscillates 009D↔00A9 every frame @$2EDB/$2EE9 (temp, not camera).
+  Real scroll once: dock/level 009D→00C4. $1C set @$74AA (edge); clear @$07DC.
+  Exit stage @$0F4A. Level idle: player X jitters 1E↔1D via $1B0F ±1 with
+  joy=0 (36 each) — keep-alive/camera compensate, not directional coast.
+
+2026-07 idle X jiggle:
+  Level joy=0: player X @$44C5 oscillates $42↔$41 via $1B0F, $A8=FF/-1 then
+  $A8=00/+1, ~1 pair per frame. $CD often left at 02. Not coast; settle/jiggle.
+  $C8 stable $00C4 in level (after 9D→C4).
+
+Accel (confirmed asm main_menu.bin @$2DC1..$2E21):
+  $CC=$23>>2; loop JSR $2FC5 / DEC $CC / BPL → calls=($23>>2)+1 (1..8).
+  Hold: $23+=2; if >=$1E then $23=0 (wrap). Joy center ($2FE4=FF):
+  BEQ → $23=0 (instant clear = fast “decel”). Same rate H and V
+  (tables ±1/step); perceived H≠V likely aspect/scroll/tilt — verify log.
+  After that: if $1E≠0 JSR $1B02; if $1F≠0 JSR $1AFE; STZ both —
+  likely idle X jiggle / camera extras (not coast).
+
+Next: rebuild; hold L then U in level; analyze [acc]/calls vs $23.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
@@ -190,10 +219,11 @@ KEY GLOBALS
 -----------
   DAT_00b1 / $B1   tilt row (0/1/2) from FSM ~$2DC1
   DAT_00b2 / $B2   copy of $B1 after step
-  DAT_00cd / $CD   index from $2FE4[joy_nibble]; arg to JSR $2FC5
+  DAT_00c8 / $C8   scroll/camera lo; dock idle ~$9D; level often $C4.
+                 Transient $9D↔$A9 @$2EDB/$2EE9 each frame — ignore as scroll.
   DAT_00cc / $CC   loop counter ($23>>2)
   DAT_0023 / $23   tilt phase (+=2, wrap >=$1E)
-  DAT_001c / $1C   if nonzero forces Y=2 for $2FE4 lookup
+  DAT_001c / $1C   dock edge / exit-related; set near tube right (forces $2FE4 Y=2)
   DAT_0014 / $14   if nonzero skips joy→tilt path
   DAT_0067 / $67   *3 added into $B1 near mode copy; 0 during tilt
   DAT_002f / $2F   stage (0 dock, 4 level) when stable; also scratch

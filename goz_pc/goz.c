@@ -38,10 +38,11 @@ typedef void code(void);
  *   Y=(joy>>4)&$0F (or 2 if $1C!=0); A=$2FE4,Y → $CD/X; signed
  *   step=$2FDC,X: <0 INC $B1 x2, >0 x1, 0 none; $B1→$B2; JSR $2FC5
  *   (apply_joy_step: X+=$2FD4[i], Y+=$2FDC[i] via FUN_1b02/FUN_1afe).
- *   $23 phase +=2 each call, wrap at >=$1E.
- *   Joy nibble Y: D=4 → X=0; U=8 → X=4; L=2; R=6 (via $2FE4).
- *   Mode copy ~$2F1F: LDX $B1; lo=$2D6C,X hi=$2D75,X → obj+5/+6 via $3F
- *   ($67==0): 0→$294D, 1→$2A3A, 2→$29BE. Then JSR $11A3 extents.
+ *   Hold: $23+=2, wrap→0 if >=$1E; $CC=$23>>2 ⇒ ($CC+1) apply_joy_step
+ *   calls/frame (1..8) — that is the accel ramp. Joy center: skip loop,
+ *   $23=0 (instant stop / “fast decel”). Same ±1 tables for H and V;
+ *   felt H≠V may be aspect/scroll/tilt (open). Then $1E→FUN_1b02,
+ *   $1F→FUN_1afe once (extras / idle jiggle), STZ both.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
