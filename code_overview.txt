@@ -106,6 +106,9 @@ FINDINGS LOG (append newest at bottom)
 2026-07 passwords:
   Table $0FC6; alphabet ABENORSTXYZ; full list in game_notes.txt.
 
+Next probe: dump bytes at +5/+6 targets ($294D/$2A3A/$29BE) via goz_debug
+  mode-ptr pass — are they AI/anim code pointers?
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

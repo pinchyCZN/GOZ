@@ -38,8 +38,10 @@ Patch options (guest)
   Best for probes: $2381 SEC ($38) -> CLC ($18)  [FUN_2349 always miss]
   Also: NOP DEC $82 at $0E46 or $0560; pin $82=$04
 
-Soft godmode (Gear goz_debug.cpp)
-  patch_game(): each debug hook, wb($2381, $18); // god mode
+Soft godmode (Gear — Debug menu / G key)
+  Debug -> "GOZ god mode" (bottom of menu), hotkey G (rebindable).
+  patch_game(): when ON, $2381=$18 (CLC); when OFF, restore $38 (SEC).
+  Default OFF so first boot can die into the dock for savestates.
 
 
 -----------------------------------------------------------------------------
