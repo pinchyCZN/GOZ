@@ -26,6 +26,12 @@ typedef void code(void);
  * Type $01: dock (stage $00) @$481F; level (stage $04) @$44C5.
  * Dock loop ~$05E9/$05EC/$05EE (not $0515 until after pool re-init).
  *
+ * Suzy SCB overlay (LOCKED 2026-07): each GoObj *is* a collideable SCB.
+ *   +0 SPRCTL0  +1 SPRCTL1  +2 SPRCOLL (= type)  +3/+4 SCBNEXT
+ *   +5/+6 SPRIMAGE (mode/anim word)  +7/+8 HPOS  +9/+10 VPOS
+ * Display list = pool linked list; FUN_0576 sets SCBNEXT=$4450 each frame.
+ * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
+ *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad via FUN_1b02 family @$1B0F:
  * Left +x, Right -x, Up +y, Down -y (±1 per call). Clamps ~$748A/$2Exx.
  * A/B do not move x/y. +5/+6 = vertical mode word:
@@ -82,19 +88,19 @@ typedef void code(void);
 
 #pragma pack(push, 1)
 typedef struct GoObj {
-	byte flags0;      /* +0  seen $4B/$C5/$61/$71 */
-	byte flags1;      /* +1  often $10; death arm |=4 */
-	byte type;        /* +2  $01 player; $02–$04 parts; $08 spawner; $2D hostile;
-	                     $07 FX; $66 scroll hazard (AI $7716; +27 when
-	                     FUN_1FFF commits: B held + geometry → $1FC9);
-	                     $0B death FX; $FF end */
-	byte next_lo;     /* +3  LE next ptr */
+	byte flags0;      /* +0  SPRCTL0 (Suzy); seen $4B/$C5/$61/$71 */
+	byte flags1;      /* +1  SPRCTL1; often $10; death arm |=4 */
+	byte type;        /* +2  SPRCOLL + game type: $01 player; $02–$04 parts;
+	                     $08 spawner; $2D hostile; $07 FX; $66 scroll hazard
+	                     (AI $7716; +27 when FUN_1FFF commits: B+geometry);
+	                     $0B death FX; $A9 list/camera head; $FF end */
+	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
-	byte u05;         /* +5  with +6: vertical mode word (see below) */
-	byte u06;         /* +6  idle/L/R=$294D; Up=$2A3A; Down=$29BE; A/B no change */
-	byte x_lo;        /* +7  LE X — +X = screen-right; Left stick adds */
+	byte u05;         /* +5  SPRIMAGE lo — mode/anim / sprite data ptr */
+	byte u06;         /* +6  SPRIMAGE hi; idle/L/R=$294D; Up=$2A3A; Down=$29BE */
+	byte x_lo;        /* +7  HPOS — +X = screen-right; Left stick adds */
 	byte x_hi;        /* +8 */
-	byte y_lo;        /* +9  LE Y — +Y = screen-up; Up stick adds */
+	byte y_lo;        /* +9  VPOS — +Y = screen-up; Up stick adds */
 	byte y_hi;        /* +10 */
 	byte pad_0b[0x0c]; /* +11..+$16 — not frozen yet */
 	byte back_lo;     /* +$17 LE back/prev ptr */
@@ -3712,6 +3718,16 @@ byte FUN_1c98(byte param_1)
 
 
 
+/*
+ * FUN_1cad — SFX by index (guest $1CAD).
+ * If $9A≠0, mute (RTS). Else Y=pri @$1CCA,A ; A/X=stream @$1CD9/@$1CE8 ;
+ * JSR audio_voice. Notable ids (L1):
+ *   $04 enemy kill OR t$2D spawn (pri $21, often preempted by music)
+ *   $0E player damage stage-up — ×3 @$22B8 (0→1 and 1→2); also the
+ *       audible “big” hit before death (no separate death sample)
+ *   $06 dead code @$22DF (unreachable); live death-arm @$22F0 is silent
+ *   $07/$08 weapon cues; $00..$02 / $09/$0B UI/other
+ */
 byte FUN_1cad(byte param_1)
 
 {

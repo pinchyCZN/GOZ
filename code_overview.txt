@@ -599,6 +599,77 @@ Next: t$66 role (hits player under godmode; script-spawned @$181C).
 Next (stay L1): Suzy blit / draw @$0576 (probe ready). Next-level save when
   hunting more enemy types / point tables.
 
+2026-07 Suzy blit run (godmode ON; level $04):
+  FUN_0576 handoff LOCKED each frame:
+    VOFF $FC06 ← camera $C8/$C9 (seen 009D→00EE when ship moved)
+    VIDBAS $FC08 ← $36AC/$36AD ping-pong $E018 ↔ $C034
+    Flip: $36B4 $20↔$A0; table $36B0/$36B2 → E018, $36B1/$36B3 → C034
+    SCBNEXT programmed $4450; live $FC10 advances mid-paint (sample after
+    SPRGO races Suzy). SPRSYS=$08 while busy. $9C palette copy idle.
+  Naive SCB walk (CTL/NEXT/IMG/HV) from live SCBNEXT ≠ GoObj list
+  (+2=type vs SCB next.lo). Pool head @$4450 is list start for Suzy but
+  field overlay still open — next probe: dump $4450 before SPRGO + map
+  GoObj bytes → sprite image/HPOS.
+
+2026-07 GoObj=SCB map (pre-SPRGO dumps; camera stayed $9D this sample):
+  SCBNEXT always $4450 before kick; VID ping-pong confirmed.
+  GoObj *is* collideable Suzy SCB (SPRCOLL at +2 = type):
+    +0/+1 CTL0/1  +2 type/SPRCOLL  +3/+4 next  +5/+6 SPRIMAGE (mode)
+    +7/+8 HPOS (x)  +9/+10 VPOS (y). Textbook “next at +2” was wrong.
+  Head @$4450: t=$A9 mode=$14D8 xy=$32,$C8; Y patched in FUN_0576.
+  t$11 chain mode=$7BC8 (pen-ish data); X crawls while idle.
+  DRAW LIST / GoObj↔SCB DONE. Next: sprite data at SPRIMAGE, or audio.
+
+2026-07 SPRIMAGE run (tilt all dirs; started Down):
+  Player +5/+6 = Suzy pen ptr, switches as frozen earlier:
+    idle/L/R $294D; Up $2A3A; Down $29BE. CTL0=$C5 CTL1=$10 (4bpp, RELOAD_HV).
+  t$11 img=$7BC8 (packed lines `04 78 F1 00`…); t$2D animates $795C→$79E0.
+  t$04 exhaust img=$724C but CTL1 has SKIP — likely collision/logic only;
+  visible flame may be in player sprite. t$03/$08/$A9 share stub $14D8
+  (often SKIP). SPRIMAGE = direct Suzy sprite data for painted objs.
+  SPRITE PEN PTRS DONE for L1 tilt/hostiles. Next: audio_voice.
+
+2026-07 audio run (godmode ON; user: one enemy boom; louder on part-loss/death):
+  SFX API: FUN_1cad(A=id) if $9A==0 → tables @$1CCA pri, @$1CD9/@$1CE8
+  stream → audio_voice. 4 voice slots; low pri can REJECT.
+  This run only SFX $04 (stream $1D83 pri=$21) = enemy kill boom; often
+  rejected under music. Music/ambient streams (not via 1cad): $4077 pri=$CC,
+  $3FD5/$28, $4041/$CA, $400B/$32 — keep reclaiming slots.
+  Table (L1): $00..$0E defined. Player damage @$22B8: SFX $0E ×3 (pri=$FD)
+  on stage-up hit — matches louder/cadence. Death path @$22DF: SFX $06 ×N
+  (pri=$F9). Godmode blocked those this run — confirm next OFF.
+  Fire paths: $07/@$73A8, $08/@$722B. AUDIO SFX TABLE mapped; voice claim OK.
+
+2026-07 player hit SFX (godmode OFF; lost shield, longer boom):
+  @$22B8 ×3 → SFX $0E ×3 → then $67 00→01. Longer sound = triple high-pri
+  $0E, not a different sample. Death $06 still asm @$22DF (not hit this run).
+  Also saw $03/$07 while $67=1 (weapon/UI). PLAYER DAMAGE SFX DONE.
+  Next: death $06 confirm (optional) or music stream driver ($4077 etc).
+
+2026-07 music idle (no kills; sine-chain boink heard):
+  Music driver @$3BDE → audio_voice for 4 streams (no @$3E3F this run):
+    $4077 pri=$CC (dominant), $4041/$CA, $400B/$32, $3FD5/$28.
+  Slots 0–3 rotate among those; continuous reclaim = looping score.
+  Boink not in this probe (filtered to $3Fxx streams only) — likely SFX
+  via FUN_1cad or a $1Dxx stream on Y-bounce; confirm next.
+  MUSIC CHANNEL CLAIM path DONE for L1.
+
+2026-07 "boink" / chain sound (no intentional kills; sine chains on screen):
+  All logged SFX = $04 on t=$2D, often y=$015F, many consecutive pool
+  objs — spawn wave, not floor bounce. @$92FE: after FUN_1b42($2D) spawn
+  → FUN_1cad(4). Same id/sample as kill boom (pri=$21). Intermittent
+  “1 of 3–4” = music stealing slots (rejects), not bounce throttle.
+  No separate bounce SFX found. CHAIN SPAWN SFX = $04 (shared w/ kill).
+
+2026-07 death SFX run (godmode OFF; died → dock respawn):
+  Stage-ups: $67 0→1 and 1→2 each with $0E×3. Final hit at $67==2 →
+  death-arm @$22F0 ($10=$13, $1B=1) → later $82 3→2, stage→dock.
+  SFX $06 NEVER fired. @$22DF ($06×3) is unreachable dead code before
+  FUN_22e8; combat BEQ @$22CB skips to @$22F0 with no $06. FUN_22e8
+  @$22E8 (from overlay @$5CF3) also skips $06. Perceived “death boom”
+  = last $0E×3 (laser loss) and/or ambient $04 during death anim.
+  PLAYER DEATH SFX: no unique id; $06 unused in live paths.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
