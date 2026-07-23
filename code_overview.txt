@@ -3,6 +3,8 @@ Gates of Zendocon - Code Overview (Phase 1–2 map)
 Plain-text map of goz_pc/goz.c systems for the PC port.
 
 Sources: goz_pc/goz.c, decompiled/main_menu.asm, Gear probes.
+RAM dumps: level1_memory.bin (level+chain), dock_area.bin (dock sit),
+  main_menu.bin / title_dump.bin (older). Prefer level1 for level PCs.
 Confidence: High = confirmed vs ASM/logs; Med = provisional.
 
 See also: port_plan.txt (strategy — leave alone unless wrong)
@@ -293,6 +295,35 @@ Next: shield meter — ZP drain while A held; recharge after release.
 
 Next: B / laser (part t$02) — godmode ON OK.
 
+2026-07 B/laser run (safer save; godmode ON):
+  B = $FCB0 bit1 (joy=$02). Player: B toggles laser on/off and drops bomb.
+  Log: t$02@$449E stays attached (d≈+22,0) — nose/laser *part*, not shot.
+  Many new objs: t$07 (31 addrs) + t$0B (26) dominate — bomb/FX candidates.
+  One-shots: t$05/$06/$08/$98. Laser on/off ≠ despawn t$02 (mode/flags TBD).
+  New dumps: level1_memory.bin, dock_area.bin. Ghidra re-export: $71A0
+  now INC/STA (not ??). Prefer level1_memory.bin for level PCs.
+
+2026-07 B bomb+laser toggle (6 B edges, godmode ON):
+  Each B: t$02@$449E flags1 $94↔$90 pulse (bit2); mode stays $73D1.
+  t$05 spawn near nose d≈(+16,+6) mode=$7128 — laser *shot* (every B).
+  t$07 mode=$6D1D — bomb (not every press; cooldown?). f=$45/$65/$75.
+  t$0B often with t$07 (blast/FX?). t$2D = chain noise (probe known[] full).
+  Overlay: $71C8 LDA $68 AND#3 CMP#$02 (B-only); $B4 edge same.
+  $7392 CMP#$01 (A-only). $21B6: $B4 bit1 → $11=1,$12=8 (fire req?).
+  Revisit: $AE/$BE may be B-weapon energy, not shield — A vs B next.
+
+2026-07 A vs B (user: A+B no shield; bomb rate-limited):
+  Mutual exclusion: $68 must be exactly $01 (A) or $02 (B). A+B ($03)
+  takes neither path — matches player (shield OR weapons, not both).
+  $AE/$BE are B-weapon (laser) energy, NOT shield:
+    B-only: AE F0→DC (−$14), BE=1, $93 10→0 (−2), then AE −1/fr;
+    A or A+B: BE=0, AE +2/fr recharge.
+  Fire rate @$21AA: if $11==0: DEC $12; when $12==0 and $B4 bit1
+    and !$13/!$62 → $12:=8, $11:=1 (arm). Explains bomb ROF cap.
+  Armed $11=1 → t$05 shot + often t$07 bomb (+t$0B). A-only: t02f1→$90.
+
+Next: clean A-only hold (shield flags) then B-only hold (no A).
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -328,8 +359,10 @@ KEY GLOBALS
   DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
   Tables: $2FDC signed steps; $2FE4 joy-nibble→step index; $2D6C/$2D75 mode lo/hi
 
-  DAT_00ae / $AE   shield energy (init $F0; −$14 activate; −1/fr; +2 recharge @$71A0)
-  DAT_00be / $BE   shield active (STA #1 @$7246; STZ @$71A8)
+  DAT_00ae / $AE   B-laser energy (init $F0; −$14/ −1/fr B-only; +2 else)
+  DAT_00be / $BE   B-laser active (1 while B-only laser up)
+  DAT_0011 / $11   fire armed (1)
+  DAT_0012 / $12   fire ROF cooldown (8→0 @$21AA)
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
   _DAT_00f6 /$F6   alloc / link ptr
