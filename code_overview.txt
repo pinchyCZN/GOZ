@@ -322,8 +322,68 @@ Next: B / laser (part t$02) — godmode ON OK.
     and !$13/!$62 → $12:=8, $11:=1 (arm). Explains bomb ROF cap.
   Armed $11=1 → t$05 shot + often t$07 bomb (+t$0B). A-only: t02f1→$90.
 
-Next: clean A-only hold (shield flags) then B-only hold (no A).
+2026-07 clean A/B run (user: last 8 taps fast; log shows A held in tap phase):
+  Mode seq after short B-only: A↔A+B only (14 A+B warns) — A stayed down
+  while B tapped/mashed. Still useful:
+  B-only (~1s): AE F0→DC (−$14), BE=1, AE −1/fr — laser sustain ON.
+  A+B: BE=0, AE +2 — cancels laser (mutex).
+  A (between B taps): t02f1→$90 (bit2 clear); pl flags stuck C510.
+  Fire: 9× arm $11/$12=0108 (slow+fast combined) — mash ≠ higher ROF;
+  each arm → t$05 shot; t$07/t$0B follow. $12=8 gate @$21AA confirmed.
+  JSR $21AA also from overlay @$6447/@$6588/@$66BC (spawn consumers).
 
+2026-07 A/B PC entry run (4 B taps; A held again in tap phase):
+  Hooks @$7392/@$71C8 are CMP *entry* — hit every frame even on A+B/wrong
+  button (10+10). Useless for taken-path. Fire: 5× arm (1 leftover + 4
+  taps) → 5× t$05; bombs follow. B-only once: BE 0→1 AE=DC; A+B clears BE.
+  A frames: t02f1→$90. pl=C510 unchanged.
+  Fix: hook TAKEN @$739A (A after CMP#1) / @$71D0 (B after CMP#2).
+
+2026-07 **$68 polarity fix** (user correct: clean A, B, taps — no A+B):
+  FCB0 active-HIGH (1=pressed). $68=(FCB0^$FF)&3 so bits CLEAR when held.
+  True map: $03=none, $02=A, $01=B, $00=A+B.
+  We had labeled $03 as A+B (that was IDLE). “A↔A+B” logs were **B↔none**.
+  CMP #$02 @$71C8 = A-only (shield AE/BE @$71D0 taken).
+  CMP #$01 @$7392 = B-only (weapons @$739A taken).
+  $AE/$BE = shield energy again (A hold). B tap = shot/bomb ($11/$12).
+  Prior “B-laser energy” correction was wrong — invert artifact.
+
+2026-07 A/B taken retest (fixed $68; user: A, B, 4 quick taps → <4 bombs):
+  Labels match: A FCB0=01 $68=02 → Ashield @$71D0; AE F0→DC BE=1 (shield).
+  Release → $68=03 none, BE=0. B FCB0=02 $68=01 → Bweapon @$739A.
+  Fire arms: 3× (not 4) — $12 ROF ate a fast tap. Each arm → t$05 shot.
+  Bombs t$07 follow (fewer than taps). While B held: t02f1→$90 (laser on?);
+  A-shield left t02f1=$94. Combat controls DONE enough for port.
+  Next: hold-B laser (no tap) vs tap fire; or exhaust kill.
+
+2026-07 B laser hold vs slow taps:
+  B-down edge always arms once (shot+bomb) if $12 ready — can’t “hold
+  without first shot.” After that, hold keeps t02f1=$90, $11=0, no extra
+  fire (~32 frames hold sample). Release → t02f1=$94.
+  Slow taps ×4: 4× fpc/shot, missed_taps=0. Laser = B-held cue on t$02;
+  discrete fire = edge + $12 ROF. Combat input model solid.
+  Next: does hold-laser damage enemies (no new bombs)?
+
+2026-07 hold-laser vs chain (~4s+ B hold):
+  After first edge fire, $11/12=0 for rest of hold; t02f1 stays $90.
+  Chain kills while laser on: t$2D→t$0B, st 00→03→02→01 (death anim).
+  Many t$07 during hold with $12=0 — death FX reusing bomb type, not ROF.
+  Also t$06@4477 d≈+80,0 (beam candidate?). Laser hold damages enemies.
+  Combat B: edge=shot+bomb; hold=laser on + continuous hit vs chain.
+
+2026-07 exhaust rear-kill (no B; t02f1=$94 entire run):
+  Same death pipeline as laser: t$2D→t$0B, st 3→2→1 at rear
+  (d≈−6..−15, ed near t$04 exhaust). t$07 FX st 8→0 at kill site.
+  No player fpc. Exhaust = contact kill zone on part t$04; shared
+  death anim with laser/bomb kills. Flame kill mechanism found enough.
+
+2026-07 staged damage run (godmode OFF; user: “shield lost”):
+  Init: t02/t03/t04 all present, lives=$03, AE=$F0. Log: knockback xy
+  only — no [part]/[life]/[sh]. Probe missed AE-on-hit (only logged AE
+  while A held). Parts may still be intact; user saw shield/visual loss.
+  Next: snapshot AE/parts/flags on every knockback.
+
+Next: staged damage retest — full hit snapshot.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -359,10 +419,11 @@ KEY GLOBALS
   DAT_0041 / $41   working obj ptr (FUN_11a3 / FUN_2349)
   Tables: $2FDC signed steps; $2FE4 joy-nibble→step index; $2D6C/$2D75 mode lo/hi
 
-  DAT_00ae / $AE   B-laser energy (init $F0; −$14/ −1/fr B-only; +2 else)
-  DAT_00be / $BE   B-laser active (1 while B-only laser up)
+  DAT_00ae / $AE   shield energy (A-only; init $F0; −$14/−1/fr; +2 else)
+  DAT_00be / $BE   shield active (1 while A alone)
   DAT_0011 / $11   fire armed (1)
   DAT_0012 / $12   fire ROF cooldown (8→0 @$21AA)
+  DAT_0068 / $68   (FCB0^$FF)&3: $03=none $02=A $01=B $00=A+B
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
   _DAT_00f6 /$F6   alloc / link ptr

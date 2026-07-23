@@ -62,14 +62,15 @@ Combat feel (player recall + 2026-07 probes)
   @$7246 / clear @$71A8. Refuse/empty near $AE<$1E. No HUD. Knockback
   mostly game −Y (screen-up), not $1E/$1F. Hard chain-on-load save —
   prefer calmer level save for combat probes.
-  Shield vs weapons (2026-07 A/B probe + player): mutually exclusive.
-  $68 exactly $01 = A (shield); exactly $02 = B (weapons). A+B = neither.
-  $AE/$BE = B-laser energy (activate −$14 @$71E5; hold −1/fr; recharge
-  +2 when not B-only; $BE=1 while B-laser up). NOT shield meter.
-  Bomb/shot ROF: $12 cooldown @$21AA (load 8, DEC to 0, then arm $11=1
-  on B edge). t$05 laser shot; t$07 bomb; t$0B FX. A-only: t02 flags1→$90.
-  Dumps: level1_memory.bin, dock_area.bin. Ghidra $71xx real code.
-  Staged damage: lose laser first; exhaust remains (TBD).
+  Shield vs weapons (2026-07; $68 polarity fixed):
+  FCB0 active-high; $68=(FCB0^$FF)&3 → $03=none $02=A $01=B $00=A+B.
+  A alone ($68=$02) → shield @$71D0: $AE/$BE (−$14, −1/fr, +2 else).
+  B alone ($68=$01) → weapons @$739A; t02f1→$90 while held (laser on).
+  Each B-down edge (if $12==0) arms $11 → t$05 shot + t$07 bomb, then
+  $12:=8. Hold after: laser on (t02f1=$90); kills chain (t$2D→$0B) without
+  Exhaust (no laser): same t$2D→$0B death at rear near part t$04.
+  Shared kill FX t$07. Port: one death state machine; hit zones = laser
+  forward / exhaust aft / shot+bomb projectiles.
 
 
 -----------------------------------------------------------------------------

@@ -63,11 +63,11 @@ typedef void code(void);
  * X (scroll) in the $27 blob — no in-pool kill. Staged damage / shield /
  * knockback need godmode OFF probes. Shield = A ($FCB0 bit0); while up,
  * hits still AABB but parts/lives safe; knockback mostly −Y (screen-up),
- * not via $1E/$1F. Shield energy ZP $AE (init $F0; ≈±8/tick; floor ~$1D;
- * B-laser energy (NOT shield): B-only ($68==$02) activate −$14, hold −1/fr,
- * $BE=1; recharge +2 when not B-only. A ($68==$01) = shield exclusive;
- * A+B = neither. Fire ROF: $12 cooldown→$11 arm @$21AA. Shot t$05, bomb
- * t$07, FX t$0B. Dumps: level1_memory.bin, dock_area.bin.
+ * not via $1E/$1F. $68=(FCB0^$FF)&3 ($03=none,$02=A,$01=B,$00=A+B).
+ * Shield = A ($68=$02) @$71D0: $AE/$BE (−$14/−1/fr; +2 when not A).
+ * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser?). Tap → $12 ROF
+ * arms $11 → shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
+ * share death FX (t$2D→$0B). Idle/A+B: no shield. level1/dock dumps.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -200,7 +200,7 @@ byte DAT_0369;
 byte DAT_036a;
 byte DAT_036b;
 undefined1 DAT_0371;
-undefined1 DAT_00ae; /* ZP $AE B-laser energy; init $F0; −$14/ −1/fr B-only; +2 else @$71A0 */
+undefined1 DAT_00ae; /* ZP $AE shield energy; init $F0; A-only −$14/−1/fr; +2 else */
 byte DAT_006b;
 char DAT_0064;
 ushort DAT_0030;
