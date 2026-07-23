@@ -187,15 +187,30 @@ PORT METHOD (ongoing):
   $A8=00/+1, ~1 pair per frame. $CD often left at 02. Not coast; settle/jiggle.
   $C8 stable $00C4 in level (after 9D→C4).
 
-Accel (confirmed asm main_menu.bin @$2DC1..$2E21):
-  $CC=$23>>2; loop JSR $2FC5 / DEC $CC / BPL → calls=($23>>2)+1 (1..8).
-  Hold: $23+=2; if >=$1E then $23=0 (wrap). Joy center ($2FE4=FF):
-  BEQ → $23=0 (instant clear = fast “decel”). Same rate H and V
-  (tables ±1/step); perceived H≠V likely aspect/scroll/tilt — verify log.
-  After that: if $1E≠0 JSR $1B02; if $1F≠0 JSR $1AFE; STZ both —
-  likely idle X jiggle / camera extras (not coast).
+Accel (confirmed log 2026-07 + asm @$2DC1):
+  calls == ($23>>2)+1 always; |dxy| == calls on free L/R/U/D (H=V).
+  Ramp $23=00..1C → calls 1..8; wrap clears $23. Joy center clears $23
+  (fast stop). $1E/$1F unused in held frames this run. Dock walls truncate
+  travel but same FSM; level-start save better for free move / feel tests.
+  Dock later for clamp/wall probes.
 
-Next: rebuild; hold L then U in level; analyze [acc]/calls vs $23.
+2026-07 level-start accel retest:
+  Stage load FF→04. L/R/D each reached $23=$1C calls=8; expect==calls.
+  Ramp ~15 frames / ~64px to first max step — not “full screen”; that feel
+  is viewport/scroll: H travel this run x=$1C..$94 (~120px≈screen), Y
+  $9A..$F0 shorter. At left pin x stuck $94 while calls still 8 (phase max
+  but screen-edge / pan). Release: calls=0 same frame, $23 cleared next —
+  no coast. No U segment this log (D used). H/V accel identical; freer V
+  is camera range, not different ship accel.
+
+Movement core DONE. Next probes: camera/scroll ($C8 etc) + edge clamps;
+  dock walls when ready.
+
+Camera/playfield (asm @$2E49.., pending live confirm):
+  X clamp [$06,$8C] when $62==0. Camera $C8 tracks player Y:
+  keep (Y-$C8) in [$2A,$3D). Matches “~1 screen H, freer V via scroll”.
+
+Next probe: level fly edges + U/D scroll; log clamps/$C8.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
