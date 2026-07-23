@@ -52,12 +52,16 @@ Exhaust / rear flame (player report + idle crawl run)
   Gear hit probe (godmode ON): FUN_2349 only saw types $2D and $66 vs
   player $01 — never type $11. Exhaust kills do not use that AABB path.
   Off-screen $11 removals are culls, not flame kills.
+  Full $27 blob while $11 in melee (godmode ON): only X scroll changes;
+  no in-pool “kill” fields. Flame destroy may need godmode off, or acts
+  on other types / VFX only — still open.
 
-Combat feel (player recall — confirm in probes)
-  Enemies bump/push the ship (knockback) when godmode off.
-  Staged damage: first lose laser cannon; exhaust still works.
-  Shield: activate to block hits/bumps without damage until it fails
-  (overpowered / overheat — exact rules TBD).
+Combat feel (player recall + 2026-07 godmode-OFF probe)
+  Shield: hold A ($FCB0 bit0). Absorbs hits; ship still gets knockback
+  (mostly game −Y / screen-up, steps of 4–8). Eventually shuts down;
+  recharge period reported. Knockback ≠ $1E/$1F.
+  Enemies bump/push when shield down / overlapping.
+  Staged damage: first lose laser cannon; exhaust still works (TBD).
 
 
 -----------------------------------------------------------------------------

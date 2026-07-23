@@ -56,8 +56,14 @@ typedef void code(void);
  * Exhaust flame always on — kills enemies on contact (rear weapon);
  * player body hit is separate (godmode CLC @$2381 does not stop flame kills).
  * FUN_2349 under godmode only sees types $2D/$66 vs player — not $11;
- * flame kill path still open. Staged player damage (laser lost before
- * hull) and shield (temp bump absorb) — player-reported, unprobed.
+ * $11 type byte does not change on “kill” (stays $11 until far cull).
+ * Near player: types $02/$03/$04 attached parts — $02 mode $73D1 at
+ * d≈(+22,0) (forward/laser?); $03 mode $14D8 d≈(-5,0); $04 mode $724C
+ * d≈(-2,-5) (rear/exhaust?). With godmode ON, $11 melee only changes
+ * X (scroll) in the $27 blob — no in-pool kill. Staged damage / shield /
+ * knockback need godmode OFF probes. Shield = A ($FCB0 bit0); while up,
+ * hits still AABB but parts/lives safe; knockback mostly −Y (screen-up),
+ * not via $1E/$1F. Energy/recharge ZP TBD.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27

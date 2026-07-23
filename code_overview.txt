@@ -239,6 +239,41 @@ Next: exhaust/collision — how flame kills $11 while body would kill player.
 Next: track $11 type-byte changes near player (exhaust kill); later
   godmode-OFF for knockback/shield/damage stages.
 
+2026-07 $11 type-change run (godmode ON):
+  [kill]=0 — type $11 never changes before removal.
+  [cull]×8 all far (still t$11 at FFFB/FFD3) — scroll-off only.
+  [near] ship-adjacent: t$02@$449E, t$03@$44EC (d≈-5,0), t$04@$4513
+  (d≈-2,-5) — likely attached parts (laser/exhaust/shield candidates).
+  Also t$A9@$4450, many t$2D hostiles. Flame kill ≠ type rewrite;
+  next: watch $11 field changes (+0/+1/+1F/…) while near t$03/$04.
+
+2026-07 $11 fields + parts run:
+  [chg]=0 [goneClose]=0 — no +0/+1/+5/+6/+1F change while close; only
+  far culls (same f/st). Parts: t$02@$449E d=+22,0 mode=$73D1 (nose?);
+  t$03@$44EC d=-5,0 mode=$14D8; t$04@$4513 d=-2,-5 mode=$724C
+  (rear/exhaust-ish). Flame kill not in those bytes / not near-despawn.
+  Next: full $27 blob enter/leave CLOSE + spawn-near explode watch.
+
+2026-07 $11 blob CLOSE run (godmode ON, sat in chain):
+  enter×5 leave×2 goneClose×0. mid×141: almost only +07 x_lo −1/frame
+  (crawl). leave diffs also +07 only. No HP/state/type death in $27.
+  “boom” spam was mostly t$2D (and peers) near player — not kill VFX.
+  Conclusion: with CLC godmode, chain $11s are not destroyed in-pool;
+  visual “deaths” ≠ $11 GoObj kill (or need godmode OFF / other type).
+  Ship parts $02/$03/$04 still best exhaust/laser candidates.
+
+Next: godmode OFF — knockback ($1E/$1F / xy), part loss ($02), shield.
+
+2026-07 knockback/shield run (godmode OFF; held shield till shutdown):
+  Shield input = $FCB0 bit0 (joy=$01, A). While held, hits t$2D/$66→player
+  still call FUN_2349; ship pushed mostly dy=-4/-8 (game −Y). On Lynx
+  that reads as toward screen top (user). Occasional dx±2..4. $1E/$1F
+  stayed 0 — knockback not via those extras. No part GONE; no $82 change
+  (shield absorbed). After release, joy=$80 bumps are player Up accel.
+  Recharge after shutdown — player report; find energy ZP next.
+
+Next: shield meter — ZP drain while A held; recharge after release.
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
