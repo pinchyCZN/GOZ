@@ -67,7 +67,8 @@ typedef void code(void);
  * Shield = A ($68=$02) @$71D0: $AE/$BE (−$14/−1/fr; +2 when not A).
  * Weapons = B ($68=$01) @$739A; hold → t02f1 $90 (laser?). Tap → $12 ROF
  * arms $11 → shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
- * share death FX (t$2D→$0B). Idle/A+B: no shield. level1/dock dumps.
+ * share death FX (t$2D→$0B). Staged damage: ZP $67 (0→1→2 via @$22CD).
+ * Idle/A+B: no shield. level1/dock dumps.
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
@@ -179,7 +180,7 @@ byte DAT_00ad;
 byte DAT_0007;
 byte DAT_0063;
 char DAT_0062;
-char DAT_0067;
+char DAT_0067; /* damage stage 0/1/2; INC @$22CD on hit */
 char DAT_00e5;
 byte DAT_006f;
 undefined1 DAT_00df;

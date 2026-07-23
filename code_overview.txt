@@ -383,7 +383,31 @@ Next: B / laser (part t$02) — godmode ON OK.
   while A held). Parts may still be intact; user saw shield/visual loss.
   Next: snapshot AE/parts/flags on every knockback.
 
-Next: staged damage retest — full hit snapshot.
+2026-07 staged damage (user: big hit → lost shield+laser, bombs only):
+  Log incomplete (kb snaps only; parts stayed 111 in file). Player report:
+  after heavy damage, laser+shield gone; B still drops bombs. Retest with
+  every-frame part poll + B tap after loss.
+
+2026-07 part-loss+bomb run (user: 2 hits → shield+laser gone, then B taps):
+  Log never saw [part]/AE/lives change; all 9 B arms still has_t02=1 and
+  spawned t$05 shots. Visual loss ≠ despawn in this capture.
+  Likely signal: ZP $67 damage stage — INC @$22CD if $67!=2; STA #2 @$22EA.
+  B-weapon path skips when $67==2. Next: watch $67 on hits + fire.
+
+2026-07 $67 damage stage (2 hits → user lost shield+laser; tapped B):
+  $67 00→01→02 via INC @$22CD (matches 2 hits). parts still 111; AE=$F0.
+  After $67=2: B still arms t$05 shots + t$07 bombs (has_t02=1). So stage
+  strips *capability/visual*, not always pool despawn; bolts may still spawn.
+  Per-hit also JSR $217C ×3 (knock into $1E/$1F).
+  Staged damage key = ZP $67 (0=full, 1=mid, 2=stripped).
+
+2026-07 $67 + A per stage (user: lose shield, A noop; lose laser, A noop; B):
+  Wanted both losses — yes. $67 0→1→2. At $67>=1: A never BE (shield
+  blocked: overlay ORA $67 BNE before A check @$71B8). Part f/mode unchanged;
+  p04 +0F 00→0B after first hit. $67=2: B-weapon path CMP#$02 BEQ skip
+  @$739A. Log hit MAX_LINES before B taps — reconfirm projectiles at $67=2.
+
+Next: B-only taps at $67=2 (shot vs bomb).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
