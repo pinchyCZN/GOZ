@@ -206,11 +206,26 @@ Accel (confirmed log 2026-07 + asm @$2DC1):
 Movement core DONE. Next probes: camera/scroll ($C8 etc) + edge clamps;
   dock walls when ready.
 
-Camera/playfield (asm @$2E49.., pending live confirm):
-  X clamp [$06,$8C] when $62==0. Camera $C8 tracks player Y:
-  keep (Y-$C8) in [$2A,$3D). Matches “~1 screen H, freer V via scroll”.
+Camera/playfield (confirmed live 2026-07 level edges):
+  X: Right→clampXlo $06 @$2E67; Left→clampXhi $8C @$2E5D ($62==0).
+  Idle at left edge still hits clampXhi (jiggle vs wall).
+  $C8 start $00C4; yRel idle +44 ($2C) inside deadzone [$2A,$3D).
+  Down: @$2EC8 keeps yRel≈$2A ($C8=Y-$2A); floor path @$2EA9 → $C8=$9D.
+  Up: @$2EDB keeps yRel≈$3D ($C8=Y-$3D); cap @$2E8C → $C8=$FF.
+  Matches ~1 screen H, freer V via scroll. Auto “crawl forward” still open.
 
-Next probe: level fly edges + U/D scroll; log clamps/$C8.
+Next probe: idle auto-scroll — hold still in level; watch $C8/xy/enemies.
+
+2026-07 idle crawl run (godmode; sat still; enemies from “top” died on exhaust):
+  $C8 fixed $00C4 entire run — no camera auto-scroll.
+  Player Y fixed $F0; X only idle-jiggle ($57↔$5F/$4B).
+  Type $11 enemies: mostly dx=-1/frame, dy=0 (world/enemy scroll on X,
+  same sign as holding Right). Type $A9 @$4450 static (Y=$C8) — marker?
+  “Crawl forward” = objects scrolling in −X, not $C8.
+  Exhaust always on; kills enemies on contact (rear flame / back-ram).
+  Survived only via godmode — body hit ≠ exhaust kill path (open).
+
+Next: exhaust/collision — how flame kills $11 while body would kill player.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)

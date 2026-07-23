@@ -43,6 +43,12 @@ Soft godmode (Gear — Debug menu / G key)
   patch_game(): when ON, $2381=$18 (CLC); when OFF, restore $38 (SEC).
   Default OFF so first boot can die into the dock for savestates.
 
+Exhaust / rear flame (player report + idle crawl run)
+  Ship exhaust is always on (even when not moving). Contact with the flame
+  kills enemies — intentional “shoot backwards” / back-ram. Body contact
+  still kills the player (godmode needed to sit in a swarm). So flame kill
+  and player-hurt are not the same path under the $2381 CLC patch.
+
 
 -----------------------------------------------------------------------------
 LEVEL PASSWORDS

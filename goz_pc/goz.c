@@ -43,6 +43,18 @@ typedef void code(void);
  *   center: skip loop, $23=0 (instant stop). Same ±1 H/V tables; freer
  *   vertical travel is camera/playfield range, not different ship accel.
  *   Then $1E→FUN_1b02, $1F→FUN_1afe once (extras / idle jiggle), STZ both.
+ *
+ * Playfield / camera (Gear confirm @$2E49.. when $62==0):
+ *   X lo clamped [$06,$8C]. Camera word $C8/$C9 tracks player Y:
+ *   if (Y-$C8) < $2A → $C8 = Y-$2A (follow down); if >= $3D →
+ *   $C8 = Y-$3D (follow up). Deadzone yRel in [$2A,$3D). Floor-ish
+ *   force $C8=$9D (@$2EA9); ceiling $C8=$FF (@$2E8C). Y also hits
+ *   caps ~$5D/$A2 in same block. H ≈ one screen; V freer via $C8.
+ *
+ * Level “crawl”: camera $C8 does not auto-advance; type $11 (and peers)
+ * scroll dx≈−1/frame while player holds still (same sign as Right).
+ * Exhaust flame always on — kills enemies on contact (rear weapon);
+ * player body hit is separate (godmode CLC @$2381 does not stop flame kills).
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
