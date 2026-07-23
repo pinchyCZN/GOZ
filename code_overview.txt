@@ -542,8 +542,62 @@ Next: enemy spawn / hostile $2D — probe FUN_3420 + morph @$6430/$64F4.
   100% of t$2D: overlay @$6C84 → FUN_1b34 A=$2D → ret $6C87. $326C unused
   this run. @$6C7C: LDA ($3D),Y +$1F / JSR $1B34 — *parent object AI*
   spawns children; +$1F = child type. Timers/flags +$21..+$24; may
-  JMP FUN_35f7 free. Spawn pipeline for hostiles LOCKED for port.
-  Next: identify parent spawner type/fields at $6C84.
+  JMP FUN_35f7 free.
+
+2026-07 spawner parent:
+  Parent ALWAYS t=$08, mode=$14D8. +$1F=$2D (child type). Script path
+  @$181C creates these spawners; their AI @$6Cxx emits hostiles.
+  Child appears at parent xy (FUN_1b34 post: $1B19/$1B1D). Parent walks
+  a vertical path (Y $8D↔$ED at X=$A0; later spawners at $C8,$9D).
+  +21..24 configs e.g. 0202193F / 0505143F / 0303283F; +24=$3F skips
+  optional +$25→child copy. f1 $94→$D4 after first emit.
+  HOSTILE SPAWN PIPELINE DONE for port:
+    script→t$08 spawner→AI $6C84→FUN_1b34($2D)→FUN_3420→place/move
+    death: FUN_1f93→t$0B→+$1F countdown→FUN_35f7 free.
+
+2026-07 score (user exit = 244; matches RAM):
+  $32..$35 = 8-digit BCD, little-endian significance:
+    $32=ones/tens, $33=hundreds/thousands, $34/$35 higher.
+    bytes `44 02 00 00` → display digits 00000244 → 244.
+  FUN_1265: $63==0 → 2 blank glyphs + bind $35..$32 via $14DC/$14E7.
+  FUN_2269 @$2269: combat SED add A→$32..$35, JMP FUN_1265; gate $6F.7.
+  FUN_225e @$225e: stage add A→$33..$35 (not hit this run); same gate.
+  Kill→score: stash points $BB → FUN_1f93 → LDA $BB / JSR FUN_2269 @$1FE5.
+  This run: 38× +5 (e.g. LDA#$05 JSR $2269 @$5595), 2× +27 (JMP $1FC9
+  with A=$27 @$776B). Other immediates exist (#$90/#$99) unused here.
+  SCORE PIPELINE DONE for port.
+
+Next: t$66 role (hits player under godmode; script-spawned @$181C).
+
+2026-07 t$66 role (score exit 212; godmode ON):
+  Live in pool (up to 3). No FUN_3420 Y-hook hits — use $35C9 next time
+  (Y clobbered by return). Script@$181F silent this short run; prior run
+  had Y=$66×5 via @$181C.
+  Objects: f1=$10, +1F=0, +21..24=FA000000. Mode +5/+6 = $7770 / $77D0 /
+  $7890 (anim/data; $77D0≡$7890 for 48B; $7770 = same shape, coords −8).
+  Template @$76CB: mode=$7770, AI=$7716.
+  AI @$7716: FUN_2349/FUN_2289 vs player; ends LDA #$27 / JMP $1FC9
+  (+27 score + death arm). Hit objs scrolled X left at Y=$C5 (crawl),
+  matching prior t$66→player contacts. Distinct from t$2D flyers (+5).
+  t$66 = scroll-contact hazard / shootable worth 27 — confirm kill next.
+
+2026-07 t$66 kill probe (no +27 this run):
+  Spawn LOCKED via $35C9: alloc xy=$32,$A2 mode=$7770 → AI moves to
+  Y=$C5, X crawls left (same template teleport as $2D). AI7716 live.
+  JMP $1FC9 A=27 is a *per-frame poll* (82× here), NOT an on-kill event.
+  FUN_1FFF gates commit: needs $EC=0, $67≠2, ($68&3)==1 (B held) +
+  geometry; BCC → no score/death. Score this run only +5/+10 (t$2D);
+  die/FUN_1f93 never fired on t$66. Prior score-run’s 2×+27 = successful
+  polls. Exhaust alone likely insufficient — need B/laser overlap.
+
+2026-07 t$66 +27 COMMIT confirmed:
+  commit@$1FD2 type=$66 $BB=$27 $BC=0 $68=$01 (B) → FUN_1f93 → score
+  20→47 (d=+27). Polls with $68=$03 (no B) never commit. Level-1 combat
+  types: t$2D (+5, common) + t$66 (+27, scarce; B+geometry). t$08=spawner
+  only. t$66 PIPELINE DONE. More enemy variety → next-level savestate.
+
+Next (stay L1): Suzy blit / draw @$0576 (probe ready). Next-level save when
+  hunting more enemy types / point tables.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -600,7 +654,11 @@ KEY GLOBALS
   DAT_00df / $DF   bonus-life flash; while set, display DEX (lives-1)
   DAT_009b / $9B   HUD nibble-anim busy ($1F on template load; FUN_0bdb)
   DAT_0300..033F   HUD digit banks: $300/$310 targets, $320/$330 current
-  DAT_0032..0035   score BCD bytes → FUN_1265/129d glyph chain @$14F2
+  DAT_0032..0035   score BCD LE ($32=ones/tens) → FUN_1265/129d @$14F2
+  FUN_2269         combat SED add A→$32..$35 (kill $BB; #$05/@$5595)
+  FUN_225e         stage SED add A→$33..$35 (+500/+100 display)
+  DAT_00bb / $BB   pending kill points before FUN_2269
+  DAT_006f bit7    score-add inhibit
   DAT_14dc/14e7    digit glyph lo/hi tables (score + dock lives)
   DAT_0088 / $88   death-armed (FUN_0de7 only; often unused in combat)
   DAT_0010 / $10   frame delay (death/transition often $13)

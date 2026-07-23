@@ -84,7 +84,10 @@ typedef void code(void);
 typedef struct GoObj {
 	byte flags0;      /* +0  seen $4B/$C5/$61/$71 */
 	byte flags1;      /* +1  often $10; death arm |=4 */
-	byte type;        /* +2  $01 player; $02–$04 parts; $2D hostile; $07 FX; $66 other; $0B death FX; $FF end */
+	byte type;        /* +2  $01 player; $02–$04 parts; $08 spawner; $2D hostile;
+	                     $07 FX; $66 scroll hazard (AI $7716; +27 when
+	                     FUN_1FFF commits: B held + geometry → $1FC9);
+	                     $0B death FX; $FF end */
 	byte next_lo;     /* +3  LE next ptr */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  with +6: vertical mode word (see below) */
@@ -101,7 +104,7 @@ typedef struct GoObj {
 	byte ext_1c;
 	byte ext_1d;
 	byte ext_1e;
-	byte state;       /* +$1F  death: FUN_1f93=3; @$6744 DEC→0 then FUN_35f7 free */
+	byte state;       /* +$1F  hostile death countdown OR spawner child-type ($2D) */
 	byte pad_20[7];   /* +$20..+$26 to fill $27 */
 } GoObj;
 #pragma pack(pop)
@@ -466,7 +469,8 @@ void FUN_1c6f(byte param_1, byte param_2);
 byte FUN_1c98(byte param_1);
 byte FUN_1cad(byte param_1);
 void FUN_2203(void);
-void FUN_225e(byte param_1);
+void FUN_225e(byte param_1); /* BCD add A → $33..$35 (stage/bonus); gated $6F.7 */
+void FUN_2269(byte param_1); /* BCD add A → $32..$35 (combat); gated $6F.7 */
 void FUN_2326(void);
 byte FUN_2349(void); /* returns 6502 C: SEC=hit, CLC=miss */
 void FUN_2385(void);
@@ -687,12 +691,15 @@ void boot_and_run(void)
  * DAT_fc92 is Suzy SPRSYS ($FC92). Bit 0 (SPRITEWORKING) is set while the
  * sprite engine is painting; this routine busy-waits until that bit clears.
  *
- * Real 65C02 at $0576 (main_menu.bin) does more than Ghidra kept:
- *   - Program Suzy offsets / bases (HOFF $FC06/7, VIDBAS $FC10/11, etc.)
- *   - STZ $FD90 (SDONEACK), kick SPRCTL1 ($FC91), STZ $FD91 (CPUSLEEP)
- *   - Poll SPRSYS bit0 (LDA $FC92 / LSR / BCS) until sprites finish
+ * Real 65C02 at $0576 (main_menu.bin / level1) does more than Ghidra kept:
+ *   - VOFF $FC06/7 ← camera $C8/$C9 (also mirrored @$4459)
+ *   - SCBNEXT $FC10/11 ← $4450 (display-list head / pool base)
+ *   - VIDBAS $FC08/9 ← $36AC/$36AD (active render buffer)
+ *   - STZ $FD90 (SDONEACK), kick SPRGO ($FC91)=1, STZ $FD91 (CPUSLEEP)
+ *   - Poll SPRSYS ($FC92) bit0 until sprites finish
  *   - Flip buffer state ($36AC/$36AD/$36B4), optional palette copy -> $FDA0
  *   - RTS
+ * (Older notes swapped HOFF/VIDBAS names — GearLynx map is authoritative.)
  * The exported `do {} while(true)` is a decompiler artifact of CPUSLEEP /
  * flow after the Suzy wait — not an intentional hang.
  */
@@ -1968,6 +1975,13 @@ LAB_121e:
 
 
 
+/*
+ * FUN_1265 — bind score BCD $32..$35 → digit glyphs @$14F2.
+ * Display order: $35,$34,$33,$32 (MSB→LSB), each byte two BCD digits via
+ * FUN_128c → FUN_129d → tables $14DC/$14E7 (same as dock lives).
+ * $63==0: two leading blank glyphs (FUN_12a7×2) then 8 digits.
+ * $63≠0: FUN_1281 (no blanks) + trailing 0.
+ */
 void FUN_1265(void)
 
 {
@@ -3605,14 +3619,15 @@ void FUN_1b02(byte param_1)
 
 /*
  * FUN_1b34 — typed spawn API: A = type/template index → FUN_3420.
- * Guest: PHX PHY TAY JSR $3420; BCS fail. Hostiles use A=$2D.
- * Callers of FUN_3420 also: @$181C (script $08/$66), @$3068 (t$07 FX).
+ * Guest: PHX PHY TAY JSR $3420; on CC falls into $1B4C (FUN_1bad /
+ * FUN_1b19 / FUN_1b1d place child). Hostiles: spawner t$08 AI @$6C84
+ * loads A from parent +$1F (=$2D) then JSR here.
  */
 // FUN_1b34
 void FUN_1b34(byte param_1 /* A = type */)
 {
 	(void)param_1;
-	/* PHY/PHX; Y=A; FUN_3420(); link on CC — see asm $1B34 */
+	/* PHY/PHX; Y=A; FUN_3420(); place — see asm $1B34 */
 }
 
 /*
@@ -3749,19 +3764,37 @@ LAB_2221:
 
 
 
+/*
+ * FUN_225e — stage/bonus BCD add (guest $225E).
+ * BIT $6F / BMI RTS; SED; CLC; ADC $33; BRA share-carry → $34/$35; CLD;
+ * JMP FUN_1265. Callers @$0DF9 (A=5), @$0E91 (A=1) → +500 / +100 display.
+ */
 void FUN_225e(byte param_1)
 
 {
-	bool bVar1;
-
-	if((DAT_006f & 0x80) != 0x80) {
-		bVar1 = CARRY1(param_1, DAT_0033);
-		DAT_0033 = param_1 + DAT_0033;
-		DAT_0034 = DAT_0034 + bVar1;
-		FUN_1265();
+	if((DAT_006f & 0x80) != 0) {
 		return;
 	}
-	return;
+	/* SED decimal ADC chain on $33..$35 — see asm; then: */
+	(void)param_1;
+	FUN_1265();
+}
+
+/*
+ * FUN_2269 — combat BCD add (guest $2269).
+ * Same gate/$6F; SED; ADC $32; carry $33..$35; JMP FUN_1265.
+ * Kill confirm @$1FE5: LDA $BB / JSR after FUN_1f93.
+ * Direct: #$05 @$5595, #$90 @$5CC5, #$99 @$50A7. Stubs @$1FC1/@$1FC9
+ * stash A→$BB ($BC selects FX) then hit-test → that path.
+ */
+void FUN_2269(byte param_1)
+
+{
+	if((DAT_006f & 0x80) != 0) {
+		return;
+	}
+	(void)param_1;
+	FUN_1265();
 }
 
 
