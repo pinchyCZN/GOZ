@@ -493,7 +493,32 @@ Next: B / laser (part t$02) — godmode ON OK.
   level1 include JMP @$5CD8 (AI death). Death FX pipeline DONE.
   Exhaust touching a pack arms several $2D→$0B at once (expected).
 
-Next: HUD / status (FUN_0b7f) or enemy spawn — combat contact chapter closed.
+2026-07 HUD / FUN_0b7f + lives (user: dock shows lives; poke $82 live;
+  digits >9 glitch):
+  DEC @$0560: $82 3→2 on respawn — confirmed. $82 = lives (init 4 boot /
+  often 3 in-level). BMI @$0e5d → game over.
+  FUN_0b7f: ONLY when $9B≠0; lerps nibbles $320/$330 → targets $300/$310
+  via FUN_0bdb (±1/nibble, re-arm $9B). Template load @$0968 sets $9B=$1F
+  and copies 32B into $300. After death banks zeroed; respawn $9B=$1F and
+  $300/$310 restored — this is NOT the dock lives numeral.
+  Dock lives: NOT a per-frame copy to a second counter — $82 is authoritative
+  (R-only in dock). Draw is dock overlay (absent from level1 dump):
+
+  dock_area.bin @$8006 / LDX $82 @$801F (dup @$9EF3):
+    if $DF: DEC; if hit 0 JSR $1CAD; then bind
+    else if ($08&$08)==0 && $83!=0 → $7FFD: obj+1 |=4 / RTS (skip digit)
+    else LDX $82; if $DF: DEX; BMI → $7FFD
+    LDA $14DC,X / STA ($3D),Y=+5; LDA $14E7,X / STA +6  (same glyphs as
+    FUN_129d); stamp type/flags; BRA $7FF4 (obj+1 &= ~4).
+  Digit "3" → +5/6=$7E13 — matches dock GoObj @$4783 (t$4D).
+  $83=1 after respawn gates some frames; ($08&8) forces bind anyway.
+  Slow flash (normal): with $83≠0, ($08&8)==0 → $7FFD obj+1|=$04
+  (skip LDX); ($08&8)!=0 → bind then $7FF4 obj+1&=~$04. Bit2 toggles
+  visibility/blink. Probe forced $83=0 → bind every visit → count 1..9
+  visible but flash stopped (expected). $3D always $4783; glyphs
+  1=$1F13 2=$4E13 3=$7E13 4=$AF13 match $14DC tables. HUD/lives DONE.
+
+Next: enemy spawn / hostile $2D lifecycle — or score ($32) if wanted.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -542,7 +567,14 @@ KEY GLOBALS
   _DAT_00f6 /$F6   alloc / link ptr
   DAT_002d         per-object AI vector (JMP target)
   DAT_002f / $2F   stage / mode id
-  DAT_0082 / $82   lives
+  DAT_0082 / $82   lives — dock overlay LDX @$801F → $14DC glyph (auth)
+  DAT_0083 / $83   dock blink gate: ≠0 + ($08&8)==0 → $7FFD (obj+1|=4, skip
+                   LDX); bind path clears bit. :=1 on respawn; $00 = solid digit
+  DAT_00df / $DF   bonus-life flash; while set, display DEX (lives-1)
+  DAT_009b / $9B   HUD nibble-anim busy ($1F on template load; FUN_0bdb)
+  DAT_0300..033F   HUD digit banks: $300/$310 targets, $320/$330 current
+  DAT_0032..0035   score BCD bytes → FUN_1265/129d glyph chain @$14F2
+  DAT_14dc/14e7    digit glyph lo/hi tables (score + dock lives)
   DAT_0088 / $88   death-armed (FUN_0de7 only; often unused in combat)
   DAT_0010 / $10   frame delay (death/transition often $13)
   DAT_0013         stage-transition countdown

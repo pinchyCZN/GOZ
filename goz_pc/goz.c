@@ -149,7 +149,7 @@ byte DAT_0008;
 char DAT_005a;
 char DAT_0013;
 char DAT_0010;
-char DAT_0082; /* lives (ZP $82); init 4; DEC on death / $10 timeout */
+char DAT_0082; /* lives (ZP $82); dock LDX @$801F → glyph; init 4; DEC @$0560 */
 char DAT_0084;
 byte DAT_002f; /* stage / mode id (ZP $2F); gameplay often $04 */
 byte DAT_00de;
@@ -190,7 +190,7 @@ char DAT_0062;
 char DAT_0067; /* damage stage 0/1/2; INC @$22CD on hit */
 char DAT_00e5;
 byte DAT_006f;
-undefined1 DAT_00df;
+undefined1 DAT_00df; /* bonus-life flash; dock lives draw DEX while nonzero */
 undefined1 DAT_00b0;
 undefined1 DAT_00b3;
 undefined1 DAT_00b4;
@@ -238,7 +238,7 @@ char DAT_009a;
 undefined1 DAT_4453;
 undefined1 DAT_4454;
 undefined1 DAT_0020;
-char DAT_009b;
+char DAT_009b; /* HUD nibble-anim busy; $1F on $300 template load @$0968 */
 byte DAT_0046;
 byte DAT_0047;
 /* Ghidra overlay: 16-bit guest pointer through ZP $46/$47 */
@@ -246,7 +246,7 @@ undefined1 *_DAT_0046;
 undefined DAT_0981;
 undefined DAT_0982;
 undefined1 DAT_009c;
-char DAT_0083;
+char DAT_0083; /* dock blink: ≠0 skips bind when ($08&8)==0; :=1 respawn */
 undefined1 DAT_0074;
 undefined1 DAT_0075;
 undefined1 DAT_0076;
@@ -1186,6 +1186,7 @@ void FUN_0968(char param_1)
 void FUN_0b7f(void)
 
 {
+	/* Pre-blit HUD nibble lerp ($300/$310 targets → $320/$330). Not dock lives. */
 	undefined1 uVar1;
 	char cVar2;
 	byte bVar3;
