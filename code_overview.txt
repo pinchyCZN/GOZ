@@ -1150,6 +1150,11 @@ Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
   Part AI 738A not wired; laser cue drawn from 68==1 and 67!=2.
   Debug: yellow ring if BE, red forward line if B-hold, white bolt if 11,
   AE bar top-left. Shot spawn 2EF2+ still open. Camera 2E69+ still open.
+2026-07 Phase 0 camera Y follow:
+  player_camera_follow_2e69 after X clamp in FUN_2dc1 (guest 2E69..2EEC).
+  Y caps (hi: Ylo max 5D; lo: Ylo min A2); floor cam 9D / ceiling FF;
+  follow deadzone via CLC-SBC rel [2A,3D); dock forces C8=9D; then 21AA.
+  Shot spawn 2EF2+ still open.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

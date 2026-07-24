@@ -540,6 +540,7 @@ void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
 static void player_level_clamp_x_2e3f(void);
+static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
 static void player_apply_tilt_mode_word(void);
 static void player_ab_combat_tick(void);
@@ -4068,7 +4069,7 @@ void FUN_23ba(byte param_1)
  * Reads $FCB0 (unless $14!=0), indexes $2FE4->$CD, sets tilt row $B1,
  * calls apply_joy_step ($2FC5) ($CC+1) times, ramps $23 (saturate;
  * clear only on idle/skip), applies knock $1E/$1F, $68=(FCB0^$FF)&3,
- * edge bits into $B3/$B4, then level X clamp @$2E3F ($06..$8C).
+ * edge bits into $B3/$B4, level X clamp @$2E3F, camera @$2E69, fire @$2EED.
  */
 void FUN_2dc1(void)
 {
@@ -4146,8 +4147,9 @@ void FUN_2dc1(void)
 		DAT_00b4 = (undefined1)(((inv ^ prev) ^ 0xFF) | inv);
 	}
 
-	/* Guest $2E3F..$2E68 - level X clamps (continues $2DC1). */
+	/* Guest $2E3F..$2E68 X clamps; $2E69..$2EEC camera; $2EED fire arm. */
 	player_level_clamp_x_2e3f();
+	player_camera_follow_2e69();
 }
 
 /*
@@ -4203,18 +4205,14 @@ static void player_shield_recharge_719a(void)
 }
 
 /*
- * player_ab_combat_tick - Phase 0 stand-in for part AIs $71B3 (shield)
- * and fire arm @$21AA (guest after camera in $2DC1). ZP only; B-hold
- * laser cue is drawn from $68/$67 (part AI $738A not wired). No shot
- * spawn / size pulse / SFX yet.
+ * player_ab_combat_tick - Phase 0 stand-in for part AI $71B3 (shield).
+ * Fire arm @$21AA already ran at end of camera ($2EED). B-hold laser
+ * cue is drawn from $68/$67 (part AI $738A not wired).
  */
 static void player_ab_combat_tick(void)
 {
 	byte ab;
 	byte obj_death;
-
-	/* Guest $2EED: JSR $21AA (camera block still open). */
-	FUN_21aa();
 
 	ab = (byte)(DAT_0068 & 3);
 	obj_death = GUEST_PTR(DAT_003d)[0x1F];
@@ -4256,7 +4254,7 @@ static void player_ab_combat_tick(void)
 /*
  * player_level_clamp_x_2e3f - guest $2E3F..$2E68.
  * STZ $11; if Xhi!=0 force X=0 then min; if $62==0 clamp Xlo<=$8C;
- * always clamp Xlo>=$06. (Y/camera follow $2E69+ still open.)
+ * always clamp Xlo>=$06.
  */
 static void player_level_clamp_x_2e3f(void)
 {
@@ -4279,6 +4277,89 @@ static void player_level_clamp_x_2e3f(void)
 	xlo = obj[7];
 	if(xlo < 0x06)
 		obj[7] = 0x06;
+}
+
+/*
+ * player_camera_follow_2e69 - guest $2E69..$2EEC (continues $2DC1).
+ * Snapshot $C8->$CA; Y caps; relative follow deadzone [$2A,$3D);
+ * floor cam $9D / ceiling $FF; dock forces $C8=$9D. Then JSR $21AA.
+ */
+static void player_camera_follow_2e69(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte ylo;
+	byte yhi;
+	byte yrel;
+
+	g_ram[0xca] = DAT_00c8;
+	g_ram[0xcb] = (byte)DAT_00c9;
+
+	yhi = obj[10];
+	if(yhi != 0) {
+		ylo = obj[9];
+		if(ylo >= 0x5D) {
+			ylo = 0x5D;
+			obj[9] = 0x5D;
+		}
+		if(ylo >= 0x3D) {
+			/* High page / near top: snap camera ceiling */
+			if(DAT_00c8 != 0xFF) {
+				DAT_00c8 = 0xFF;
+				DAT_00c9 = 0;
+			}
+			goto cam_dock;
+		}
+	}
+	else {
+		ylo = obj[9];
+		if(ylo < 0xA2) {
+			ylo = 0xA2;
+			obj[9] = 0xA2;
+		}
+		ylo = obj[9];
+		if(ylo < 0xC7) {
+			/* Low page below $C7: snap camera floor */
+			if(DAT_00c8 != 0x9D) {
+				DAT_00c8 = 0x9D;
+				DAT_00c9 = 0;
+			}
+			goto cam_dock;
+		}
+	}
+
+	/* Relative follow: CLC; SBC $C8 => (Ylo - C8 - 1) */
+	ylo = obj[9];
+	yhi = obj[10];
+	DAT_0046 = ylo;
+	DAT_0047 = yhi;
+	yrel = (byte)(ylo - DAT_00c8 - 1);
+	if(yrel < 0x2A) {
+		/* Follow "down" (keep ship from top of view): C8 = Y - $2A */
+		{
+			ushort cam = (ushort)(((ushort)yhi << 8) | ylo) - 0x2A;
+			DAT_00c8 = (byte)cam;
+			DAT_00c9 = (char)(cam >> 8);
+		}
+	}
+	else if(yrel >= 0x3D) {
+		/* Follow "up": C8 = Y - $3D */
+		{
+			ushort cam = (ushort)(((ushort)yhi << 8) | ylo) - 0x3D;
+			DAT_00c8 = (byte)cam;
+			DAT_00c9 = (char)(cam >> 8);
+		}
+	}
+
+cam_dock:
+	if(DAT_0062 != 0) {
+		DAT_00c8 = 0x9D;
+		DAT_00c9 = 0;
+	}
+	g_ram[0xc8] = DAT_00c8;
+	g_ram[0xc9] = (byte)DAT_00c9;
+
+	/* Guest $2EED */
+	FUN_21aa();
 }
 
 /*
@@ -4316,7 +4397,7 @@ static void player_dock_clamps_747c(void)
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
- * Mode word +5/+6 from $B1; A/B combat ZP (shield/fire); camera $2E69+ open.
+ * Mode word +5/+6 from $B1; A/B shield ZP; camera+$21AA inside FUN_2dc1.
  */
 void ai_player_7402(void)
 {
