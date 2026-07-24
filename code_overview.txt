@@ -1192,6 +1192,34 @@ PIN (Phase 0 stress / type 20 cart load):
     Enemy "sine" motion: path VM $262F (t$2D JSR @$7908) reads bytecode
       dx/dy via FUN_1b02/1afe; +$19/+ $1A phase/index - not a sin LUT.
     Small signed stick tables $2FD4/$2FDC/$21CC - tilt/knock, not sin.
+2026-07 one-shot-then-dead (fire log b:\goz_pc_log.txt):
+  First B: 2f48 ok (36~A8) then 3058 fail with 36=00; later 2f48 fail forever.
+  Cause: audio_voice claim clear (&DAT_39be)[slot+$38] on 1-byte C globals
+  smashed BSS / zeroed DAT_0036. Bomb SFX FUN_1cad(1) from FUN_3058 triggers it.
+  Fix: stub audio_voice claim until $39B5..$3A52 mapped in g_ram.
+2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
+  Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
+  Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.
+  Host had invented FUN_3058() per successful shot; that extra FUN_3420(7)
+  list splice is the prime freeze suspect (walk>256 soft-lock before player
+  => SDL still exits, no more player AI ticks). Removed invented call.
+  Instr: walk>256 / BA>64 + SCBNEXT chain dump to goz_pc_log.txt.
+  FUN_3058 kept for real callers ($1FD6/$5CC8/$794D) when those paths land.
+2026-07 shot pool exhaustion (fire works then dies; wait does not restore):
+  92 ok shots then fail alloc at exact cliff $36<$42 (threshold $35F2 for
+  DAT_35f6=1). Arm/ROF still run. No hang. $61 stayed 0.
+  Next: object lifetime - shots may never cull/free. GOZ_TEMP_DBG added:
+  grep GOZ_TEMP_DBG / goz_temp_dbg. Log ALLOC/FREE/CULL5/CENSUS to
+  b:\goz_pc_log.txt. Disable #define GOZ_TEMP_DBG 0; delete block + sites.
+  Guest shot AI $7053: E5!=0 -> JMP $35F7 (wired); +$24==0 path also
+  JSR $2878/$276E/$2F88 (still open). Off-screen free is FUN_1662.
+2026-07 FUN_1662 rewrite (shot cull / pool starve):
+  TEMP log: 99 shot alloc, 28 free; cliff with t05=70 stuck; CULL5 keep at
+  xy=$0Bxx+ (cull=00) while rare FREE only at small X. Guest $1662 returns
+  C (SEC cull / CLC keep); host returned Ghidra SBC leftovers + broken
+  V/N tests. Reimplemented from asm with 16-bit bounds:
+  Y-e8>=$016C | Y+ea<$0098 | X'=$X+$03E8; X'+e9<$03E3 | X'-eb>=$04C4
+  => SEC. Right-edge ~ raw X>=$00E4 (ext 8) now culls. Re-test sustained fire.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

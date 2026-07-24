@@ -2226,24 +2226,29 @@ void update_objects(void)
 			/* Phase 0: broken next-link - don't hang the host. */
 			return;
 		}
-		do {
-			FUN_15b5(g_ram[(ushort)(DAT_003d + 2)]);
-			/* $4C/$4D = type-table slot; word@slot = record; record+2 = AI */
-			{
-				ushort table = CONCAT11(DAT_004d, DAT_004c);
-				DAT_004a = (short)(g_ram[table] | (g_ram[(ushort)(table + 1)] << 8));
-				DAT_002d = (ushort)(g_ram[(ushort)(DAT_004a + 2)] |
-					(g_ram[(ushort)(DAT_004a + 3)] << 8));
-				_DAT_004c = GUEST_PTR(table);
-			}
-			if((DAT_0062 == 0) && ((DAT_000a & 4) == 0)) {
-				FUN_1b02(0xff);
-			}
-			DAT_35f6 = 0;
-			DAT_0065 = 0;
-			DAT_00ba = 0;
-			FUN_165f();
-		} while(DAT_00ba != 0);
+		{
+			int ba_n = 0;
+			do {
+				FUN_15b5(g_ram[(ushort)(DAT_003d + 2)]);
+				/* $4C/$4D = type-table slot; word@slot = record; record+2 = AI */
+				{
+					ushort table = CONCAT11(DAT_004d, DAT_004c);
+					DAT_004a = (short)(g_ram[table] | (g_ram[(ushort)(table + 1)] << 8));
+					DAT_002d = (ushort)(g_ram[(ushort)(DAT_004a + 2)] |
+						(g_ram[(ushort)(DAT_004a + 3)] << 8));
+					_DAT_004c = GUEST_PTR(table);
+				}
+				if((DAT_0062 == 0) && ((DAT_000a & 4) == 0)) {
+					FUN_1b02(0xff);
+				}
+				DAT_35f6 = 0;
+				DAT_0065 = 0;
+				DAT_00ba = 0;
+				FUN_165f();
+				if(++ba_n > 64)
+					break; /* Phase 0: free-redispatch runaway */
+			} while(DAT_00ba != 0);
+		}
 		FUN_1729();
 		/* Guest: FUN_1662 sets C; Ghidra left bare `in_C` unassigned (MSVC
 		   debug fill 0xCC -> /RTCu crash). Use the return value. */
@@ -2308,53 +2313,89 @@ void FUN_165f(void)
 
 
 
+/*
+ * FUN_1662 - on-screen test (guest $1662). Returns 6502 C: 1=SEC cull,
+ * 0=CLC keep. Call site $1617 BCC keep / BCS -> FUN_362a.
+ *
+ * Bounds (16-bit, after optional flip of extents via SPRCTL0 $10/$20):
+ *   cull if (Y - e8) >= $016C
+ *   cull if (Y + ea) <  $0098
+ *   X' = X + $03E8
+ *   cull if (X' + e9) <  $03E3
+ *   cull if (X' - eb) >= $04C4
+ * else keep.
+ *
+ * Prior host body was Ghidra flag soup and returned leftover SBC bytes
+ * instead of C — high-X shots ($0Bxx+) stayed live forever (pool starve).
+ */
+// FUN_1662
 byte FUN_1662(void)
 
 {
-	byte bVar1;
 	byte *obj;
+	byte e8;
+	byte e9;
+	byte ea;
+	byte eb;
+	byte tmp;
+	ushort y;
+	ushort x;
+	ushort t;
 
-	/* DAT_003d is guest object pointer (ZP $3D/$3E) */
 	obj = GUEST_PTR(DAT_003d);
-	DAT_00e9 = obj[0x1c];
-	DAT_00eb = obj[0x1e];
+	e8 = obj[0x1b];
+	e9 = obj[0x1c];
+	ea = obj[0x1d];
+	eb = obj[0x1e];
 	if((obj[0] & 0x20) != 0) {
-		DAT_00e9 = obj[0x1e];
-		DAT_00eb = obj[0x1c];
+		tmp = e9;
+		e9 = eb;
+		eb = tmp;
 	}
-	DAT_00e8 = obj[0x1b];
-	DAT_00ea = obj[0x1d];
 	if((obj[0] & 0x10) != 0) {
-		DAT_00e8 = obj[0x1d];
-		DAT_00ea = obj[0x1b];
+		tmp = e8;
+		e8 = ea;
+		ea = tmp;
 	}
-	DAT_0046 = obj[9];
-	DAT_0047 = obj[10];
-	DAT_00da = DAT_0046 - DAT_00e8;
-	DAT_00db = DAT_0047 - (((DAT_00e8 & (~DAT_0046 | DAT_00da) | DAT_00da & ~DAT_0046) & 0x80) == 0);
-	bVar1 = (DAT_00db - 1) - (DAT_00da < 0x6c);
-	if((bVar1 & ~DAT_00db & 0x80) == 0) {
-		DAT_00da = DAT_0046 + DAT_00ea;
-		DAT_00db = DAT_0047 + CARRY1(DAT_0046, DAT_00ea);
-		bVar1 = DAT_00db - (DAT_00da < 0x98);
-		if((bVar1 & ~DAT_00db & 0x80) != 0) {
-			DAT_0046 = obj[7] - 0x18;
-			DAT_0047 = obj[8] + 3 + (0x17 < obj[7]);
-			DAT_00da = DAT_0046 + DAT_00e9;
-			DAT_00db = DAT_0047 + CARRY1(DAT_0046, DAT_00e9);
-			bVar1 = (DAT_00db - 3) - (DAT_00da < 0xe3);
-			if((bVar1 & ~DAT_00db & 0x80) != 0) {
-				DAT_00da = DAT_0046 - DAT_00eb;
-				DAT_00db = DAT_0047 -
-					(((DAT_00eb & (~DAT_0046 | DAT_00da) | DAT_00da & ~DAT_0046) & 0x80) == 0);
-				bVar1 = (DAT_00db - 4) - (DAT_00da < 0xc4);
-				if((bVar1 & ~DAT_00db & 0x80) == 0) {
-					return bVar1;
-				}
-			}
-		}
-	}
-	return bVar1;
+	DAT_00e8 = e8;
+	DAT_00e9 = e9;
+	DAT_00ea = ea;
+	DAT_00eb = eb;
+
+	y = (ushort)(obj[9] | ((ushort)obj[10] << 8));
+	t = (ushort)(y - e8);
+	DAT_0046 = (byte)y;
+	DAT_0047 = (byte)(y >> 8);
+	DAT_00da = (byte)t;
+	DAT_00db = (byte)(t >> 8);
+	if(t >= 0x016c)
+		return 1; /* SEC - LAB_16ce */
+
+	t = (ushort)(y + ea);
+	DAT_00da = (byte)t;
+	DAT_00db = (byte)(t >> 8);
+	if(t < 0x0098)
+		return 1; /* SEC */
+
+	/* CLC ADC #$E8 / ADC #$03 == X + $03E8 */
+	x = (ushort)(obj[7] | ((ushort)obj[8] << 8));
+	x = (ushort)(x + 0x03e8);
+	DAT_0046 = (byte)x;
+	DAT_0047 = (byte)(x >> 8);
+
+	t = (ushort)(x + e9);
+	DAT_00da = (byte)t;
+	DAT_00db = (byte)(t >> 8);
+	if(t < 0x03e3)
+		return 1; /* SEC - BCC LAB_16ce */
+
+	t = (ushort)(x - eb);
+	DAT_00da = (byte)t;
+	DAT_00db = (byte)(t >> 8);
+	if(t >= 0x04c4)
+		return 1; /* SEC - BCS LAB_16ce */
+
+	return 0; /* CLC - on screen */
 }
 
 
@@ -3784,6 +3825,8 @@ void FUN_1b1d(byte delta)
 	dst[8] = (byte)(dst[8] + (byte)DAT_00a8 + CARRY1(delta, lo));
 }
 
+
+
 /*
  * FUN_2f48 - spawn typed child near parent. Guest $2F48.
  * Fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05, place, +$24=$C7.
@@ -3793,11 +3836,13 @@ void FUN_1b1d(byte delta)
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 {
 	DAT_00c7 = a_flag;
-	if(DAT_001b != 0)
+	if(DAT_001b != 0) {
 		return 1;
+	}
 	if(a_flag != 0) {
-		if((byte)DAT_0061 >= 0x19)
+		if((byte)DAT_0061 >= 0x19) {
 			return 1;
+		}
 	}
 	else if((byte)DAT_0061 >= 0x24) {
 		return 1;
@@ -3818,17 +3863,23 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 }
 
 /*
- * ai_shot_7053 - guest t$05 laser shot @$7053 (minimal).
- * If +$24==0: +3 X via FUN_1b02. Collision/FX ($2878/$276E/$2F88) open.
+ * ai_shot_7053 - guest t$05 laser shot @$7053.
+ * LDA $E5 / BEQ; else JMP $35F7 (free on stage flag).
+ * +$24==0: +3 X, then guest JSR $2878 / $276E / $2F88 (collision/FX - open).
+ * Despawn on host today: off-screen cull FUN_1662 -> FUN_362a.
  */
 void ai_shot_7053(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
-	if(DAT_00e5 != 0)
+	if(DAT_00e5 != 0) {
+		FUN_35f7();
 		return;
-	if(obj[0x24] == 0)
+	}
+	if(obj[0x24] == 0) {
 		FUN_1b02(3);
+		/* Guest continues into $2878/$276E/$2F88 - not ported yet. */
+	}
 }
 
 /*
@@ -3846,6 +3897,7 @@ byte FUN_3058(void)
 
 	DAT_35f6 = 3;
 	FUN_1cad(1);
+	/* Guest $3058: JSR $3420 / BCS fail (carry). Host: DAT_00f7==0 = fail. */
 	FUN_3420(7);
 	if(DAT_00f7 == 0) {
 		DAT_35f6 = saved;
@@ -4582,10 +4634,9 @@ cam_dock:
 		/* Armed: spawn unless A held (shield mutex). */
 		if((DAT_fcb0 & 1) == 0) {
 			byte yoff = (DAT_00b2 != 0) ? 8 : 6;
-			if(FUN_2f48(0, 0x0E, yoff) == 0) {
+			/* Guest $2EF2: JSR $2F48 then SFX $1CAD(3) only — no $3058. */
+			if(FUN_2f48(0, 0x0E, yoff) == 0)
 				FUN_1cad(3);
-				FUN_3058(); /* t$07 bomb; guest alloc $3058 */
-			}
 		}
 	}
 }
@@ -4634,10 +4685,12 @@ void ai_player_7402(void)
 	/* Same gate as update_objects' -1 scroll: net 0 for player */
 	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
 		FUN_1b02(1);
-	if(DAT_0013 != 0)
+	if(DAT_0013 != 0) {
 		return;
-	if(DAT_009a != 0)
+	}
+	if(DAT_009a != 0) {
 		return;
+	}
 	FUN_2dc1();
 	player_dock_clamps_747c();
 	player_apply_tilt_mode_word();
@@ -4974,7 +5027,7 @@ byte FUN_34b1(void)
 				DAT_00f6 = (byte)DAT_0037;
 				DAT_00f7 = (byte)(DAT_0037 >> 8);
 				DAT_0036 = DAT_0036 - 1;
-				return 0; /* CLC - LAB_35b9 */
+						return 0; /* CLC - LAB_35b9 */
 			}
 			bVar4 = bVar6 & 0xf0;
 			if(bVar4 != 0xf0) break;
@@ -5166,6 +5219,19 @@ void FUN_36c6(void)
 void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
+	/*
+	 * Phase 0: guest audio workspace is absolute RAM @$39B5..$3A52 (column-
+	 * major, STA $39BE,X with X=slot+$38 clears a whole voice column).
+	 * Host still has those as 1-byte C globals; (&DAT_39be)[slot+0x38] walks
+	 * off into BSS and has been observed to zero DAT_0036 (free-slot count),
+	 * which permanently kills FUN_3420 / player shots after the first bomb
+	 * SFX (FUN_1cad(1) from FUN_3058). Stub claim until tables live in g_ram.
+	 */
+	(void)param_1;
+	(void)param_2;
+	(void)param_3;
+	return;
+#if 0 /* restore when $39B5..$3A52 live in g_ram */
 	byte slot;
 	byte bVar2;
 	ushort addr;
@@ -5191,6 +5257,7 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	FUN_3947(slot);
 	(&DAT_3a52)[slot] = 0x80;
 	return;
+#endif
 }
 
 
