@@ -1213,27 +1213,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 chain wave vanish under bomb spam (stable freeze; no hack):
   Symptom: no-fire waves crawl OK; heavy B-bombs mid-screen wipe a whole
   chain (looks like sprite-list remove); ship still moves; later spawns dry.
-  Host draw_spawner_hostile walks list and BREAKS on +4=$FF — one freed
-  slot still reachable orphans every later t$2D from the screen while
-  update_objects can heal and still tick the player.
-  Dig order:
-    1) FUN_276E / FUN_2F88 — DONE 2026-07. $276E: SPRIMAGE=type_rec+$X:Y
-       -$100. $2F88: $61>=$1F -> $35F7; else register $3D+$11A3 extents in
-       $62C8/$62EC/$63xx. ai_shot_7053 full +$24 cascade wired.
-    2) Collision consumers ~$20A0 — walk $61 entries vs current extents
-       (tables filled by $2F88). Abs refs $62C8@$1629/$20B5/$2F98.
-    3) Finish ai_hostile_7906 — port stops after $288F/scale; guest then
-       JSR $2289 (player bump), palette $32ED, JSR $1FFF (hit), on hit
-       $2269 score / $3058 FX / $1F93 death else PLA. JSR $1FFF also from
-       $6549 (t$07) and laser paths.
-    4) FUN_1FFF / FUN_1F93 / FUN_3058 death+FX path (wire, don't invent).
-    5) Re-verify FUN_35F7/$362A under bomb free pressure (census:
-       list-reachable t$2D vs pool t$2D at vanish frame).
-  Known Phase0 divergence (not this bug, do not "fix" with gates):
-    FUN_288f omits guest below-thresh FUN_1b02($F6) X-10.
-  Save-state posture: goz_load_dump(dump_level1.bin) is a full 64K RAM
-  image + goz_sync_from_ram into DAT_*; first-wave match vs emu is expected
-  if dump is mid-level. Gaps are open C tails / host draw, not "wrong dump".
+  Dig order 1 DONE (276E/2F88). Census+last.bin 2026-07 LOCKED cause:
+  f639 list2D=26; f649 list n=16 2D=0 but pool 2D=25 (orphaned, not freed;
+  freed_at=0000). Exit: list ends 453A->**62A1**; old wave still linked
+  61DE..5D4C->parts->14F2. Guest pool is $4450 stride $27 wrap **$62C8**
+  (200 slots); last five $6205/$622C/$6253/$627A/$62A1 are valid. Host
+  draw/census/366b used `>=$6200` -> stop when next enters that band ->
+  tail invisible; new inserts before $3D still draw. Fix APPLIED: GOZ_POOL_END
+  $62C8 in goz.c + goz_pc.c (draw/census/366b/34b1/find_player).
+  Then resume dig 2–4 (collision / 7906 / 1FFF).
   $190E: ($0A&4) RTS; INC $0382; DEC $43; else fall into $191C ($43=$50,
   $2FF4+$366B, $1935 with $A3=0 then 4). $1935: queue $0340,$28; type
   (A&$3F)+$10; $35F6=2; $347D; ORA flags into (+0); XY from $1985..$199D.

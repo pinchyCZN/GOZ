@@ -103,6 +103,9 @@ ushort goz_find_player(void);
  */
 #define GOZ_POOL_BASE   0x4450
 #define GOZ_OBJ_SIZE    0x27
+/* Guest $33D8/$34B1: 200 slots, stride $27, wrap when $37 hits $62C8.
+ * Last object @$62A1; $62C8.. = hit-list tables (not slots). */
+#define GOZ_POOL_END    0x62C8
 
 #pragma pack(push, 1)
 typedef struct GoObj {
@@ -5647,7 +5650,7 @@ byte FUN_34b1(void)
 			byte t;
 			ushort nxt;
 
-			if(walk < GOZ_POOL_BASE || walk >= 0x6200)
+			if(walk < GOZ_POOL_BASE || walk >= GOZ_POOL_END)
 				break;
 			t = g_ram[(ushort)(walk + 2)];
 			if(t == 0xff)
@@ -5663,7 +5666,7 @@ byte FUN_34b1(void)
 			}
 			if((byte)(nxt >> 8) == 0)
 				break;
-			if(nxt < GOZ_POOL_BASE || nxt >= 0x6200)
+			if(nxt < GOZ_POOL_BASE || nxt >= GOZ_POOL_END)
 				break;
 			walk = nxt;
 		}
@@ -5864,13 +5867,14 @@ void FUN_362a(void)
  * Phase 0 heal only when next is an in-pool freed slot (+4=$FF):
  *   1) live with back==current
  *   2) live with back==freed next
+ * Pool = [$4450,$62C8).
  */
 static ushort goz_pool_live_with_back(ushort want_back)
 {
 	ushort b;
 	ushort back;
 
-	for(b = GOZ_POOL_BASE; (ushort)(b + GOZ_OBJ_SIZE) <= 0x6200;
+	for(b = GOZ_POOL_BASE; (ushort)(b + GOZ_OBJ_SIZE) <= GOZ_POOL_END;
 		b = (ushort)(b + GOZ_OBJ_SIZE)) {
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			continue; /* free mark on unused slot */
@@ -5902,7 +5906,7 @@ void FUN_366b(void)
 	n = (ushort)(lo | (hi << 8));
 
 	/* Freed pool slot still named as next — repair or stop (don't enter). */
-	if(n >= GOZ_POOL_BASE && n < 0x6200 &&
+	if(n >= GOZ_POOL_BASE && n < GOZ_POOL_END &&
 		g_ram[(ushort)(n + 4)] == 0xff) {
 		fix = goz_pool_live_with_back(DAT_003d);
 		if(fix == 0)
@@ -6716,9 +6720,9 @@ ushort goz_find_player(void)
 	ushort b;
 	int i;
 
-	for(i = 0; i < 192; i++) {
+	for(i = 0; i < 256; i++) {
 		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
-		if(b + GOZ_OBJ_SIZE > 0x6200)
+		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			continue;

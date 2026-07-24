@@ -38,6 +38,11 @@ ushort goz_find_player(void);
 #define JOY_A     0x01
 #define JOY_B     0x02
 
+/* Match goz.c pool: $4450 stride $27, wrap/end $62C8 (200 slots). */
+#define GOZ_POOL_BASE  0x4450
+#define GOZ_OBJ_SIZE   0x27
+#define GOZ_POOL_END   0x62C8
+
 /* Lynx framebuffer size; window is 3x for visibility. */
 #define LYNX_W 160
 #define LYNX_H 102
@@ -54,6 +59,128 @@ static unsigned g_frame = 0;
 static int g_vsync = 0;
 static Uint64 g_perf_freq = 0;
 static Uint64 g_frame_start = 0;
+static FILE *g_debug_log = NULL;
+
+#define GOZ_DEBUG_LOG_PATH "b:\\goz_debug_log.txt"
+#define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
+#define GOZ_CENSUS_EVERY   10
+#pragma warning(disable:4996)
+
+/* Truncate debug log, then keep an append handle for census lines. */
+static void goz_debug_log_init(void)
+{
+	FILE *f;
+
+	f = fopen(GOZ_DEBUG_LOG_PATH, "w");
+	if(f) {
+		fprintf(f, "goz census log (every %d frames)\n", GOZ_CENSUS_EVERY);
+		fclose(f);
+	}
+	g_debug_log = fopen(GOZ_DEBUG_LOG_PATH, "a");
+	if(!g_debug_log)
+		fprintf(stderr, "goz: cannot open %s for append\n", GOZ_DEBUG_LOG_PATH);
+}
+
+static void goz_debug_log_close(void)
+{
+	if(g_debug_log) {
+		fclose(g_debug_log);
+		g_debug_log = NULL;
+	}
+}
+
+/*
+ * Path D: list census vs pool counts. Called every frame; writes every
+ * GOZ_CENSUS_EVERY-th call. list_* = reachable from $4450; pool_* = linear
+ * scan of non-free slots. freed_at = first +4=$FF hit on list walk (0=none).
+ */
+static void goz_debug_census(void)
+{
+	static unsigned tick = 0;
+	ushort b;
+	ushort next;
+	int guard;
+	int list_n = 0, list_2d = 0, list_05 = 0, list_08 = 0;
+	int pool_2d = 0, pool_05 = 0, pool_08 = 0, pool_live = 0;
+	ushort freed_at = 0;
+	byte t;
+	int i;
+
+	tick++;
+	if((tick % GOZ_CENSUS_EVERY) != 0)
+		return;
+	if(!g_debug_log)
+		return;
+
+	b = GOZ_POOL_BASE;
+	for(guard = 0; guard < 256; guard++) {
+		if(b < GOZ_POOL_BASE || b >= GOZ_POOL_END)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff) {
+			freed_at = b;
+			break;
+		}
+		t = g_ram[(ushort)(b + 2)];
+		if(t == 0xff)
+			break;
+		list_n++;
+		if(t == 0x2d)
+			list_2d++;
+		else if(t == 0x05)
+			list_05++;
+		else if(t == 0x08)
+			list_08++;
+		next = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
+		if(next == 0)
+			break;
+		/* Leave pool only for HUD score chain @$14F2 etc. */
+		if(next < GOZ_POOL_BASE || next >= GOZ_POOL_END)
+			break;
+		b = next;
+	}
+
+	for(i = 0; i < 256; i++) {
+		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
+		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue;
+		pool_live++;
+		t = g_ram[(ushort)(b + 2)];
+		if(t == 0x2d)
+			pool_2d++;
+		else if(t == 0x05)
+			pool_05++;
+		else if(t == 0x08)
+			pool_08++;
+	}
+
+	fprintf(g_debug_log,
+		"[f %u] list n=%d 2D=%d 05=%d 08=%d | pool live=%d 2D=%d 05=%d 08=%d | "
+		"freed_at=%04X $36=%02X $61=%02X\n",
+		g_frame, list_n, list_2d, list_05, list_08,
+		pool_live, pool_2d, pool_05, pool_08,
+		(unsigned)freed_at,
+		(unsigned)g_ram[0x36], (unsigned)g_ram[0x61]);
+	fflush(g_debug_log);
+}
+
+/* Full 64K RAM image for post-mortem (call after goz_sync_to_ram). */
+static void goz_dump_last_bin(void)
+{
+	FILE *f;
+
+	f = fopen(GOZ_LAST_BIN_PATH, "wb");
+	if(!f) {
+		fprintf(stderr, "goz: cannot write %s\n", GOZ_LAST_BIN_PATH);
+		return;
+	}
+	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000)
+		fprintf(stderr, "goz: short write %s\n", GOZ_LAST_BIN_PATH);
+	else
+		fprintf(stderr, "goz: wrote %s (64K)\n", GOZ_LAST_BIN_PATH);
+	fclose(f);
+}
 
 static HWND sdl_hwnd(void)
 {
@@ -247,9 +374,9 @@ static void draw_shot_rects(void)
 
 	if(!g_renderer)
 		return;
-	for(i = 0; i < 192; i++) {
-		b = (ushort)(0x4450 + i * 0x27);
-		if(b + 0x27 > 0x6200)
+	for(i = 0; i < 256; i++) {
+		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
+		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			continue;
@@ -278,9 +405,9 @@ static void draw_bomb_rects(void)
 
 	if(!g_renderer)
 		return;
-	for(i = 0; i < 192; i++) {
-		b = (ushort)(0x4450 + i * 0x27);
-		if(b + 0x27 > 0x6200)
+	for(i = 0; i < 256; i++) {
+		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
+		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			continue;
@@ -315,9 +442,9 @@ static void draw_spawner_hostile_rects(void)
 
 	if(!g_renderer)
 		return;
-	b = 0x4450;
+	b = GOZ_POOL_BASE;
 	for(guard = 0; guard < 256; guard++) {
-		if(b < 0x4450 || b >= 0x6200)
+		if(b < GOZ_POOL_BASE || b >= GOZ_POOL_END)
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			break;
@@ -449,6 +576,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 void main_loop(void)
 {
 	int running = 1;
+	int paused = 0;
 	SDL_Event ev;
 
 	while(running) {
@@ -457,8 +585,14 @@ void main_loop(void)
 		while(SDL_PollEvent(&ev)) {
 			if(ev.type == SDL_QUIT)
 				running = 0;
-			else if(ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)
-				running = 0;
+			else if(ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+				if(ev.key.keysym.sym == SDLK_ESCAPE)
+					running = 0;
+				else if(ev.key.keysym.sym == SDLK_SPACE) {
+					paused = !paused;
+					fprintf(stderr, "goz: %s\n", paused ? "paused" : "resumed");
+				}
+			}
 			else if(ev.type == SDL_WINDOWEVENT) {
 				if(ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
 					ev.window.event == SDL_WINDOWEVENT_ENTER ||
@@ -481,10 +615,14 @@ void main_loop(void)
 
 		frame_pace_begin();
 
-		goz_sync_from_ram();
-		apply_sdl_joystick();
-		main_loop_frame();
-		goz_sync_to_ram();
+		/* Pause: freeze engine; keep last frame's sprites on screen. */
+		if(!paused) {
+			goz_sync_from_ram();
+			apply_sdl_joystick();
+			main_loop_frame();
+			goz_sync_to_ram();
+			goz_debug_census();
+		}
 
 		if(g_renderer) {
 			ushort pl = goz_find_player();
@@ -497,14 +635,19 @@ void main_loop(void)
 			draw_bomb_rects();
 			draw_spawner_hostile_rects();
 			SDL_RenderPresent(g_renderer);
-			log_player_xy(pl, sx, sy);
-		} else {
+			if(!paused)
+				log_player_xy(pl, sx, sy);
+		} else if(!paused) {
 			log_player_xy(goz_find_player(), -1, -1);
 		}
 
 		g_frame++;
 		frame_pace_end();
 	}
+
+	goz_sync_to_ram();
+	goz_dump_last_bin();
+	goz_debug_log_close();
 
 	if(g_renderer) {
 		SDL_DestroyRenderer(g_renderer);
@@ -530,8 +673,11 @@ int main(int argc, char *argv[])
 	if(window_init() != 0)
 		return 1;
 
+	goz_debug_log_init();
 	fprintf(stderr,
-		"Phase0: +X=right, L/R keys swapped. Arrows/WASD, Z/J=A X/K=B, Esc\n");
+		"Phase0: +X=right, L/R keys swapped. Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc\n"
+		"debug: census -> %s (/%d); exit dump -> %s\n",
+		GOZ_DEBUG_LOG_PATH, GOZ_CENSUS_EVERY, GOZ_LAST_BIN_PATH);
 	main_loop();
 	return 0;
 }
