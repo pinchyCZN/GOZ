@@ -1172,6 +1172,11 @@ PIN (Phase 0 stress / type 20 cart load):
   t04 AI 71B3 (abort via 62/13/(3F)+1F/67; A-only 68==2). Weapon t02
   AI 738A clears/sets flags1 bit2 for B-hold laser. Size/2F84/1FA0 open.
   Debug laser line reads t02 flags1 bit2 clear.
+2026-07 Phase 0 present 180: RETRACTED.
+2026-07 Phase 0 L/R feel fix:
+  Draw: sx=x (Suzy +X=right), sy=(H-1)-(y-C8) Y only for SDL Up=up.
+  Keys: PC Left->FCB0 RIGHT, PC Right->FCB0 LEFT (guest Left=+X).
+  Up/Down keys unchanged. Shots/laser +X = screen-right. No 180 present.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

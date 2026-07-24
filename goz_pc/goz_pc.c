@@ -89,10 +89,12 @@ static void apply_sdl_joystick(void)
 		joy |= JOY_UP;
 	if(ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S])
 		joy |= JOY_DOWN;
+	/* PC Left/Right swapped vs FCB0: guest Left=+X (Suzy rightward).
+	 * So physical Left key -> JOY_RIGHT (X--) = move left on screen. */
 	if(ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A])
-		joy |= JOY_LEFT;
-	if(ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D])
 		joy |= JOY_RIGHT;
+	if(ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D])
+		joy |= JOY_LEFT;
 	/* Lynx A/B: Z/X or J/K or Ctrl/Alt */
 	if(ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_J] || ks[SDL_SCANCODE_LCTRL])
 		joy |= JOY_A;
@@ -221,7 +223,17 @@ static void log_player_xy(ushort pl, int sx, int sy)
 	}
 }
 
-/* Draw active t$05 laser shots (guest +X travel; mirrored like player). */
+/*
+ * Guest -> SDL: X as Suzy ( +X = right). Y flipped so Up(+Y) is screen-up.
+ * L/R keys are swapped in apply_sdl_joystick to match.
+ */
+static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
+{
+	*sx = (int)(short)x;
+	*sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
+}
+
+/* Draw active t$05 laser shots (+X = screen-right). */
 static void draw_shot_rects(void)
 {
 	ushort b;
@@ -241,8 +253,7 @@ static void draw_shot_rects(void)
 			continue;
 		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
-		sx = (LYNX_W - 1) - (int)(short)x;
-		sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
+		guest_xy_to_fb(x, y, &sx, &sy);
 		r.x = sx - 2;
 		r.y = sy - 1;
 		r.w = 6;
@@ -254,8 +265,7 @@ static void draw_shot_rects(void)
 
 /*
  * Phase 0 draw: player as a filled rect.
- * Guest VPOS is world-ish; subtract $C8 (scroll/camera lo) for a rough
- * screen Y. Not a real Suzy blit - just enough to see motion.
+ * X Suzy-like; Y flipped for SDL; VPOS - $C8 for rough screen Y.
  */
 static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 {
@@ -270,9 +280,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 
 	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
-	/* Guest Left=+X / Up=+Y; SDL +X right / +Y down -- flip for display. */
-	sx = (LYNX_W - 1) - (int)(short)x;
-	sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
+	guest_xy_to_fb(x, y, &sx, &sy);
 	*out_sx = sx;
 	*out_sy = sy;
 
@@ -310,7 +318,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		SDL_RenderDrawRect(g_renderer, &ring);
 	}
 
-	/* Debug: laser on when t$02 flags1 bit2 clear (AI $738A). */
+	/* Debug: laser along +X (screen-right; same as t$05 shots). */
 	{
 		int i, laser_on = 0;
 		ushort b;
@@ -333,7 +341,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		}
 	}
 
-	/* Debug: fire-arm flash when $11 set this frame. */
+	/* Debug: fire-arm flash when $11 set this frame (+X). */
 	if(DAT_0011 != 0) {
 		SDL_Rect bolt;
 		bolt.x = sx + 12;
@@ -344,7 +352,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		SDL_RenderFillRect(g_renderer, &bolt);
 	}
 
-	/* Debug: shield energy bar (top-left). */
+	/* Debug: shield energy bar (top-left screen). */
 	{
 		int ew = (int)DAT_00ae * 40 / 0xF0;
 		SDL_Rect bg, fg;
@@ -445,7 +453,7 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"Phase0: 60 Hz pace + player rect. Arrows/WASD move, Z/J=A X/K=B, Esc quit\n");
+		"Phase0: +X=right, L/R keys swapped. Arrows/WASD, Z/J=A X/K=B, Esc\n");
 	main_loop();
 	return 0;
 }
