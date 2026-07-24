@@ -252,7 +252,7 @@ byte DAT_00cd; /* joy direction index 0..7 from $2FE4 */
 byte DAT_0014; /* nonzero -> skip joy->tilt in $2DC1 */
 byte DAT_0068;
 undefined1 DAT_00b9;
-undefined1 DAT_0093;
+undefined1 DAT_0093; /* shield pulse timer; set $10 on recharge */
 undefined1 DAT_00e6;
 undefined1 DAT_00e7;
 char DAT_0043;
@@ -264,7 +264,10 @@ byte DAT_0369;
 byte DAT_036a;
 byte DAT_036b;
 undefined1 DAT_0371;
-undefined1 DAT_00ae; /* ZP $AE shield energy; init $F0; A-only -$14/-1/fr; +2 else */
+byte DAT_00ae; /* ZP $AE shield energy; init $F0; A-only -$14/-1/fr; +2 else */
+byte DAT_00be; /* ZP $BE shield active (1 while A-only sustain) */
+byte DAT_0011; /* fire armed this frame (STZ @$2E3F; set @$21C6) */
+byte DAT_0012; /* fire ROF cooldown (8->0 @$21AA) */
 byte DAT_006b;
 char DAT_0064;
 ushort DAT_0030;
@@ -539,6 +542,8 @@ void ai_player_7402(void); /* guest player AI entry $7402 */
 static void player_level_clamp_x_2e3f(void);
 static void player_dock_clamps_747c(void);
 static void player_apply_tilt_mode_word(void);
+static void player_ab_combat_tick(void);
+byte FUN_21aa(void); /* fire ROF arm; C=1 if armed */
 void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
@@ -1088,6 +1093,9 @@ void load_stage(void)
 	DAT_036c = 1;
 	DAT_0371 = 1;
 	DAT_00ae = 0xf0;
+	DAT_00be = 0;
+	DAT_0011 = 0;
+	DAT_0012 = 0;
 	DAT_006b = 200;
 	DAT_0064 = 4;
 	DAT_009a = 0;
@@ -4160,6 +4168,92 @@ static void player_apply_tilt_mode_word(void)
 }
 
 /*
+ * FUN_21aa - fire ROF arm (guest $21AA). After STZ $11 in clamp:
+ * if $11 already set -> SEC; else DEC $12; when $12 hits 0 and
+ * ($B4&2)==0 and !$13 and !$62 -> $12:=8, $11:=1, SEC. Else CLC.
+ * Spawn of t$05/t$07 still open (guest @$2EF2+).
+ * Returns 1 if C set (armed / already armed).
+ */
+byte FUN_21aa(void)
+{
+	if(DAT_0011 != 0)
+		return 1;
+	if(DAT_0012 != 0) {
+		DAT_0012 = (byte)(DAT_0012 - 1);
+		if(DAT_0012 != 0)
+			return 0;
+	}
+	if((((byte)DAT_00b4 & 2) != 0) || (DAT_0013 != 0) || (DAT_0062 != 0))
+		return 0;
+	DAT_0012 = 8;
+	DAT_0011 = 1;
+	return 1;
+}
+
+/*
+ * player_shield_recharge_719a - guest $719A: +2 $AE toward $F0, $93=$10,
+ * STZ $BE. (Part flags1|=4 omitted - part AI not wired.)
+ */
+static void player_shield_recharge_719a(void)
+{
+	if(DAT_00ae < 0xF0)
+		DAT_00ae = (byte)(DAT_00ae + 2);
+	DAT_0093 = 0x10;
+	DAT_00be = 0;
+}
+
+/*
+ * player_ab_combat_tick - Phase 0 stand-in for part AIs $71B3 (shield)
+ * and fire arm @$21AA (guest after camera in $2DC1). ZP only; B-hold
+ * laser cue is drawn from $68/$67 (part AI $738A not wired). No shot
+ * spawn / size pulse / SFX yet.
+ */
+static void player_ab_combat_tick(void)
+{
+	byte ab;
+	byte obj_death;
+
+	/* Guest $2EED: JSR $21AA (camera block still open). */
+	FUN_21aa();
+
+	ab = (byte)(DAT_0068 & 3);
+	obj_death = GUEST_PTR(DAT_003d)[0x1F];
+
+	/* Shield AI $71B3: abort -> recharge if dock/transition/death/$67. */
+	if((DAT_0062 != 0) || (DAT_0013 != 0) || (obj_death != 0) ||
+		(DAT_0067 != 0)) {
+		player_shield_recharge_719a();
+		return;
+	}
+	if(ab != 2) {
+		player_shield_recharge_719a();
+		return;
+	}
+	/* A-only @$71D0 */
+	if(((byte)DAT_00b4 & 3) == 2) {
+		/* A-down edge: activate cost -$14 */
+		if(DAT_00ae < 0x14) {
+			DAT_00ae = 0;
+			player_shield_recharge_719a();
+			return;
+		}
+		DAT_00ae = (byte)(DAT_00ae - 0x14);
+	}
+	if(DAT_00ae < 0x1E) {
+		player_shield_recharge_719a();
+		return;
+	}
+	DAT_00ae = (byte)(DAT_00ae - 1);
+	if((byte)DAT_0093 != 0) {
+		if((byte)DAT_0093 >= 2)
+			DAT_0093 = (undefined1)((byte)DAT_0093 - 2);
+		else
+			DAT_0093 = 0;
+	}
+	DAT_00be = 1;
+}
+
+/*
  * player_level_clamp_x_2e3f - guest $2E3F..$2E68.
  * STZ $11; if Xhi!=0 force X=0 then min; if $62==0 clamp Xlo<=$8C;
  * always clamp Xlo>=$06. (Y/camera follow $2E69+ still open.)
@@ -4169,7 +4263,8 @@ static void player_level_clamp_x_2e3f(void)
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte xlo;
 
-	g_ram[0x11] = 0; /* STZ $11 */
+	g_ram[0x11] = 0; /* STZ $11 - clear prior fire-arm */
+	DAT_0011 = 0;
 
 	if(obj[8] != 0) {
 		/* X outside low page - clear word, then min-clamp to $06 */
@@ -4221,7 +4316,7 @@ static void player_dock_clamps_747c(void)
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
- * Mode word +5/+6 from $B1; fire/camera $2E69+ still open.
+ * Mode word +5/+6 from $B1; A/B combat ZP (shield/fire); camera $2E69+ open.
  */
 void ai_player_7402(void)
 {
@@ -4236,6 +4331,7 @@ void ai_player_7402(void)
 	FUN_2dc1();
 	player_dock_clamps_747c();
 	player_apply_tilt_mode_word();
+	player_ab_combat_tick();
 }
 
 /*
@@ -5299,6 +5395,8 @@ void goz_sync_from_ram(void)
 	DAT_000b = (char)g_ram[0x0b];
 	DAT_000e = (char)g_ram[0x0e];
 	DAT_0010 = g_ram[0x10];
+	DAT_0011 = g_ram[0x11];
+	DAT_0012 = g_ram[0x12];
 	DAT_0013 = g_ram[0x13];
 	DAT_0014 = g_ram[0x14];
 	DAT_001b = g_ram[0x1b];
@@ -5325,6 +5423,9 @@ void goz_sync_from_ram(void)
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
 	DAT_009a = (char)g_ram[0x9a];
+	DAT_00ae = g_ram[0xae];
+	DAT_00be = g_ram[0xbe];
+	DAT_0093 = g_ram[0x93];
 	DAT_00b1 = g_ram[0xb1];
 	DAT_00b2 = g_ram[0xb2];
 	DAT_00b3 = g_ram[0xb3];
@@ -5365,6 +5466,8 @@ void goz_sync_to_ram(void)
 	g_ram[0x0b] = (byte)DAT_000b;
 	g_ram[0x0e] = (byte)DAT_000e;
 	g_ram[0x10] = DAT_0010;
+	g_ram[0x11] = DAT_0011;
+	g_ram[0x12] = DAT_0012;
 	g_ram[0x13] = DAT_0013;
 	g_ram[0x14] = DAT_0014;
 	g_ram[0x1b] = (byte)DAT_001b;
@@ -5391,6 +5494,9 @@ void goz_sync_to_ram(void)
 	g_ram[0x8b] = (byte)DAT_008b;
 	g_ram[0x9a] = (byte)DAT_009a;
 	g_ram[0xa3] = DAT_00a3;
+	g_ram[0xae] = (byte)DAT_00ae;
+	g_ram[0xbe] = DAT_00be;
+	g_ram[0x93] = (byte)DAT_0093;
 	g_ram[0xb1] = DAT_00b1;
 	g_ram[0xb2] = DAT_00b2;
 	g_ram[0xb3] = (byte)DAT_00b3;

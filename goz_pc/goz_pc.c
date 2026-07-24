@@ -10,6 +10,15 @@ typedef unsigned short ushort;
 extern byte g_ram[0x10000];
 extern byte DAT_fcb0;
 extern byte DAT_fcb1;
+extern byte DAT_0011; /* fire armed */
+extern byte DAT_0012; /* fire ROF */
+extern char DAT_0067; /* damage stage */
+extern byte DAT_0068; /* (FCB0^FF)&3 */
+extern byte DAT_00ae; /* shield energy */
+extern byte DAT_00be; /* shield active */
+extern char DAT_0013;
+extern char DAT_001b;
+extern char DAT_0062;
 int goz_load_dump(const char *path);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
@@ -203,9 +212,12 @@ static void log_player_xy(ushort pl, int sx, int sy)
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
 	if((g_frame & 15) == 0) {
 		fprintf(stderr,
-			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X mode=%04X\n",
+			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X mode=%04X "
+			"68=%02X AE=%02X BE=%u 11=%u 12=%02X\n",
 			g_frame, pl, x, y, sx, sy, DAT_fcb0, g_ram[0xc8],
-			(unsigned)(g_ram[pl + 5] | (g_ram[pl + 6] << 8)));
+			(unsigned)(g_ram[pl + 5] | (g_ram[pl + 6] << 8)),
+			DAT_0068, (unsigned)DAT_00ae, (unsigned)DAT_00be,
+			(unsigned)DAT_0011, DAT_0012);
 	}
 }
 
@@ -253,6 +265,56 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 	SDL_RenderFillRect(g_renderer, &r);
 	SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
 	SDL_RenderDrawRect(g_renderer, &r);
+
+	/* Debug: shield ring when $BE==1. */
+	if(DAT_00be != 0) {
+		SDL_Rect ring;
+		ring.x = sx - 10;
+		ring.y = sy - 8;
+		ring.w = 20;
+		ring.h = 16;
+		SDL_SetRenderDrawColor(g_renderer, 255, 255, 120, 255);
+		SDL_RenderDrawRect(g_renderer, &ring);
+		ring.x += 1; ring.y += 1; ring.w -= 2; ring.h -= 2;
+		SDL_RenderDrawRect(g_renderer, &ring);
+	}
+
+	/* Debug: B-hold laser cue ($68==1, $67!=2, not dock/death). */
+	if(((DAT_0068 & 3) == 1) && (DAT_0067 != 2) &&
+		(DAT_0062 == 0) && (DAT_0013 == 0) && (DAT_001b == 0)) {
+		SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
+		/* After axis mirror, ship faces screen-right -- laser that way. */
+		SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
+		SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
+	}
+
+	/* Debug: fire-arm flash when $11 set this frame. */
+	if(DAT_0011 != 0) {
+		SDL_Rect bolt;
+		bolt.x = sx + 12;
+		bolt.y = sy - 2;
+		bolt.w = 10;
+		bolt.h = 4;
+		SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
+		SDL_RenderFillRect(g_renderer, &bolt);
+	}
+
+	/* Debug: shield energy bar (top-left). */
+	{
+		int ew = (int)DAT_00ae * 40 / 0xF0;
+		SDL_Rect bg, fg;
+		if(ew < 0) ew = 0;
+		if(ew > 40) ew = 40;
+		bg.x = 2; bg.y = 2; bg.w = 42; bg.h = 5;
+		fg.x = 3; fg.y = 3; fg.w = ew; fg.h = 3;
+		SDL_SetRenderDrawColor(g_renderer, 40, 40, 40, 255);
+		SDL_RenderFillRect(g_renderer, &bg);
+		if(DAT_00be != 0)
+			SDL_SetRenderDrawColor(g_renderer, 255, 220, 60, 255);
+		else
+			SDL_SetRenderDrawColor(g_renderer, 80, 180, 255, 255);
+		SDL_RenderFillRect(g_renderer, &fg);
+	}
 }
 
 void main_loop(void)
