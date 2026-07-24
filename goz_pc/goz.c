@@ -536,6 +536,8 @@ void FUN_23ba(byte param_1);
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
+static void player_level_clamp_x_2e3f(void);
+static void player_dock_clamps_747c(void);
 void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
@@ -4053,11 +4055,11 @@ void FUN_23ba(byte param_1)
 
 
 /*
- * FUN_2dc1 - player tilt / joy apply (guest $2DC1..~$2E3E).
+ * FUN_2dc1 - player tilt / joy apply (guest $2DC1..~$2E68 X clamps).
  * Reads $FCB0 (unless $14!=0), indexes $2FE4->$CD, sets tilt row $B1,
  * calls apply_joy_step ($2FC5) ($CC+1) times, ramps $23 (saturate;
  * clear only on idle/skip), applies knock $1E/$1F, $68=(FCB0^$FF)&3,
- * edge bits into $B3/$B4.
+ * edge bits into $B3/$B4, then level X clamp @$2E3F ($06..$8C).
  */
 void FUN_2dc1(void)
 {
@@ -4134,12 +4136,74 @@ void FUN_2dc1(void)
 		DAT_00b3 = (undefined1)inv;
 		DAT_00b4 = (undefined1)(((inv ^ prev) ^ 0xFF) | inv);
 	}
+
+	/* Guest $2E3F..$2E68 - level X clamps (continues $2DC1). */
+	player_level_clamp_x_2e3f();
+}
+
+/*
+ * player_level_clamp_x_2e3f - guest $2E3F..$2E68.
+ * STZ $11; if Xhi!=0 force X=0 then min; if $62==0 clamp Xlo<=$8C;
+ * always clamp Xlo>=$06. (Y/camera follow $2E69+ still open.)
+ */
+static void player_level_clamp_x_2e3f(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte xlo;
+
+	g_ram[0x11] = 0; /* STZ $11 */
+
+	if(obj[8] != 0) {
+		/* X outside low page - clear word, then min-clamp to $06 */
+		obj[8] = 0;
+		obj[7] = 0;
+	}
+	else if(DAT_0062 == 0) {
+		/* Level only: max X lo = $8C (Left = +X wall) */
+		if(obj[7] >= 0x8C)
+			obj[7] = 0x8C;
+	}
+	xlo = obj[7];
+	if(xlo < 0x06)
+		obj[7] = 0x06;
+}
+
+/*
+ * player_dock_clamps_747c - guest $747C..$74AB when $62!=0.
+ * Y in [$8A,$89]; Xlo >= $8B; if Xlo>=$8C set exit flags $85/$1C.
+ */
+static void player_dock_clamps_747c(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte ylo;
+	byte xlo;
+
+	if(DAT_0062 == 0)
+		return;
+
+	ylo = obj[9];
+	if(ylo >= (byte)DAT_0089)
+		obj[9] = (byte)DAT_0089;
+	ylo = obj[9];
+	if(ylo < (byte)DAT_008a)
+		obj[9] = (byte)DAT_008a;
+
+	xlo = obj[7];
+	if(xlo < (byte)DAT_008b) {
+		obj[7] = (byte)DAT_008b;
+		xlo = obj[7];
+	}
+	if(xlo >= 0x8C) {
+		DAT_0085 = 1;
+		DAT_001c = 1;
+	}
 }
 
 /*
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
- * Overlay (anim/fire/clamps after $2E3F) still open.
+ * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
+ * Fire/mode/$2E69 camera still open.
  */
 void ai_player_7402(void)
 {
@@ -4152,6 +4216,7 @@ void ai_player_7402(void)
 	if(DAT_009a != 0)
 		return;
 	FUN_2dc1();
+	player_dock_clamps_747c();
 }
 
 /*
@@ -5236,6 +5301,10 @@ void goz_sync_from_ram(void)
 	DAT_0068 = g_ram[0x68];
 	DAT_0082 = (char)g_ram[0x82];
 	DAT_0084 = (char)g_ram[0x84];
+	DAT_0085 = (char)g_ram[0x85];
+	DAT_0089 = g_ram[0x89];
+	DAT_008a = g_ram[0x8a];
+	DAT_008b = g_ram[0x8b];
 	DAT_009a = (char)g_ram[0x9a];
 	DAT_00b1 = g_ram[0xb1];
 	DAT_00b2 = g_ram[0xb2];
@@ -5297,6 +5366,10 @@ void goz_sync_to_ram(void)
 	g_ram[0x68] = DAT_0068;
 	g_ram[0x82] = (byte)DAT_0082;
 	g_ram[0x84] = (byte)DAT_0084;
+	g_ram[0x85] = (byte)DAT_0085;
+	g_ram[0x89] = (byte)DAT_0089;
+	g_ram[0x8a] = (byte)DAT_008a;
+	g_ram[0x8b] = (byte)DAT_008b;
 	g_ram[0x9a] = (byte)DAT_009a;
 	g_ram[0xa3] = DAT_00a3;
 	g_ram[0xb1] = DAT_00b1;
