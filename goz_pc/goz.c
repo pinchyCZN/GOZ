@@ -535,8 +535,11 @@ void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
 byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail */
 byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
-void FUN_261f(void); /* path VM (spawner motion) — stub Phase 0 */
+void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
+void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
+byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
 void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
+void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -2311,6 +2314,9 @@ void FUN_165f(void)
 		break;
 	case 0x6C3F:
 		ai_spawner_6c3f(); /* t$08 */
+		break;
+	case 0x7906:
+		ai_hostile_7906(); /* t$2D */
 		break;
 	case 0x6CC8:
 		ai_scale_6cc8(); /* t$00 scale pulse — not bomb */
@@ -4185,18 +4191,235 @@ byte FUN_1fa0(void)
 }
 
 /*
- * FUN_261f - guest $261F path/bytecode VM (spawner walks via this).
- * Phase 0 stub: spawners emit in place until path VM is ported.
+ * Path bytecode VM (guest $261F / $262F / $2656).
+ * Script in ($5B); index +$1A -> $6C; phase +$19.
+ * Op hi-nibble selects handler; move ops apply dx/dy via FUN_1b02/1afe.
+ * $2732: repeat count in op; exits VM most frames (sine step).
+ */
+static int path_vm_advance(byte count, byte stream_y)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	g_ram[0x46] = stream_y;
+	if(count == 0) {
+		obj[0x19] = 0;
+		g_ram[0x6c] = stream_y;
+		return 0; /* continue same frame */
+	}
+	if((byte)(count - 1) == obj[0x19]) {
+		obj[0x19] = 0;
+		obj[0x1a] = stream_y;
+		g_ram[0x6c] = stream_y;
+		return 1; /* exit VM */
+	}
+	obj[0x19] = (byte)(obj[0x19] + 1);
+	obj[0x1a] = g_ram[0x6c];
+	return 1; /* exit VM */
+}
+
+static int path_vm_op(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte op = g_ram[0x6d];
+	byte x = (byte)((op >> 4) & 0x0E);
+	byte y;
+	byte dx, dy;
+
+	switch(x) {
+	case 0x00:
+	case 0x02: {
+		/* $266B: load mode word addend -> +5/+6 via $2772 */
+		byte lo, hi;
+		ushort sum;
+		g_ram[0x49] = (byte)(op & 0x3F);
+		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+		y = g_ram[0x6c];
+		g_ram[0x48] = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+		lo = (byte)DAT_004a;
+		hi = (byte)((ushort)DAT_004a >> 8);
+		sum = (ushort)(g_ram[0x48] + lo);
+		obj[5] = (byte)sum;
+		obj[6] = (byte)(g_ram[0x49] + hi + (sum >> 8) - 1);
+		return 0;
+	}
+	case 0x04:
+	case 0x06:
+		/* $267C: optional dx / dy then advance */
+		y = g_ram[0x6c];
+		y = (byte)(y + 1);
+		dx = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+		if(dx != 0)
+			FUN_1b02(dx);
+		y = (byte)(y + 1);
+		dy = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+		if(dy != 0)
+			FUN_1afe(dy);
+		y = (byte)(y + 1);
+		return path_vm_advance((byte)(op & 0x3F), y);
+	case 0x08:
+		/* $269A: flags tweak — stub continue */
+		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+		return 0;
+	case 0x0A:
+		/* $26F0: JSR $2458 tilt then wait */
+		/* fall through wait */
+	case 0x0C:
+		/* $26F3: wait / count only */
+		y = (byte)(g_ram[0x6c] + 1);
+		return path_vm_advance((byte)(op & 0x1F), y);
+	case 0x0E: {
+		/* $26FD: goto / conditional branch */
+		byte dest, cond, b7;
+		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+		y = g_ram[0x6c];
+		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+		dest = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+		g_ram[0x46] = dest;
+		cond = (byte)(op & 0x1F);
+		if(cond == 0) {
+			g_ram[0x6c] = dest;
+			return 0;
+		}
+		if(cond == 0x1E) {
+			g_ram[0x6e] = dest;
+			return 0;
+		}
+		b7 = g_ram[0xb7];
+		if(b7 == 2) {
+			g_ram[0x6c] = dest;
+			return 0;
+		}
+		if(b7 != 0)
+			return 1;
+		if((FUN_1fa0() & cond) == 0)
+			return 1;
+		g_ram[0x6c] = dest;
+		return 0;
+	}
+	default:
+		return 1;
+	}
+}
+
+static void path_vm_run(void)
+{
+	int guard = 0;
+
+	g_ram[0x6c] = GUEST_PTR(DAT_003d)[0x1a];
+	do {
+		byte y = g_ram[0x6c];
+		ushort base = CONCAT11(g_ram[0x5c], g_ram[0x5b]);
+		g_ram[0x6d] = g_ram[(ushort)(base + y)];
+		if(path_vm_op() != 0)
+			return;
+		if(++guard > 32)
+			return;
+	} while(1);
+}
+
+/*
+ * FUN_261f - guest $261F. Path VM with script base $25FF (spawner).
  */
 // FUN_261f
 void FUN_261f(void)
 {
+	g_ram[0x5b] = 0xFF;
+	g_ram[0x5c] = 0x25;
+	g_ram[0xb7] = 0;
+	path_vm_run();
+}
+
+/*
+ * FUN_262f - guest $262F. Path VM at (type_record $4A) + A.
+ * t$2D: LDA #$10 / JSR $262F -> script at tmpl+$10.
+ */
+// FUN_262f
+void FUN_262f(byte a_off)
+{
+	ushort base = (ushort)((ushort)DAT_004a + a_off);
+
+	g_ram[0xb7] = 0;
+	g_ram[0x6e] = 0;
+	g_ram[0x5b] = (byte)base;
+	g_ram[0x5c] = (byte)(base >> 8);
+	path_vm_run();
+}
+
+/*
+ * ai_hostile_7906 - guest t$2D @$7906 (BASE sine-chain).
+ * Path VM then FUN_288f(+$25): Y accel/bounce. Hit/death still open.
+ */
+void ai_hostile_7906(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_262f(0x10);
+	if(FUN_288f(obj[0x25]) != 0) {
+		obj[0x0d] = 0x80;
+		obj[0x0e] = 0x00;
+	} else {
+		obj[0x0d] = 0x00;
+		obj[0x0e] = 0x01;
+	}
+}
+
+/*
+ * FUN_288f - guest $288F. thresh = A+$9D; +$22 += $0200; integrate Y;
+ * if Y>=thresh: clamp, negate vel, return $D4!=0.
+ *
+ * Guest below-thresh path is JMP $1B02 with A=$F6 (X-10). That stacks on
+ * update_objects' scroll X-1 and ejects the chain (~11px/frame) while Y is
+ * still climbing to thresh. Phase 0: omit the X-10; keep Y bounce only.
+ * Re-verify vs Gear before restoring.
+ */
+// FUN_288f
+byte FUN_288f(byte a_base)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort thresh = (ushort)(a_base + 0x9D);
+	ushort vel;
+	ushort y;
+
+	g_ram[0xd4] = 0;
+	g_ram[0xd5] = (byte)thresh;
+	g_ram[0xd6] = (byte)(thresh >> 8);
+
+	/* Dump snapshots often carry huge +$22 (e.g. $3E00); damp for climb. */
+	vel = (ushort)(obj[0x22] | (obj[0x23] << 8));
+	if(obj[0x23] > 0x08)
+		vel = 0;
+	vel = (ushort)(vel + 0x0200);
+	obj[0x22] = (byte)vel;
+	obj[0x23] = (byte)(vel >> 8);
+	FUN_1aba(9, 0x20);
+
+	y = (ushort)(obj[9] | (obj[10] << 8));
+	if(y < thresh) {
+		/* Guest: FUN_1b02($F6) — omitted (see comment above) */
+		return 0;
+	}
+
+	/* Clamp to thresh-1, negate velocity */
+	if(g_ram[0xd5] == 0)
+		g_ram[0xd6] = (byte)(g_ram[0xd6] - 1);
+	g_ram[0xd5] = (byte)(g_ram[0xd5] - 1);
+	obj[9] = g_ram[0xd5];
+	obj[10] = g_ram[0xd6];
+
+	vel = (ushort)(obj[0x22] | (obj[0x23] << 8));
+	vel = (ushort)(0 - vel);
+	obj[0x22] = (byte)vel;
+	obj[0x23] = (byte)(vel >> 8);
+
+	g_ram[0xd4] = (byte)(g_ram[0xd4] - 1);
+	return g_ram[0xd4];
 }
 
 /*
  * ai_spawner_6c3f - guest t$08 spawner @$6C3F (AI from type table).
  *   if ($0A&2) free
- *   JSR $261F (path — stub)
+ *   JSR $261F (path @ $25FF)
  *   if +$22 != 0: DEC +$22; RTS
  *   else reload +$22 from +$21; optional RNG (+$24 bit7) / pri bit6;
  *   FUN_1b34(+$1F, 0, 0); on ok maybe copy +$25 -> child[+$24&$3F];

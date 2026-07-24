@@ -1186,6 +1186,15 @@ PIN (Phase 0 stress / type 20 cart load):
   (FUN_3420 + place). FUN_1fa0 PRNG. FUN_261f path VM stub (emit in place).
   Dump has 1x t$08@$470E (+1F=$2D, +21/+22 period, +20/+23 emit cap).
   Debug draw: magenta outline=spawner, lime=t$2D. Next: t$2D AI $7906.
+2026-07 t$2D unfreeze + path VM:
+  Magenta = t$08 spawner (not solo ship). Lime = t$2D chain (were scroll-only).
+  FUN_262f/261f path VM + FUN_288f (Y bounce thresh A+$9D, X+=$F6) +
+  ai_hostile_7906. Spawner also runs $261F @$25FF (vertical walk).
+  Hit/death on $7906 still open.
+2026-07 hostile X too fast:
+  Not double scroll — stacked deltas: update_objects X-1 PLUS guest $288F
+  below-thresh X+=$F6 (-10)/frame while Y climbs to thresh (~11x frozen).
+  Phase 0: omit $F6 nudge; damp dump vel hi>$08. Magenta bob = path dy.
 2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
   Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
   +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -
