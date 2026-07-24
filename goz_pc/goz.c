@@ -242,8 +242,14 @@ char DAT_00e5;
 byte DAT_006f;
 undefined1 DAT_00df; /* bonus-life flash; dock lives draw DEX while nonzero */
 undefined1 DAT_00b0;
+byte DAT_00b1; /* tilt row 0/1/2 from FSM $2DC1 */
+byte DAT_00b2; /* copy of $B1 */
 undefined1 DAT_00b3;
 undefined1 DAT_00b4;
+byte DAT_0023; /* tilt accel phase (+=2, wrap >=$1E) */
+byte DAT_00cc; /* apply_joy_step loop count ($23>>2) */
+byte DAT_00cd; /* joy direction index 0..7 from $2FE4 */
+byte DAT_0014; /* nonzero → skip joy→tilt in $2DC1 */
 byte DAT_0068;
 undefined1 DAT_00b9;
 undefined1 DAT_0093;
@@ -528,6 +534,8 @@ void FUN_23a1(void);
 void FUN_23b6(byte param_1);
 void FUN_23ba(byte param_1);
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
+void FUN_2dc1(void); /* player tilt / joy → steps + $68 */
+void ai_player_7402(void); /* guest player AI entry $7402 */
 void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
@@ -2253,13 +2261,13 @@ void update_objects(void)
 void FUN_165f(void)
 
 {
-	// WARNING: Could not recover jumptable at 0x165f. Too many branches
-	// WARNING: Treating indirect jump as call
-	/* Guest JMP (DAT_002d) — map 6502 addr to C when targets are known */
-	// (*DAT_002d)();
+	/* Guest JMP (DAT_002d) — map 6502 AI addr to C. */
 	switch(DAT_002d) {
+	case 0x7402:
+		ai_player_7402();
+		break;
 	default:
-		/* TODO: add case 0x....: FUN_....(); break; */
+		/* Hostile / scenery AI not wired yet. */
 		break;
 	}
 	return;
@@ -4039,6 +4047,108 @@ void FUN_23ba(byte param_1)
 
 
 /*
+ * FUN_2dc1 — player tilt / joy apply (guest $2DC1..~$2E3E).
+ * Reads $FCB0 (unless $14≠0), indexes $2FE4→$CD, sets tilt row $B1,
+ * calls apply_joy_step ($2FC5) ($CC+1) times, ramps $23 (saturate;
+ * clear only on idle/skip), applies knock $1E/$1F, $68=(FCB0^$FF)&3,
+ * edge bits into $B3/$B4.
+ */
+void FUN_2dc1(void)
+{
+	static const byte tab_2fe4[16] = {
+		0xFF, 0x06, 0x02, 0xFF, 0x00, 0x07, 0x01, 0xFF,
+		0x04, 0x05, 0x03, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF
+	};
+	static const char tab_2fdc[8] = {
+		-1, -1, 0, 1, 1, 1, 0, -1
+	};
+	byte y;
+	byte cd;
+	char step;
+	byte joy;
+	byte inv;
+
+	DAT_00b1 = 0;
+	DAT_00b2 = 0;
+	DAT_00cc = (byte)(DAT_0023 >> 2);
+
+	if(DAT_0014 == 0) {
+		joy = DAT_fcb0;
+		y = (byte)((joy >> 4) & 0x0F);
+		if(DAT_001c != 0)
+			y = 2;
+		cd = tab_2fe4[y & 0x0F];
+		if(cd != 0xFF) {
+			DAT_00cd = cd;
+			step = tab_2fdc[cd & 7];
+			if(step != 0) {
+				if(step < 0)
+					DAT_00b1 = (byte)(DAT_00b1 + 1);
+				DAT_00b1 = (byte)(DAT_00b1 + 1);
+			}
+			DAT_00b2 = DAT_00b1;
+			/* ($CC+1) steps; CC=0 → one call */
+			for(;;) {
+				FUN_2fc5(DAT_00cd);
+				DAT_00cc = (byte)(DAT_00cc - 1);
+				if((char)DAT_00cc < 0)
+					break;
+			}
+			/* Guest: INA INA; CMP #$1E; BCS skip store — saturate, no wrap */
+			{
+				byte n23 = (byte)(DAT_0023 + 2);
+				if(n23 < 0x1E)
+					DAT_0023 = n23;
+			}
+		}
+		else {
+			DAT_0023 = 0; /* idle / invalid nibble → $2E0D */
+		}
+	}
+	else {
+		DAT_0023 = 0; /* $14≠0 → $2E0D */
+	}
+
+	/* Knock impulses once */
+	if(DAT_001e != 0)
+		FUN_1b02((byte)DAT_001e);
+	if(DAT_001f != 0)
+		FUN_1afe((byte)DAT_001f);
+	DAT_001e = 0;
+	DAT_001f = 0;
+
+	DAT_0068 = 0xFF;
+	joy = DAT_fcb0;
+	inv = (byte)(joy ^ 0xFF);
+	DAT_0068 = (byte)(inv & 3);
+	DAT_0046 = (undefined1)inv;
+	/* $B3/$B4 edge detect from inverted joy (guest $2E34..) */
+	{
+		byte prev = (byte)DAT_00b3;
+		DAT_00b3 = (undefined1)inv;
+		DAT_00b4 = (undefined1)(((inv ^ prev) ^ 0xFF) | inv);
+	}
+}
+
+/*
+ * ai_player_7402 — guest $7402 (minimal): keep-alive $65, undo auto
+ * scroll −1 from update_objects, then tilt FSM when $13/$9A clear.
+ * Overlay (anim/fire/clamps after $2E3F) still open.
+ */
+void ai_player_7402(void)
+{
+	DAT_0065 = (char)(DAT_0065 + 1); /* INC $65 — skip cull when set */
+	/* Same gate as update_objects’ −1 scroll: net 0 for player */
+	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
+		FUN_1b02(1);
+	if(DAT_0013 != 0)
+		return;
+	if(DAT_009a != 0)
+		return;
+	FUN_2dc1();
+}
+
+/*
  * FUN_2fc5 / apply_joy_step — apply one joy-index step to current obj ($3D).
  *
  * Guest $2FC5 (Gear): PHA TAX; LDA $2FD4,X; JSR $1B02; PLX;
@@ -5060,17 +5170,28 @@ void goz_sync_from_ram(void)
 	DAT_000a = g_ram[0x0a];
 	DAT_0010 = g_ram[0x10];
 	DAT_0013 = g_ram[0x13];
+	DAT_0014 = g_ram[0x14];
 	DAT_001b = g_ram[0x1b];
+	DAT_001c = (char)g_ram[0x1c];
+	DAT_001e = (char)g_ram[0x1e];
+	DAT_001f = (char)g_ram[0x1f];
+	DAT_0023 = g_ram[0x23];
 	DAT_002f = g_ram[0x2f];
 	DAT_0036 = g_ram[0x36];
 	DAT_005a = (char)g_ram[0x5a];
 	DAT_0061 = (char)g_ram[0x61];
 	DAT_0062 = (char)g_ram[0x62];
 	DAT_0064 = (char)g_ram[0x64];
+	DAT_0065 = (char)g_ram[0x65];
 	DAT_0067 = (char)g_ram[0x67];
 	DAT_0068 = g_ram[0x68];
 	DAT_0082 = (char)g_ram[0x82];
 	DAT_0084 = (char)g_ram[0x84];
+	DAT_009a = (char)g_ram[0x9a];
+	DAT_00b1 = g_ram[0xb1];
+	DAT_00b2 = g_ram[0xb2];
+	DAT_00b3 = g_ram[0xb3];
+	DAT_00b4 = g_ram[0xb4];
 	DAT_00bd = g_ram[0xbd];
 	DAT_00c8 = g_ram[0xc8];
 	DAT_00c9 = (char)g_ram[0xc9];
@@ -5102,17 +5223,28 @@ void goz_sync_to_ram(void)
 	g_ram[0x0a] = DAT_000a;
 	g_ram[0x10] = DAT_0010;
 	g_ram[0x13] = DAT_0013;
+	g_ram[0x14] = DAT_0014;
 	g_ram[0x1b] = (byte)DAT_001b;
+	g_ram[0x1c] = (byte)DAT_001c;
+	g_ram[0x1e] = (byte)DAT_001e;
+	g_ram[0x1f] = (byte)DAT_001f;
+	g_ram[0x23] = DAT_0023;
 	g_ram[0x2f] = DAT_002f;
 	g_ram[0x36] = DAT_0036;
 	g_ram[0x5a] = (byte)DAT_005a;
 	g_ram[0x61] = (byte)DAT_0061;
 	g_ram[0x62] = (byte)DAT_0062;
 	g_ram[0x64] = (byte)DAT_0064;
+	g_ram[0x65] = (byte)DAT_0065;
 	g_ram[0x67] = (byte)DAT_0067;
 	g_ram[0x68] = DAT_0068;
 	g_ram[0x82] = (byte)DAT_0082;
 	g_ram[0x84] = (byte)DAT_0084;
+	g_ram[0x9a] = (byte)DAT_009a;
+	g_ram[0xb1] = DAT_00b1;
+	g_ram[0xb2] = DAT_00b2;
+	g_ram[0xb3] = (byte)DAT_00b3;
+	g_ram[0xb4] = (byte)DAT_00b4;
 	g_ram[0xbd] = DAT_00bd;
 	g_ram[0xc8] = DAT_00c8;
 	g_ram[0xc9] = (byte)DAT_00c9;

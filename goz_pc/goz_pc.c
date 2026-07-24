@@ -8,11 +8,26 @@ typedef unsigned short ushort;
 
 /* From goz.c */
 extern byte g_ram[0x10000];
+extern byte DAT_fcb0;
+extern byte DAT_fcb1;
 int goz_load_dump(const char *path);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
+
+/*
+ * Suzy JOYSTICK ($FCB0) ? inverted active-low on hardware; game code
+ * usually sees the post-read form used in poll_input comments:
+ *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
+ *   OPT2=$04 OPT1=$08  (leave clear ? pause/menu paths can hang Phase 0)
+ */
+#define JOY_UP    0x80
+#define JOY_DOWN  0x40
+#define JOY_LEFT  0x20
+#define JOY_RIGHT 0x10
+#define JOY_A     0x01
+#define JOY_B     0x02
 
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
@@ -28,11 +43,6 @@ static HWND sdl_hwnd(void)
 	return info.info.win.window;
 }
 
-/*
- * Console+SDL same process: Alt-Tab from the console back to the game
- * often leaves Win32 foreground on the SDL HWND but keyboard focus on
- * the console, so SDL_KEYDOWN never fires. Reclaim focus when needed.
- */
 static void reclaim_keyboard_focus(void)
 {
 	HWND hwnd = sdl_hwnd();
@@ -47,6 +57,34 @@ static void reclaim_keyboard_focus(void)
 	}
 }
 
+/* Map PC keys -> DAT_fcb0 / g_ram[$FCB0]. Call after goz_sync_from_ram. */
+static void apply_sdl_joystick(void)
+{
+	const Uint8 *ks;
+	byte joy = 0;
+
+	ks = SDL_GetKeyboardState(NULL);
+	if(ks[SDL_SCANCODE_UP] || ks[SDL_SCANCODE_W])
+		joy |= JOY_UP;
+	if(ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S])
+		joy |= JOY_DOWN;
+	if(ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A])
+		joy |= JOY_LEFT;
+	if(ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D])
+		joy |= JOY_RIGHT;
+	/* Lynx A/B: Z/X or J/K or Ctrl/Alt */
+	if(ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_J] || ks[SDL_SCANCODE_LCTRL])
+		joy |= JOY_A;
+	if(ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_K] || ks[SDL_SCANCODE_LALT])
+		joy |= JOY_B;
+
+	DAT_fcb0 = joy;
+	g_ram[0xfcb0] = joy;
+	/* Keep option line idle unless we intentionally map pause later. */
+	DAT_fcb1 = 0;
+	g_ram[0xfcb1] = 0;
+}
+
 int window_init(void)
 {
 	if(SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -54,7 +92,6 @@ int window_init(void)
 		return -1;
 	}
 
-	/* Prefer raw keyboard messages to the game window over IME/console quirks. */
 	SDL_SetHint(SDL_HINT_IME_INTERNAL_EDITING, "0");
 
 	g_window = SDL_CreateWindow(
@@ -94,8 +131,8 @@ static void log_player_xy(void)
 	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
 	if((g_frame & 15) == 0) {
-		fprintf(stderr, "[frame %u] player@%04X xy=%04X,%04X stage=%02X\n",
-			g_frame, pl, x, y, g_ram[0x2f]);
+		fprintf(stderr, "[frame %u] player@%04X xy=%04X,%04X joy=%02X stage=%02X\n",
+			g_frame, pl, x, y, DAT_fcb0, g_ram[0x2f]);
 	}
 }
 
@@ -107,7 +144,6 @@ void main_loop(void)
 	while(running) {
 		reclaim_keyboard_focus();
 
-		/* Poll before game tick so Esc still works if a frame hangs. */
 		while(SDL_PollEvent(&ev)) {
 			if(ev.type == SDL_QUIT)
 				running = 0;
@@ -122,7 +158,6 @@ void main_loop(void)
 			}
 		}
 
-		/* Fallback: Esc via Win32 when our HWND is foreground (SDL miss). */
 		{
 			HWND hwnd = sdl_hwnd();
 			if(hwnd && GetForegroundWindow() == hwnd &&
@@ -141,12 +176,13 @@ void main_loop(void)
 		}
 
 		goz_sync_from_ram();
+		apply_sdl_joystick();
 		main_loop_frame();
 		goz_sync_to_ram();
 		log_player_xy();
 		g_frame++;
 
-		SDL_Delay(16); /* ~60 Hz */
+		SDL_Delay(16);
 	}
 
 	if(g_renderer) {
@@ -173,7 +209,8 @@ int main(int argc, char *argv[])
 	if(window_init() != 0)
 		return 1;
 
-	fprintf(stderr, "Phase0: dump loaded, entering frame loop (Esc or quit to exit)\n");
+	fprintf(stderr,
+		"Phase0: dump loaded. Arrows/WASD move bits, Z/J=A X/K=B, Esc quit\n");
 	main_loop();
 	return 0;
 }
