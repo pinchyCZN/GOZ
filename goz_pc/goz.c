@@ -276,6 +276,7 @@ byte DAT_00be; /* ZP $BE shield active (1 while A-only sustain) */
 byte DAT_0011; /* fire armed this frame (STZ @$2E3F; set @$21C6) */
 byte DAT_0012; /* fire ROF cooldown (8->0 @$21AA) */
 byte DAT_006b;
+byte DAT_006a; /* FUN_1FFF hit class / scratch */
 char DAT_0064;
 ushort DAT_0030;
 byte DAT_004c;
@@ -545,6 +546,9 @@ void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
 void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
+void ai_death_6744(void); /* guest t$0B death FX AI $6744 */
+byte FUN_1fff(void); /* laser/projectile hit vs ($3D); 1=SEC hit */
+byte FUN_2289(void); /* hostile vs player bump; 1=SEC damaged */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -2172,7 +2176,9 @@ void FUN_129d(byte param_1)
 	}
 	g_ram[(ushort)(DAT_0039 + 5)] = (&DAT_14dc)[param_1];
 	g_ram[(ushort)(DAT_0039 + 6)] = (&DAT_14e7)[param_1];
-	DAT_0039 = *(undefined2 *)(DAT_0039 + 3);
+	/* DAT_0039 is guest addr into g_ram, not a host pointer */
+	DAT_0039 = (ushort)(g_ram[(ushort)(DAT_0039 + 3)] |
+	                    ((ushort)g_ram[(ushort)(DAT_0039 + 4)] << 8));
 	return;
 }
 
@@ -2183,7 +2189,8 @@ void FUN_12a7(void)
 {
 	g_ram[(ushort)(DAT_0039 + 5)] = DAT_14e6;
 	g_ram[(ushort)(DAT_0039 + 6)] = DAT_14f1;
-	DAT_0039 = *(undefined2 *)(DAT_0039 + 3);
+	DAT_0039 = (ushort)(g_ram[(ushort)(DAT_0039 + 3)] |
+	                    ((ushort)g_ram[(ushort)(DAT_0039 + 4)] << 8));
 	return;
 }
 
@@ -2339,6 +2346,9 @@ void FUN_165f(void)
 		break;
 	case 0x7906:
 		ai_hostile_7906(); /* t$2D */
+		break;
+	case 0x6744:
+		ai_death_6744(); /* t$0B death FX */
 		break;
 	case 0x6CC8:
 		ai_scale_6cc8(); /* t$00 scale pulse — not bomb */
@@ -4481,20 +4491,190 @@ void FUN_262f(byte a_off)
 
 /*
  * ai_hostile_7906 - guest t$2D @$7906 (BASE sine-chain).
- * Path VM then FUN_288f(+$25): Y accel/bounce. Hit/death still open.
+ * Path VM, FUN_288f bounce/scale, FUN_2289 (player bump), palette $32ED[+24],
+ * PHA score $32F1[+24], FUN_1FFF; on hit: FUN_2269 / FUN_3058 / FUN_1f93
+ * (or FUN_35f7 if FX alloc fails).
  */
 void ai_hostile_7906(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte idx;
+	byte score;
 
 	FUN_262f(0x10);
 	if(FUN_288f(obj[0x25]) != 0) {
+		FUN_1cad(4);
 		obj[0x0d] = 0x80;
 		obj[0x0e] = 0x00;
 	} else {
 		obj[0x0d] = 0x00;
 		obj[0x0e] = 0x01;
 	}
+
+	FUN_2289();
+
+	idx = obj[0x24];
+	obj[0x0f] = g_ram[(ushort)(0x32ED + idx)];
+	score = g_ram[(ushort)(0x32F1 + idx)];
+	if(FUN_1fff() == 0)
+		return; /* miss */
+
+	FUN_2269(score);
+	if(FUN_3058() != 0) {
+		FUN_35f7();
+		return;
+	}
+	FUN_1f93();
+}
+
+/*
+ * ai_death_6744 - guest t$0B @$6744. DEC +$1F; free via FUN_35f7 at 0.
+ */
+void ai_death_6744(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte t = obj[0x1f];
+
+	if(t == 0)
+		return;
+	t = (byte)(t - 1);
+	obj[0x1f] = t;
+	if(t == 0)
+		FUN_35f7();
+}
+
+/*
+ * FUN_1fff - guest $1FFF. Hit-test current ($3D) for laser / registered shots.
+ * Returns 1=SEC hit, 0=CLC miss.
+ *   FUN_11a3; $EC!=0 -> miss
+ *   Laser: $67!=2 && ($68&3)==1 + Y band / X overlap vs player ($3F)
+ *   Else/also: walk $61 entries from FUN_2f88 ($62C8/$63xx AABB)
+ */
+// FUN_1fff
+byte FUN_1fff(void)
+{
+	ushort player;
+	byte *pl;
+	byte *hos;
+	byte py;
+	byte x;
+	byte shot_lo;
+	byte shot_hi;
+
+	DAT_006a = 0;
+	DAT_0041 = DAT_003d;
+	FUN_11a3();
+	if(DAT_00ec != 0)
+		return 0;
+
+	hos = GUEST_PTR(DAT_003d);
+	player = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(player < GOZ_POOL_BASE || player >= GOZ_POOL_END)
+		player = goz_find_player();
+
+	/* Laser path (hold-B): guest needs $67!=2 and ($68&3)==1 */
+	if(player != 0 && DAT_0067 != 2 && (DAT_0068 & 3) == 1) {
+		pl = GUEST_PTR(player);
+		py = (byte)(pl[9] - 0x9d);
+		if(py <= DAT_00ea && py >= DAT_00e8 && hos[8] == 0) {
+			/* Forward beam: player X .. X+$50 vs hostile $EB..$E9 */
+			if(DAT_00eb <= (byte)(pl[7] + 0x50) && DAT_00e9 >= pl[7]) {
+				DAT_006a = 2;
+				DAT_0021 = (char)DAT_003d;
+				DAT_0022 = (char)(DAT_003d >> 8);
+				return 1;
+			}
+		}
+	}
+
+	/* Registered projectiles / bombs ($2F88 tables) */
+	x = (byte)DAT_0061;
+	while(x != 0) {
+		x = (byte)(x - 1);
+		if(g_ram[(ushort)(0x63a0 + x)] != 0)
+			continue;
+		shot_hi = g_ram[(ushort)(0x62ec + x)];
+		if(shot_hi == 0)
+			continue;
+		if(g_ram[(ushort)(0x6310 + x)] >= DAT_00ea)
+			continue;
+		if(DAT_00e8 >= g_ram[(ushort)(0x6358 + x)])
+			continue;
+		if(g_ram[(ushort)(0x637c + x)] >= DAT_00e9)
+			continue;
+		if(DAT_00eb >= g_ram[(ushort)(0x6334 + x)])
+			continue;
+		shot_lo = g_ram[(ushort)(0x62c8 + x)];
+		DAT_00f6 = shot_lo;
+		DAT_00f7 = (char)shot_hi;
+		_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
+		DAT_006a = _DAT_00f6[2];
+		DAT_0021 = (char)DAT_003d;
+		DAT_0022 = (char)(DAT_003d >> 8);
+		return 1;
+	}
+	return 0;
+}
+
+/*
+ * FUN_2289 - guest $2289. Hostile bump vs player box ($2349 / $0368).
+ * On hit: SFX, stage-up / death arm. Phase 0: geometry only when $0368 live;
+ * knock table $217C still open — INC $67 / death arm mirrored from asm.
+ */
+// FUN_2289
+byte FUN_2289(void)
+{
+	ushort saved;
+
+	if(DAT_0063 == 0) {
+		if(FUN_1fa0() >= 0x28)
+			return 0;
+	}
+	if(FUN_2349() == 0)
+		return 0;
+	{
+		ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+
+		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+			pl = goz_find_player();
+		if(pl == 0 || g_ram[(ushort)(pl + 0x1f)] != 0 || DAT_0013 != 0)
+			return 0;
+	}
+
+	saved = DAT_003d;
+	DAT_003d = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(DAT_003d < GOZ_POOL_BASE || DAT_003d >= GOZ_POOL_END)
+		DAT_003d = goz_find_player();
+	if(DAT_003d != 0) {
+		FUN_1cad(0x0E);
+		FUN_1cad(0x0E);
+		FUN_1cad(0x0E);
+		if(DAT_0067 == 2) {
+			DAT_0010 = 0x13;
+			g_ram[(ushort)(DAT_003d + 0x1f)] = 1;
+			g_ram[(ushort)(DAT_003d + 1)] =
+				(byte)(g_ram[(ushort)(DAT_003d + 1)] | 4);
+			DAT_001b = 1;
+		} else {
+			DAT_0067 = (char)(DAT_0067 + 1);
+			/* Guest JSR $217C x3 — knock tables open */
+		}
+	}
+	DAT_003d = saved;
+	return 1;
+}
+
+/*
+ * FUN_1f93 - arm hostile death FX (exhaust AI JMP / laser JSR @$1FE0).
+ * Guest $1F93: STA #3 to +$1F, STA #$0B to type.
+ */
+// FUN_1f93
+void FUN_1f93(void)
+
+{
+	g_ram[(ushort)(DAT_003d + 0x1f)] = 3;
+	g_ram[(ushort)(DAT_003d + 2)] = 0x0b;
+	return;
 }
 
 /*
@@ -4604,19 +4784,6 @@ post_emit:
 		return;
 	}
 	obj[0x20] = (byte)(obj[0x20] + 1);
-}
-
-/*
- * FUN_1f93 - arm hostile death FX (exhaust AI JMP / laser JSR @$1FE0).
- * Guest $1F93: STA #3 to +$1F, STA #$0B to type.
- */
-// FUN_1f93
-void FUN_1f93(void)
-
-{
-	g_ram[(ushort)(DAT_003d + 0x1f)] = 3;
-	g_ram[(ushort)(DAT_003d + 2)] = 0x0b;
-	return;
 }
 
 
@@ -4784,18 +4951,41 @@ void FUN_225e(byte param_1)
 
 /*
  * FUN_2269 - combat BCD add (guest $2269).
- * Same gate/$6F; SED; ADC $32; carry $33..$35; JMP FUN_1265.
- * Kill confirm @$1FE5: LDA $BB / JSR after FUN_1f93.
- * Direct: #$05 @$5595, #$90 @$5CC5, #$99 @$50A7. Stubs @$1FC1/@$1FC9
- * stash A->$BB ($BC selects FX) then hit-test -> that path.
+ * BIT $6F / BMI RTS; SED; CLC; ADC $32; ADC #$00 -> $33..$35; CLD;
+ * JMP FUN_1265.
  */
+static byte goz_bcd8_adc(byte a, byte b, byte *carry)
+{
+	unsigned lo = (unsigned)(a & 0x0f) + (unsigned)(b & 0x0f) + *carry;
+	unsigned hi;
+
+	*carry = 0;
+	if(lo > 9) {
+		lo -= 10;
+		*carry = 1;
+	}
+	hi = (unsigned)(a >> 4) + (unsigned)(b >> 4) + *carry;
+	*carry = 0;
+	if(hi > 9) {
+		hi -= 10;
+		*carry = 1;
+	}
+	return (byte)(lo | (hi << 4));
+}
+
 void FUN_2269(byte param_1)
 
 {
+	byte c;
+
 	if((DAT_006f & 0x80) != 0) {
 		return;
 	}
-	(void)param_1;
+	c = 0;
+	g_ram[0x32] = goz_bcd8_adc(g_ram[0x32], param_1, &c);
+	g_ram[0x33] = goz_bcd8_adc(g_ram[0x33], 0, &c);
+	g_ram[0x34] = goz_bcd8_adc(g_ram[0x34], 0, &c);
+	g_ram[0x35] = goz_bcd8_adc(g_ram[0x35], 0, &c);
 	FUN_1265();
 }
 
