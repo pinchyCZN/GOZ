@@ -2622,14 +2622,22 @@ void FUN_1935(void)
 	byte bVar1;
 	bool bVar2;
 	byte bStack0000;
+	int guard;
 
-	while(bStack0000 = (&DAT_0340)[DAT_0028], bStack0000 == 0xff) {
+	/* Spawn queue lives at guest $0340 (dump/g_ram), not C DAT_0340. */
+	guard = 0;
+	while(bStack0000 = g_ram[(ushort)(0x0340 + DAT_0028)], bStack0000 == 0xff) {
 		DAT_0028 = 0;
+		if(++guard > 16)
+			return; /* queue empty / corrupt — don't spin */
 	}
 	DAT_0028 = DAT_0028 + 1;
 	bVar2 = 0xef < (bStack0000 & 0x3f);
 	DAT_35f6 = 2;
 	FUN_347d((bStack0000 & 0x3f) + 0x10);
+	/* Alloc fail leaves DAT_00f7==0 from FUN_34b1 SEC path */
+	if(DAT_00f7 == 0)
+		return;
 	if(!bVar2) {
 		bVar1 = bStack0000 >> 2 & 0x30;
 		*_DAT_00f6 = bVar1 | *_DAT_00f6;
@@ -4223,8 +4231,8 @@ void FUN_33d8(void)
 	DAT_0037 = 0x4450;
 	DAT_00f6 = 0xd0;
 	DAT_00f7 = 0x33;
-	_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
-	src = GUEST_PTR((ushort)_DAT_00f6);
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
+	src = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	DAT_35c9 = 0;
 	obj = GUEST_PTR(DAT_0037);
 	bVar7 = 0x26;
@@ -4312,6 +4320,8 @@ void FUN_3420(undefined1 param_1)
 	byte *dst;
 
 	FUN_345d(param_1);
+	if(DAT_00f7 == 0)
+		return;
 	/* FUN_34b1 returns C: BCS skip link on alloc fail */
 	if(FUN_34b1() == 0) {
 		obj = GUEST_PTR(DAT_003d);
@@ -4341,14 +4351,25 @@ void FUN_3420(undefined1 param_1)
 void FUN_345d(undefined1 param_1)
 
 {
+	ushort table;
+	int guard;
+
 	DAT_35c9 = param_1;
+	guard = 0;
 	while(true) {
 		FUN_15b5(DAT_35c9);
-		DAT_00f6 = *_DAT_004c;
-		if(_DAT_004c[1] != 0) break;
+		/* FUN_15b5 only sets $4C/$4D — refresh host ptr + read word via g_ram */
+		table = CONCAT11(DAT_004d, DAT_004c);
+		_DAT_004c = GUEST_PTR(table);
+		DAT_00f6 = g_ram[table];
+		DAT_00f7 = g_ram[(ushort)(table + 1)];
+		if(DAT_00f7 != 0)
+			break;
 		FUN_1a45(DAT_35c9);
+		if(++guard > 64)
+			break; /* avoid infinite redirect */
 	}
-	DAT_00f7 = _DAT_004c[1];
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	return;
 }
 
@@ -4365,6 +4386,8 @@ void FUN_347d(undefined1 param_1)
 
 	/* Y = object-type index, same as FUN_3420 -> FUN_345d */
 	FUN_345d(param_1);
+	if(DAT_00f7 == 0)
+		return;
 	/* FUN_34b1 returns C: BCS skip link on alloc fail */
 	if(FUN_34b1() == 0) {
 		obj = GUEST_PTR(DAT_003d);
@@ -4393,29 +4416,42 @@ byte FUN_34b1(void)
 
 {
 	ushort uVar1;
+	ushort tmpl;
 	byte bVar2;
 	byte bVar3;
 	byte bVar4;
 	char cVar5;
 	byte bVar6;
 	bool bVar7;
+	int scans;
+	int decode;
 	byte *obj;
 	byte *src;
 
-	if(DAT_0036 < (byte)(&DAT_35f1)[DAT_35f6]) {
+	/* Guest LDA $35F1,X — threshold in g_ram, not C DAT_35f1 */
+	if(DAT_0036 < g_ram[(ushort)(0x35f1 + DAT_35f6)]) {
 		DAT_00f7 = 0; /* STZ $F7 */
-		_DAT_00f6 = GUEST_PTR(DAT_00f6);
+		_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 		return 1; /* SEC — LAB_35c5 */
 	}
+	scans = 0;
 	do {
 		DAT_0037 = DAT_0037 + 0x27;
 		/* wrap scan when lo==$C8 and hi==$62 */
 		if(((byte)DAT_0037 == 0xc8) && ((DAT_0037 >> 8) == 0x62)) {
 			DAT_0037 = 0x4450;
 		}
+		if(++scans > 256) {
+			/* Pool full or free-mark corrupt — don't hang the host */
+			DAT_00f7 = 0;
+			_DAT_00f6 = GUEST_PTR(0);
+			return 1;
+		}
 	} while(GUEST_PTR(DAT_0037)[4] != 0xff);
 	obj = GUEST_PTR(DAT_0037);
-	src = GUEST_PTR((ushort)_DAT_00f6);
+	/* Template at guest $F6/$F7 (set by FUN_345d) — never trunc host ptr */
+	tmpl = CONCAT11(DAT_00f7, DAT_00f6);
+	src = GUEST_PTR(tmpl);
 	bVar6 = 0x26;
 	do {
 		obj[bVar6] = g_ram[(ushort)(bVar6 + 0x35ca)];
@@ -4432,7 +4468,15 @@ byte FUN_34b1(void)
 		obj[0x1e] = src[7];
 		DAT_0046 = 8;
 	}
+	decode = 0;
 	do {
+		if(++decode > 256) {
+			/* Missing $FF terminator in template — abort alloc */
+			GUEST_PTR(DAT_0037)[4] = 0xff;
+			DAT_00f7 = 0;
+			_DAT_00f6 = GUEST_PTR(0);
+			return 1;
+		}
 		while(true) {
 			bVar3 = DAT_0046;
 			bVar2 = DAT_0046 + 1;
@@ -4440,6 +4484,8 @@ byte FUN_34b1(void)
 			bVar6 = src[bVar3];
 			if(bVar6 == 0xff) {
 				_DAT_00f6 = GUEST_PTR(DAT_0037);
+				DAT_00f6 = (byte)DAT_0037;
+				DAT_00f7 = (byte)(DAT_0037 >> 8);
 				DAT_0036 = DAT_0036 - 1;
 				return 0; /* CLC — LAB_35b9 */
 			}
@@ -5177,7 +5223,10 @@ void goz_sync_from_ram(void)
 	DAT_001f = (char)g_ram[0x1f];
 	DAT_0023 = g_ram[0x23];
 	DAT_002f = g_ram[0x2f];
+	DAT_0028 = g_ram[0x28];
 	DAT_0036 = g_ram[0x36];
+	DAT_0043 = (char)g_ram[0x43];
+	DAT_00a3 = g_ram[0xa3];
 	DAT_005a = (char)g_ram[0x5a];
 	DAT_0061 = (char)g_ram[0x61];
 	DAT_0062 = (char)g_ram[0x62];
@@ -5201,8 +5250,8 @@ void goz_sync_from_ram(void)
 	DAT_fcb0 = g_ram[0xfcb0];
 	DAT_fcb1 = g_ram[0xfcb1];
 
-	DAT_003d = (ushort)(goz_rd16_lo(0x3d) | (goz_rd16_hi(0x3d) << 8));
 	DAT_0037 = (ushort)(goz_rd16_lo(0x37) | (goz_rd16_hi(0x37) << 8));
+	DAT_003d = (ushort)(goz_rd16_lo(0x3d) | (goz_rd16_hi(0x3d) << 8));
 	DAT_0041 = (ushort)(goz_rd16_lo(0x41) | (goz_rd16_hi(0x41) << 8));
 	DAT_0052 = (ushort)(goz_rd16_lo(0x52) | (goz_rd16_hi(0x52) << 8));
 	DAT_0054 = (ushort)(goz_rd16_lo(0x54) | (goz_rd16_hi(0x54) << 8));
@@ -5229,8 +5278,10 @@ void goz_sync_to_ram(void)
 	g_ram[0x1e] = (byte)DAT_001e;
 	g_ram[0x1f] = (byte)DAT_001f;
 	g_ram[0x23] = DAT_0023;
+	g_ram[0x28] = DAT_0028;
 	g_ram[0x2f] = DAT_002f;
 	g_ram[0x36] = DAT_0036;
+	g_ram[0x43] = (byte)DAT_0043;
 	g_ram[0x5a] = (byte)DAT_005a;
 	g_ram[0x61] = (byte)DAT_0061;
 	g_ram[0x62] = (byte)DAT_0062;
@@ -5241,6 +5292,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x82] = (byte)DAT_0082;
 	g_ram[0x84] = (byte)DAT_0084;
 	g_ram[0x9a] = (byte)DAT_009a;
+	g_ram[0xa3] = DAT_00a3;
 	g_ram[0xb1] = DAT_00b1;
 	g_ram[0xb2] = DAT_00b2;
 	g_ram[0xb3] = (byte)DAT_00b3;
