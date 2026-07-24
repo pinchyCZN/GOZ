@@ -17,10 +17,9 @@ void main_loop_frame(void);
 ushort goz_find_player(void);
 
 /*
- * Suzy JOYSTICK ($FCB0) ? inverted active-low on hardware; game code
- * usually sees the post-read form used in poll_input comments:
+ * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
  *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
- *   OPT2=$04 OPT1=$08  (leave clear ? pause/menu paths can hang Phase 0)
+ *   OPT2=$04 OPT1=$08  (leave clear - pause/menu paths can hang Phase 0)
  */
 #define JOY_UP    0x80
 #define JOY_DOWN  0x40
@@ -28,6 +27,11 @@ ushort goz_find_player(void);
 #define JOY_RIGHT 0x10
 #define JOY_A     0x01
 #define JOY_B     0x02
+
+/* Lynx framebuffer size; window is 3x for visibility. */
+#define LYNX_W 160
+#define LYNX_H 102
+#define WIN_SCALE 3
 
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
@@ -80,7 +84,6 @@ static void apply_sdl_joystick(void)
 
 	DAT_fcb0 = joy;
 	g_ram[0xfcb0] = joy;
-	/* Keep option line idle unless we intentionally map pause later. */
 	DAT_fcb1 = 0;
 	g_ram[0xfcb1] = 0;
 }
@@ -93,13 +96,14 @@ int window_init(void)
 	}
 
 	SDL_SetHint(SDL_HINT_IME_INTERNAL_EDITING, "0");
+	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
 	g_window = SDL_CreateWindow(
 		"Gates of Zendecon - PC port",
 		SDL_WINDOWPOS_CENTERED,
 		SDL_WINDOWPOS_CENTERED,
-		320,
-		240,
+		LYNX_W * WIN_SCALE,
+		LYNX_H * WIN_SCALE,
 		0);
 	if(!g_window) {
 		fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
@@ -114,13 +118,13 @@ int window_init(void)
 		SDL_Quit();
 		return -1;
 	}
+	SDL_RenderSetLogicalSize(g_renderer, LYNX_W, LYNX_H);
 
 	return 0;
 }
 
-static void log_player_xy(void)
+static void log_player_xy(ushort pl, int sx, int sy)
 {
-	ushort pl = goz_find_player();
 	ushort x, y;
 
 	if(!pl) {
@@ -131,9 +135,43 @@ static void log_player_xy(void)
 	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
 	if((g_frame & 15) == 0) {
-		fprintf(stderr, "[frame %u] player@%04X xy=%04X,%04X joy=%02X stage=%02X\n",
-			g_frame, pl, x, y, DAT_fcb0, g_ram[0x2f]);
+		fprintf(stderr,
+			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X\n",
+			g_frame, pl, x, y, sx, sy, DAT_fcb0, g_ram[0xc8]);
 	}
+}
+
+/*
+ * Phase 0 draw: player as a filled rect.
+ * Guest VPOS is world-ish; subtract $C8 (scroll/camera lo) for a rough
+ * screen Y. Not a real Suzy blit - just enough to see motion.
+ */
+static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
+{
+	ushort x, y;
+	int sx, sy;
+	SDL_Rect r;
+
+	*out_sx = -1;
+	*out_sy = -1;
+	if(!pl || !g_renderer)
+		return;
+
+	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
+	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
+	sx = (int)(short)x;
+	sy = (int)(short)y - (int)g_ram[0xc8];
+	*out_sx = sx;
+	*out_sy = sy;
+
+	r.x = sx - 6;
+	r.y = sy - 4;
+	r.w = 12;
+	r.h = 8;
+	SDL_SetRenderDrawColor(g_renderer, 80, 220, 255, 255);
+	SDL_RenderFillRect(g_renderer, &r);
+	SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
+	SDL_RenderDrawRect(g_renderer, &r);
 }
 
 void main_loop(void)
@@ -169,19 +207,25 @@ void main_loop(void)
 		if(!running)
 			break;
 
-		if(g_renderer) {
-			SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
-			SDL_RenderClear(g_renderer);
-			SDL_RenderPresent(g_renderer);
-		}
-
 		goz_sync_from_ram();
 		apply_sdl_joystick();
 		main_loop_frame();
 		goz_sync_to_ram();
-		log_player_xy();
-		g_frame++;
 
+		if(g_renderer) {
+			ushort pl = goz_find_player();
+			int sx = 0, sy = 0;
+
+			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
+			SDL_RenderClear(g_renderer);
+			draw_player_rect(pl, &sx, &sy);
+			SDL_RenderPresent(g_renderer);
+			log_player_xy(pl, sx, sy);
+		} else {
+			log_player_xy(goz_find_player(), -1, -1);
+		}
+
+		g_frame++;
 		SDL_Delay(16);
 	}
 
@@ -210,7 +254,7 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"Phase0: dump loaded. Arrows/WASD move bits, Z/J=A X/K=B, Esc quit\n");
+		"Phase0 step3: player rect draw. Arrows/WASD move, Z/J=A X/K=B, Esc quit\n");
 	main_loop();
 	return 0;
 }
