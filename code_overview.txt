@@ -1220,6 +1220,19 @@ PIN (Phase 0 stress / type 20 cart load):
   V/N tests. Reimplemented from asm with 16-bit bounds:
   Y-e8>=$016C | Y+ea<$0098 | X'=$X+$03E8; X'+e9<$03E3 | X'-eb>=$04C4
   => SEC. Right-edge ~ raw X>=$00E4 (ext 8) now culls. Re-test sustained fire.
+2026-07 bomb "gravity" / arc (code dig, not wired yet):
+  Type table: t$07 tmpl $6531 mode $6599 AI **$653F** (not $6CC8).
+  $6CC8 is AI for **t$00** tmpl $6CB7 mode $6D1D — scale pulse only
+  (LUTs $2FFD/$3003/$3006/$300F -> HSIZ/VSIZ); no Y writes. Host currently
+  dispatches bomb to $6CC8 (wrong type).
+  Real bomb AI $653F:
+    JSR $1A0E (gate on $70,X / +$1F) / BNE alt
+    JSR $2349 hit; on miss JSR $1FFF; if ($08&3)==0 LDA#1 / JSR $1AFE
+      => **Y += 1 every 4 frames** (frame counter $08) — discrete gravity
+    Alt path: if $10!=0 LDA#$FE / JMP $1AFE => Y += -2
+    Plus update_objects scroll FUN_1b02($FF) => X-1 all objects
+  No parabola LUT: "arc" = scroll -X + stepped +Y (and scale FX may be
+  separate t$00). Spawn $3058: FUN_3420(7), +$1F=9, $3018, $1B59 place.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

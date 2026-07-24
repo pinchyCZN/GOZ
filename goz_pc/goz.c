@@ -3756,9 +3756,9 @@ void FUN_1aaa(byte param_1)
 /*
  * FUN_1afe - add signed 8-bit delta to GoObj Y word (+9/+10).
  *
- * Guest $1AFE. Twin of FUN_1b02; JMP target from apply_joy_step ($2FC5)
- * after X-axis add. Not fully recovered by Ghidra - body mirrors $1B02
- * with field Y=9 instead of 7 (Gear STA @$1B0F with Y=9).
+ * Guest $1AFE: LDY #9 / BRA $1B04 into shared body with FUN_1b02
+ * ($1B02: LDY #7 then same ADC ($3D),Y word). Ghidra often shows these
+ * as separate full copies; one leaf, Y selects axis.
  */
 // FUN_1afe
 void FUN_1afe(byte param_1)
@@ -3778,6 +3778,13 @@ void FUN_1afe(byte param_1)
 
 /*
  * FUN_1bad - copy parent HPOS/VPOS ($3D) onto child ($F6). Guest $1BAD.
+ *
+ * Asm is a dual-entry leaf (Ghidra mis-splits it):
+ *   $1BAD: LDY #7 / JSR $1BB4 / LDY #9 / fall into $1BB4 / RTS
+ *   $1BB4: LDA ($3D),Y / STA ($F6),Y / INY / same / RTS
+ * So one word-copy routine is used twice: JSR for +7/+8 (X), fall-through
+ * for +9/+10 (Y). Not a switch. Twin reverse at $1BBE/$1BC5 ($F6->$3D).
+ * Same BRA-skip pattern as $1AFE/$1B02 (Y=#9 BRA / Y=#7 shared body).
  */
 // FUN_1bad
 void FUN_1bad(void)
@@ -3785,6 +3792,7 @@ void FUN_1bad(void)
 	byte *src = GUEST_PTR(DAT_003d);
 	byte *dst = _DAT_00f6;
 
+	/* Both words: guest JSR $1BB4 then fall-through $1BB4 */
 	dst[7] = src[7];
 	dst[8] = src[8];
 	dst[9] = src[9];
