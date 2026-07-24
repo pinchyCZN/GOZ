@@ -1177,6 +1177,21 @@ PIN (Phase 0 stress / type 20 cart load):
   Draw: sx=x (Suzy +X=right), sy=(H-1)-(y-C8) Y only for SDL Up=up.
   Keys: PC Left->FCB0 RIGHT, PC Right->FCB0 LEFT (guest Left=+X).
   Up/Down keys unchanged. Shots/laser +X = screen-right. No 180 present.
+2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
+  Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
+  +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -
+  fire path $2EF2 only spawns t$05; host still drops bomb per shot arm
+  (probe: t$07 followed B arms). AI $6CC8: DEC +$1F; while >=0 write
+  HSIZ/VSIZ lo from LUTs $2FFD/$3003/$3006+$300F by +$20; $FF..$FD clear
+  a pen; else FUN_35f7. Not a position parabola in AI - scale pulse +
+  scroll X-1. Port: FUN_3058 + ai_bomb_6cc8 + draw_bomb_rects (orange).
+  Sin-like tables found (not classic enemy path math):
+    $3213 / $321B - 16-byte sin/cos pair (90 deg phase); routine $31FC
+      INC phase AND#$0F -> HSIZ/VSIZ lo (scale breathe). No JSR in dump.
+    $322B / $3233 - 8 signed ring offsets (circ spawn @$3264 -> type $56).
+    Enemy "sine" motion: path VM $262F (t$2D JSR @$7908) reads bytecode
+      dx/dy via FUN_1b02/1afe; +$19/+ $1A phase/index - not a sin LUT.
+    Small signed stick tables $2FD4/$2FDC/$21CC - tilt/knock, not sin.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

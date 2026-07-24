@@ -263,6 +263,41 @@ static void draw_shot_rects(void)
 	}
 }
 
+/* Draw active t$07 bombs (scale pulse in AI; orange blobs). */
+static void draw_bomb_rects(void)
+{
+	ushort b;
+	int i, sx, sy, rad;
+	ushort x, y;
+	SDL_Rect r;
+	byte hs;
+
+	if(!g_renderer)
+		return;
+	for(i = 0; i < 192; i++) {
+		b = (ushort)(0x4450 + i * 0x27);
+		if(b + 0x27 > 0x6200)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue;
+		if(g_ram[(ushort)(b + 2)] != 0x07)
+			continue;
+		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+		guest_xy_to_fb(x, y, &sx, &sy);
+		hs = g_ram[b + 0x0b];
+		rad = 2 + (int)(hs >> 5);
+		if(rad > 8)
+			rad = 8;
+		r.x = sx - rad;
+		r.y = sy - rad;
+		r.w = rad * 2;
+		r.h = rad * 2;
+		SDL_SetRenderDrawColor(g_renderer, 255, 120, 40, 255);
+		SDL_RenderFillRect(g_renderer, &r);
+	}
+}
+
 /*
  * Phase 0 draw: player as a filled rect.
  * X Suzy-like; Y flipped for SDL; VPOS - $C8 for rough screen Y.
@@ -418,6 +453,7 @@ void main_loop(void)
 			SDL_RenderClear(g_renderer);
 			draw_player_rect(pl, &sx, &sy);
 			draw_shot_rects();
+			draw_bomb_rects();
 			SDL_RenderPresent(g_renderer);
 			log_player_xy(pl, sx, sy);
 		} else {

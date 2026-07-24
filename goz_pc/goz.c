@@ -107,7 +107,8 @@ typedef struct GoObj {
 	byte flags0;      /* +0  SPRCTL0 (Suzy); seen $4B/$C5/$61/$71 */
 	byte flags1;      /* +1  SPRCTL1; often $10; death arm |=4 */
 	byte type;        /* +2  SPRCOLL + game type: $01 player; $02-$04 parts;
-	                     $08 spawner; $2D hostile (L1); $07 FX; $66 scroll hazard
+	                     $08 spawner; $2D hostile (L1); $07 bomb (AI $6CC8; also FX);
+	                     $66 scroll hazard
 	                     (AI $7716; +27 when FUN_1FFF commits: B+geometry);
 	                     $0B death FX; $A9 list/camera head; $FF end.
 	                     ZORT L06 overlay: $2B barrier (AI $794E -> $1FC9/
@@ -527,6 +528,7 @@ void FUN_1bad(void); /* copy parent xy ($3D) -> child ($F6) */
 void FUN_1b19(byte delta); /* add signed delta to child Y ($F6) */
 void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 shot */
+byte FUN_3058(void); /* spawn t$07 bomb; +$1F=9 (guest $3058) */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -545,6 +547,7 @@ void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
 void ai_shot_7053(void); /* guest t$05 laser shot AI $7053 */
+void ai_bomb_6cc8(void); /* guest t$07 bomb AI $6CC8 */
 void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
 void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
 static void player_level_clamp_x_2e3f(void);
@@ -2287,6 +2290,9 @@ void FUN_165f(void)
 	case 0x7053:
 		ai_shot_7053();
 		break;
+	case 0x6CC8:
+		ai_bomb_6cc8();
+		break;
 	case 0x71B3:
 		ai_shield_71b3();
 		break;
@@ -3826,6 +3832,84 @@ void ai_shot_7053(void)
 }
 
 /*
+ * FUN_3058 - spawn t$07 bomb (guest $3058).
+ * Alloc via FUN_3420(Y=7), +$1F=9 life/scale timer, place at parent xy.
+ * Guest also JSR $3018 (flags scramble) + $1B59 (Suzy-space place); Phase 0
+ * uses FUN_1bad + small +X/+Y like the shot path. Callers in dump: death/FX
+ * ($1FD6,$5CC8,$794D,...). Fire path only does t$05 in $2EF2; probes still
+ * saw t$07 with B arms - host drops one bomb per successful shot arm.
+ */
+// FUN_3058
+byte FUN_3058(void)
+{
+	byte saved = DAT_35f6;
+
+	DAT_35f6 = 3;
+	FUN_1cad(1);
+	FUN_3420(7);
+	if(DAT_00f7 == 0) {
+		DAT_35f6 = saved;
+		return 1;
+	}
+	_DAT_00f6[0x1f] = 9;
+	FUN_1bad();
+	FUN_1b1d(0x0A);
+	FUN_1b19(0xFA); /* -6 Y: drop slightly below nose */
+	DAT_35f6 = saved;
+	return 0;
+}
+
+/*
+ * ai_bomb_6cc8 - guest t$07 bomb @$6CC8.
+ * DEC +$1F; while >=0 index scale LUTs into HSIZ/VSIZ lo (+$0B/+ $0D):
+ *   +$20==0 -> $2FFD,X (player bomb); ==1 -> $3003,X; else $3006/$300F.
+ * On wrap $FF..$FD: clear palette slot then RTS; below $FD: FUN_35f7 free.
+ * Position arc is NOT in this AI (scale pulse + scroll -1 only). Parabola
+ * feel on hardware may be sprite frames / other writers - still open.
+ */
+void ai_bomb_6cc8(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte t;
+	byte x;
+	byte v;
+	byte kind;
+
+	t = obj[0x1f] - 1;
+	obj[0x1f] = t;
+	if((char)t >= 0) {
+		x = t;
+		kind = obj[0x20];
+		if(kind == 0) {
+			v = g_ram[(ushort)(0x2FFD + x)];
+			obj[0x0b] = v;
+			obj[0x0d] = v;
+		}
+		else if(kind == 1) {
+			v = g_ram[(ushort)(0x3003 + x)];
+			obj[0x0b] = v;
+			obj[0x0d] = v;
+		}
+		else {
+			v = g_ram[(ushort)(0x3006 + x)];
+			obj[0x0b] = v;
+			obj[0x0d] = v;
+			v = g_ram[(ushort)(0x300F + x)];
+			obj[0x0e] = v;
+			obj[0x0c] = v;
+		}
+		return;
+	}
+	/* BMI path: A in $80..$FF after DEC */
+	if(t >= 0xFD) {
+		x = (byte)(t - 0xFD + 0x0F);
+		obj[x] = 0;
+		return;
+	}
+	FUN_35f7();
+}
+
+/*
  * FUN_1b02 - add signed 8-bit delta to GoObj X word (+7/+8).
  *
  * Guest $1B02. Sign-extends param into $A8, ADC into obj at ($3D)+7/+8.
@@ -4498,8 +4582,10 @@ cam_dock:
 		/* Armed: spawn unless A held (shield mutex). */
 		if((DAT_fcb0 & 1) == 0) {
 			byte yoff = (DAT_00b2 != 0) ? 8 : 6;
-			if(FUN_2f48(0, 0x0E, yoff) == 0)
+			if(FUN_2f48(0, 0x0E, yoff) == 0) {
 				FUN_1cad(3);
+				FUN_3058(); /* t$07 bomb; guest alloc $3058 */
+			}
 		}
 	}
 }
