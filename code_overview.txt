@@ -1160,13 +1160,12 @@ Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
   FUN_347d; FUN_1bad/1b19/1b1d place at +0E X / +06or08 Y; SFX 1CAD(3).
   FUN_165f case 7053: +3 X when +24==0. draw_shot_rects yellow bolts.
   Collision/bomb t07 / 2F88 bookkeeping still open.
-PIN (Phase 0 stress / type 20 cart load):
-  Shot mash is fine; crash was FUN_190e->1935 queue byte 10 -> type 20.
-  Table 4354 = 0003 (hi=0) -> FUN_1a45/1a58/4161/41fe cart template load.
-  FUN_4161 sets DAT_0000/0001=4159 but never _DAT_0000; FUN_41fe writes
-  through null host ptr. Pin: sync _DAT_0000 from ZP 00/01 (or refuse
-  hi=0 type slots on PC). fcb2 stub would still stream zeros even if fixed.
-  Confirmed: 35c9/e2=20, f6/f7=03/00, 28=06, 36=99 (pool not empty).
+PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
+  Shot mash / late spawner child t$63: table hi=0 -> FUN_1a45/1a58/4161/41fe.
+  Crash: FUN_4161 set ZP $00/$01=$4159 but never _DAT_0000; FUN_41fe
+  wrote through null. Phase 0: FUN_345d refuses empty templates (spawn
+  fails CLC/SEC via f7==0) instead of cart-load. Also sync _DAT_0000 in
+  FUN_4161/41fe and fix ($00) INC in 41fe/41d3. Real cart templates later.
 2026-07 Phase 0 part AIs 71B3/738A:
   FUN_165f cases wired. Shield ZP+flags1 moved off player tick onto
   t04 AI 71B3 (abort via 62/13/(3F)+1F/67; A-only 68==2). Weapon t02

@@ -5371,23 +5371,20 @@ void FUN_345d(undefined1 param_1)
 
 {
 	ushort table;
-	int guard;
 
 	DAT_35c9 = param_1;
-	guard = 0;
-	while(true) {
-		FUN_15b5(DAT_35c9);
-		/* FUN_15b5 only sets $4C/$4D - refresh host ptr + read word via g_ram */
-		table = CONCAT11(DAT_004d, DAT_004c);
-		_DAT_004c = GUEST_PTR(table);
-		DAT_00f6 = g_ram[table];
-		DAT_00f7 = g_ram[(ushort)(table + 1)];
-		if(DAT_00f7 != 0)
-			break;
-		FUN_1a45(DAT_35c9);
-		if(++guard > 64)
-			break; /* avoid infinite redirect */
-	}
+	FUN_15b5(DAT_35c9);
+	/* FUN_15b5 only sets $4C/$4D - refresh host ptr + read word via g_ram */
+	table = CONCAT11(DAT_004d, DAT_004c);
+	_DAT_004c = GUEST_PTR(table);
+	DAT_00f6 = g_ram[table];
+	DAT_00f7 = g_ram[(ushort)(table + 1)];
+	/*
+	 * Guest: if hi==0, FUN_1a45 cart-loads the type template.
+	 * Phase 0 dump has no Mikey cart stream — that path null-deref'd in
+	 * FUN_41fe and would zero-stomp RAM via stub DAT_fcb2. Leave hi=0 so
+	 * FUN_3420/1b34 fail the spawn (e.g. late t$63 child).
+	 */
 	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	return;
 }
@@ -6056,6 +6053,8 @@ void FUN_4161(byte param_1, undefined1 param_2, byte param_3)
 	DAT_4158 = 0xff;
 	DAT_0000 = 0x59;
 	DAT_0001 = 0x41;
+	/* Guest ($00) dest; host ptr must track ZP or FUN_41fe null-derefs. */
+	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 	FUN_41fe();
 	/* fall into FUN_4182 with X/A/Y = DAT_4159/415a/415b */
 	DAT_4156 = DAT_4159;
@@ -6124,7 +6123,9 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 		param_2 = _DAT_0000[4];
 		param_3 = _DAT_0000[5];
 	}
-	_DAT_0000 = &g_ram[(ushort)CONCAT11(param_3, param_2)];
+	DAT_0000 = (undefined1)param_2;
+	DAT_0001 = (undefined1)param_3;
+	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 	DAT_36aa = DAT_36aa & 0xfd | 0x10;
 	DAT_36ab = DAT_36ab | 0x12;
 	DAT_428b = -DAT_4154 - 1 ^ 0xff;
@@ -6135,10 +6136,10 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
 		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
 		*_DAT_0000 = DAT_fcb2;
-		if((char)(DAT_0000 + 1) == 0) {
-			DAT_0001 = DAT_0001 + 1;
-		}
-		_DAT_0000 = &g_ram[(ushort)CONCAT11(DAT_0001, DAT_0000 + 1)];
+		DAT_0000 = (byte)(DAT_0000 + 1);
+		if(DAT_0000 == 0)
+			DAT_0001 = (byte)(DAT_0001 + 1);
+		_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
 			DAT_4156 = DAT_4156 + 1;
@@ -6169,13 +6170,15 @@ void FUN_41fe(void)
 	DAT_428c = (1 - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
 	DAT_fd8a = DAT_36ab;
 	DAT_fd8b = DAT_36aa;
+	/* Keep host ptr in sync with ZP $00/$01 (guest ($00)). */
+	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
 		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
 		*_DAT_0000 = DAT_fcb2;
-		if((char)(DAT_0000 + 1) == 0) {
-			DAT_0001 = DAT_0001 + 1;
-		}
-		_DAT_0000 = &g_ram[(ushort)CONCAT11(DAT_0001, DAT_0000 + 1)];
+		DAT_0000 = (byte)(DAT_0000 + 1);
+		if(DAT_0000 == 0)
+			DAT_0001 = (byte)(DAT_0001 + 1);
+		_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
 			DAT_4156 = DAT_4156 + 1;
