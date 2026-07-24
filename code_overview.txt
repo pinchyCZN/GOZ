@@ -1,21 +1,21 @@
-Gates of Zendocon - Code Overview (Phase 1–2 map)
+Gates of Zendocon - Code Overview (Phase 1-2 map)
 =================================================
 Plain-text map of goz_pc/goz.c systems for the PC port.
 
 Sources: goz_pc/goz.c, decompiled/main_menu.asm, decompiled/level1_memory.asm
-  (level1 = live gameplay RAM; use for $4xxx–$6xxx cart/AI overlays),
+  (level1 = live gameplay RAM; use for $4xxx-$6xxx cart/AI overlays),
   Gear probes. RAM dumps: see RAM DUMP LIBRARY below.
 Confidence: High = confirmed vs ASM/logs; Med = provisional.
 
-See also: port_plan.txt (strategy — leave alone unless wrong)
+See also: port_plan.txt (strategy - leave alone unless wrong)
           game_notes.txt (cheats, passwords, Gear probe tips)
 
 
 WHERE TO RECORD NEW FINDINGS
 ----------------------------
-  1) goz_pc/goz.c       PRIMARY — rename FUN_ / fields; block comments at
+  1) goz_pc/goz.c       PRIMARY - rename FUN_ / fields; block comments at
                         defs; GoObj field comments. Keep // FUN_XXXX.
-  2) code_overview.txt  INDEX — engines table, KEY GLOBALS, append to
+  2) code_overview.txt  INDEX - engines table, KEY GLOBALS, append to
                         FINDINGS LOG (newest at bottom of that section).
   3) game_notes.txt     CHEATS / RE aids only (godmode, passwords, BPs).
   4) port_plan.txt      Do NOT edit unless a phase goal is wrong.
@@ -29,22 +29,22 @@ RAM DUMP LIBRARY (64KB RAM images)
 Rule: never interpret $6000+ from a dump without using the matching phase.
 Live GearLynx RAM wins for probes; dumps are labeled snapshots only.
 
-KEEP (canonical — match files on disk)
+KEEP (canonical - match files on disk)
   dump_menu.bin          Music menu (password / start).
   dump_dock.bin          Dock, ship parked (no auto-roll).
   dump_level1.bin        In-level gameplay (BASE $04).
-  dump_level06.bin       ZORT in-level ($2F=$06) — preferred probe start.
+  dump_level06.bin       ZORT in-level ($2F=$06) - preferred probe start.
                          Overlay $6000+ differs from level1 (required).
   dump_portal.bin        Suit-through-portal transition anim.
   dump_brain.bin         Mother-brain intro (incl. digi/PWM phase OK).
 
 SKIP
-  title                  Deleted — pre-menu stub.
+  title                  Deleted - pre-menu stub.
   Extra dock variants    Parked dock is enough for now.
   Separate brain_pwm     Optional; digi loop via Gear hook + dump_brain.
 
 Agent rule: for addr >= $6000, open only the dump named for that phase
-(or live RAM). Low mem ($0400–$3FFF) is usually shared after boot.
+(or live RAM). Low mem ($0400-$3FFF) is usually shared after boot.
 
 
 QUICK STATS
@@ -119,7 +119,7 @@ FINDINGS LOG (append newest at bottom)
   Type $01 player @$44C5 stage $04; $FF list end.
   +7/+8 = X (Left+, Right-); +9/+10 = Y (Up+, Down-); A/B no xy.
   +5/+6 vertical mode word: idle/L/R=$294D, Up=$2A3A, Down=$29BE;
-  release -> $294D; A/B unchanged. Likely anim/AI ptr in $29xx — open.
+  release -> $294D; A/B unchanged. Likely anim/AI ptr in $29xx - open.
   $2F stage; boot/default gameplay often $04 = password BASE.
 
 2026-07 collision / death:
@@ -132,7 +132,7 @@ FINDINGS LOG (append newest at bottom)
   Table $0FC6; alphabet ABENORSTXYZ; full list in game_notes.txt.
 
 2026-07 dock savestate probe (Gear log v3):
-  Dock is stage $2F=00 (not $04). Loop sits at ~$05E9/$05EC/$05EE —
+  Dock is stage $2F=00 (not $04). Loop sits at ~$05E9/$05EC/$05EE -
   does NOT hit $0515 until exit to level. Player GoObj @$481F in dock;
   after post_pool_init / stage->04 relocates to @$44C5.
   +5/+6 mode words DO update in dock (same map as stage $04).
@@ -142,89 +142,89 @@ FINDINGS LOG (append newest at bottom)
 
 2026-07 mode-ptr dump (dock):
   @$294D / @$29BE / @$2A3A are RAM *data* records (not AI code).
-  Shared frags across modes (e.g. 8CD0AE12, 046E42C0, 735C5C00) ⇒
-  related anim/sprite tables. AI dispatch is separate: type→table→$2D
-  → JMP (FUN_165f); +5/+6 is not that vector.
+  Shared frags across modes (e.g. 8CD0AE12, 046E42C0, 735C5C00) =>
+  related anim/sprite tables. AI dispatch is separate: type->table->$2D
+  -> JMP (FUN_165f); +5/+6 is not that vector.
   Mode changes observed at $05E9/$05A7 (after writer; Suzy-wait region).
 
 2026-07 mode table/X probe:
   Copy routine ~$2F1F: LDX $B1; LDY #5; LDA $2D6C,X STA ($3F),Y;
-  LDA $2D75,X INY STA ($3F),Y; then ptr→$41, JSR $11A3.
+  LDA $2D75,X INY STA ($3F),Y; then ptr->$41, JSR $11A3.
   $B1 / X row: 0=$294D idle, 1=$2A3A up, 2=$29BE down.
-  Hi table @$2D75 starts 29 2A 29… (only a few entries then code).
+  Hi table @$2D75 starts 29 2A 29... (only a few entries then code).
 
 PORT METHOD (ongoing):
-  Map systems from Gear probes → freeze into goz_pc/goz.c + this log.
+  Map systems from Gear probes -> freeze into goz_pc/goz.c + this log.
   Later: run port vs recorded Lynx input; compare GoObj xy/mode (and
-  eventually frame visuals/audio) for high-level behavioral parity —
+  eventually frame visuals/audio) for high-level behavioral parity -
   sane C, not cycle-exact 6502.
 
 2026-07 $B1 write probe:
   Writers: $2DF0/$2DF2 (INC $B1) and $2DC1 (STZ $B1/$B2).
   Disasm: LDA $2FDC,X / BEQ skip / BPL one-INC / else two-INC;
-  then STA $B2, JSR $2FC5. Down⇒double-INC cycle 0-2-0; Up⇒0-1-0.
-  Mode copy still sees $B1=0/1/2 → $294D/$2A3A/$29BE ($67 was 0).
-  Same FSM on dock stage $00 and level $04. $2F flickers as scratch —
+  then STA $B2, JSR $2FC5. Down=>double-INC cycle 0-2-0; Up=>0-1-0.
+  Mode copy still sees $B1=0/1/2 -> $294D/$2A3A/$29BE ($67 was 0).
+  Same FSM on dock stage $00 and level $04. $2F flickers as scratch -
   do not treat every $2F write as stage (probe filtered next).
 
 2026-07 tilt FSM dump ($2DCx / $2FDC):
   Entry ~$2DC1: STZ $B1/$B2; $CC=$23>>2; LDA $FCB0 if $14==0;
   Y=(joy>>4)&$0F (else Y=2 if $1C); $CD=$2FE4[Y]; X=$CD;
-  signed $2FDC[X] → INC $B1 0/1/2 times; $B2=$B1; JSR $2FC5;
+  signed $2FDC[X] -> INC $B1 0/1/2 times; $B2=$B1; JSR $2FC5;
   then $23+=2, clamp/wrap at $1E. Tables: $2FDC =
-  FF FF 00 01 01 01 00 FF | FF 06 02 FF 00 07 01 FF | …
-  D(Y=4)→$2FE4[4]=0 → step FF (-1) → row 2; U(Y=8)→4 → step +1 → row 1.
+  FF FF 00 01 01 01 00 FF | FF 06 02 FF 00 07 01 FF | ...
+  D(Y=4)->$2FE4[4]=0 -> step FF (-1) -> row 2; U(Y=8)->4 -> step +1 -> row 1.
   Mode copy unchanged. Open: body of JSR $2FC5.
 
 2026-07 player X/Y probe:
-  Primary writer PC=$1B0F STA ($3D),Y — body of FUN_1b02 ($1B02).
-  Y=7 → X word, Y=9 → Y word; cpu X = joy index (L=2 R=6 U=4 D=0).
-  Deltas ±1/call. Also clamp/fix PCs $748A/$74A0/$2E49/$2E67.
+  Primary writer PC=$1B0F STA ($3D),Y - body of FUN_1b02 ($1B02).
+  Y=7 -> X word, Y=9 -> Y word; cpu X = joy index (L=2 R=6 U=4 D=0).
+  Deltas +/-1/call. Also clamp/fix PCs $748A/$74A0/$2E49/$2E67.
   After L release, calls continue with X=2 dx=+1 (coasting/latched dir).
   Hit 200-sample cap in dock before level.
 
 2026-07 $2FC5 apply_joy_step:
-  $2FC5: TAX; dx=$2FD4,X → JSR $1B02 (X); dy=$2FDC,X → JMP $1AFE (Y).
+  $2FC5: TAX; dx=$2FD4,X -> JSR $1B02 (X); dy=$2FDC,X -> JMP $1AFE (Y).
   $2FD4: 00 01 01 01 00 FF FF FF; $2FDC dual-use Y-delta + tilt sign.
   Index A=$CD: R=6 L=2 U=4 D=0. Added FUN_2fc5/FUN_1afe stubs in goz.c.
-  Coasting: after L release still enters $2FC5 with A/CD=02 (latched) —
+  Coasting: after L release still enters $2FC5 with A/CD=02 (latched) -
   not fresh joy=0 path ($2FE4[0]=$FF would BEQ out of tilt FSM).
-  **Revisit:** dock has hard walls / tiny travel; “coast” in logs may be
+  **Revisit:** dock has hard walls / tiny travel; "coast" in logs may be
   same-frame multi-call with latched $CD, clamp, or post-release sample
-  lag — not a visible inertia feel. Do not treat as confirmed.
+  lag - not a visible inertia feel. Do not treat as confirmed.
 
 2026-07 coast/$CD latch run (user):
-  Dock Left drove xy toward ~$FC; $1C went 0→1 near right of tube.
-  Stage 00→04 at PC=$0F4A. $CD written @$2DE6 (tilt FSM). Level L/R/U/D
-  OK. Stack “ret=FCxx” was bogus (PHA at $2FC5 confuses peek).
-  Coast still unproven; user suspects 1–2px — probe for joy=0+$2FC5.
+  Dock Left drove xy toward ~$FC; $1C went 0->1 near right of tube.
+  Stage 00->04 at PC=$0F4A. $CD written @$2DE6 (tilt FSM). Level L/R/U/D
+  OK. Stack "ret=FCxx" was bogus (PHA at $2FC5 confuses peek).
+  Coast still unproven; user suspects 1-2px - probe for joy=0+$2FC5.
 
 2026-07 dock-exit / scroll / micro-coast run:
-  [coast?] count=0 — no $2FC5 while joy=0. Micro-coast via step applicator
-  not seen (1–2px feel still open as clamp/jiggle, not coast).
-  $C8 oscillates 009D↔00A9 every frame @$2EDB/$2EE9 (temp, not camera).
-  Real scroll once: dock/level 009D→00C4. $1C set @$74AA (edge); clear @$07DC.
-  Exit stage @$0F4A. Level idle: player X jitters 1E↔1D via $1B0F ±1 with
-  joy=0 (36 each) — keep-alive/camera compensate, not directional coast.
+  [coast?] count=0 - no $2FC5 while joy=0. Micro-coast via step applicator
+  not seen (1-2px feel still open as clamp/jiggle, not coast).
+  $C8 oscillates 009D<->00A9 every frame @$2EDB/$2EE9 (temp, not camera).
+  Real scroll once: dock/level 009D->00C4. $1C set @$74AA (edge); clear @$07DC.
+  Exit stage @$0F4A. Level idle: player X jitters 1E<->1D via $1B0F +/-1 with
+  joy=0 (36 each) - keep-alive/camera compensate, not directional coast.
 
 2026-07 idle X jiggle:
-  Level joy=0: player X @$44C5 oscillates $42↔$41 via $1B0F, $A8=FF/-1 then
+  Level joy=0: player X @$44C5 oscillates $42<->$41 via $1B0F, $A8=FF/-1 then
   $A8=00/+1, ~1 pair per frame. $CD often left at 02. Not coast; settle/jiggle.
-  $C8 stable $00C4 in level (after 9D→C4).
+  $C8 stable $00C4 in level (after 9D->C4).
 
 Accel (confirmed log 2026-07 + asm @$2DC1):
   calls == ($23>>2)+1 always; |dxy| == calls on free L/R/U/D (H=V).
-  Ramp $23=00..1C → calls 1..8; wrap clears $23. Joy center clears $23
+  Ramp $23=00..1C -> calls 1..8; wrap clears $23. Joy center clears $23
   (fast stop). $1E/$1F unused in held frames this run. Dock walls truncate
   travel but same FSM; level-start save better for free move / feel tests.
   Dock later for clamp/wall probes.
 
 2026-07 level-start accel retest:
-  Stage load FF→04. L/R/D each reached $23=$1C calls=8; expect==calls.
-  Ramp ~15 frames / ~64px to first max step — not “full screen”; that feel
-  is viewport/scroll: H travel this run x=$1C..$94 (~120px≈screen), Y
+  Stage load FF->04. L/R/D each reached $23=$1C calls=8; expect==calls.
+  Ramp ~15 frames / ~64px to first max step - not "full screen"; that feel
+  is viewport/scroll: H travel this run x=$1C..$94 (~120px~screen), Y
   $9A..$F0 shorter. At left pin x stuck $94 while calls still 8 (phase max
-  but screen-edge / pan). Release: calls=0 same frame, $23 cleared next —
+  but screen-edge / pan). Release: calls=0 same frame, $23 cleared next -
   no coast. No U segment this log (D used). H/V accel identical; freer V
   is camera range, not different ship accel.
 
@@ -232,321 +232,321 @@ Movement core DONE. Next probes: camera/scroll ($C8 etc) + edge clamps;
   dock walls when ready.
 
 Camera/playfield (confirmed live 2026-07 level edges):
-  X: Right→clampXlo $06 @$2E67; Left→clampXhi $8C @$2E5D ($62==0).
+  X: Right->clampXlo $06 @$2E67; Left->clampXhi $8C @$2E5D ($62==0).
   Idle at left edge still hits clampXhi (jiggle vs wall).
   $C8 start $00C4; yRel idle +44 ($2C) inside deadzone [$2A,$3D).
-  Down: @$2EC8 keeps yRel≈$2A ($C8=Y-$2A); floor path @$2EA9 → $C8=$9D.
-  Up: @$2EDB keeps yRel≈$3D ($C8=Y-$3D); cap @$2E8C → $C8=$FF.
-  Matches ~1 screen H, freer V via scroll. Auto “crawl forward” still open.
+  Down: @$2EC8 keeps yRel~$2A ($C8=Y-$2A); floor path @$2EA9 -> $C8=$9D.
+  Up: @$2EDB keeps yRel~$3D ($C8=Y-$3D); cap @$2E8C -> $C8=$FF.
+  Matches ~1 screen H, freer V via scroll. Auto "crawl forward" still open.
 
-Next probe: idle auto-scroll — hold still in level; watch $C8/xy/enemies.
+Next probe: idle auto-scroll - hold still in level; watch $C8/xy/enemies.
 
-2026-07 idle crawl run (godmode; sat still; enemies from “top” died on exhaust):
-  $C8 fixed $00C4 entire run — no camera auto-scroll.
-  Player Y fixed $F0; X only idle-jiggle ($57↔$5F/$4B).
+2026-07 idle crawl run (godmode; sat still; enemies from "top" died on exhaust):
+  $C8 fixed $00C4 entire run - no camera auto-scroll.
+  Player Y fixed $F0; X only idle-jiggle ($57<->$5F/$4B).
   Type $11 enemies: mostly dx=-1/frame, dy=0 (world/enemy scroll on X,
-  same sign as holding Right). Type $A9 @$4450 static (Y=$C8) — marker?
-  “Crawl forward” = objects scrolling in −X, not $C8.
+  same sign as holding Right). Type $A9 @$4450 static (Y=$C8) - marker?
+  "Crawl forward" = objects scrolling in -X, not $C8.
   Exhaust always on; kills enemies on contact (rear flame / back-ram).
-  Survived only via godmode — body hit ≠ exhaust kill path (open).
+  Survived only via godmode - body hit != exhaust kill path (open).
 
-Next: exhaust/collision — how flame kills $11 while body would kill player.
+Next: exhaust/collision - how flame kills $11 while body would kill player.
 
 2026-07 exhaust/hit run (godmode forced ON; sine-chain + solos):
-  FUN_2349 only: t$2D→player (17) and t$66→player (15). Never t$11.
-  Those are hostile→player tests (miss under CLC). Exhaust kill ≠ 2349.
-  [die]×8 all lastxy off-screen (dx -92..-132) — list cull / scroll-off,
+  FUN_2349 only: t$2D->player (17) and t$66->player (15). Never t$11.
+  Those are hostile->player tests (miss under CLC). Exhaust kill != 2349.
+  [die]x8 all lastxy off-screen (dx -92..-132) - list cull / scroll-off,
   not proximity kills. 18 spawns. Need type-change / other hit path.
   Player notes: without godmode enemies bump/push (knockback); damage is
   staged (lose laser cannon first, exhaust remains); shield absorbs bumps
-  until overpowered/overheat. “Jiggle” at edge ≠ combat bump.
+  until overpowered/overheat. "Jiggle" at edge != combat bump.
 
 Next: track $11 type-byte changes near player (exhaust kill); later
   godmode-OFF for knockback/shield/damage stages.
 
 2026-07 $11 type-change run (godmode ON):
-  [kill]=0 — type $11 never changes before removal.
-  [cull]×8 all far (still t$11 at FFFB/FFD3) — scroll-off only.
-  [near] ship-adjacent: t$02@$449E, t$03@$44EC (d≈-5,0), t$04@$4513
-  (d≈-2,-5) — likely attached parts (laser/exhaust/shield candidates).
-  Also t$A9@$4450, many t$2D hostiles. Flame kill ≠ type rewrite;
-  next: watch $11 field changes (+0/+1/+1F/…) while near t$03/$04.
+  [kill]=0 - type $11 never changes before removal.
+  [cull]x8 all far (still t$11 at FFFB/FFD3) - scroll-off only.
+  [near] ship-adjacent: t$02@$449E, t$03@$44EC (d~-5,0), t$04@$4513
+  (d~-2,-5) - likely attached parts (laser/exhaust/shield candidates).
+  Also t$A9@$4450, many t$2D hostiles. Flame kill != type rewrite;
+  next: watch $11 field changes (+0/+1/+1F/...) while near t$03/$04.
 
 2026-07 $11 fields + parts run:
-  [chg]=0 [goneClose]=0 — no +0/+1/+5/+6/+1F change while close; only
+  [chg]=0 [goneClose]=0 - no +0/+1/+5/+6/+1F change while close; only
   far culls (same f/st). Parts: t$02@$449E d=+22,0 mode=$73D1 (nose?);
   t$03@$44EC d=-5,0 mode=$14D8; t$04@$4513 d=-2,-5 mode=$724C
   (rear/exhaust-ish). Flame kill not in those bytes / not near-despawn.
   Next: full $27 blob enter/leave CLOSE + spawn-near explode watch.
 
 2026-07 $11 blob CLOSE run (godmode ON, sat in chain):
-  enter×5 leave×2 goneClose×0. mid×141: almost only +07 x_lo −1/frame
+  enterx5 leavex2 goneClosex0. midx141: almost only +07 x_lo -1/frame
   (crawl). leave diffs also +07 only. No HP/state/type death in $27.
-  “boom” spam was mostly t$2D (and peers) near player — not kill VFX.
+  "boom" spam was mostly t$2D (and peers) near player - not kill VFX.
   Conclusion: with CLC godmode, chain $11s are not destroyed in-pool;
-  visual “deaths” ≠ $11 GoObj kill (or need godmode OFF / other type).
+  visual "deaths" != $11 GoObj kill (or need godmode OFF / other type).
   Ship parts $02/$03/$04 still best exhaust/laser candidates.
 
-Next: godmode OFF — knockback ($1E/$1F / xy), part loss ($02), shield.
+Next: godmode OFF - knockback ($1E/$1F / xy), part loss ($02), shield.
 
 2026-07 knockback/shield run (godmode OFF; held shield till shutdown):
-  Shield input = $FCB0 bit0 (joy=$01, A). While held, hits t$2D/$66→player
-  still call FUN_2349; ship pushed mostly dy=-4/-8 (game −Y). On Lynx
-  that reads as toward screen top (user). Occasional dx±2..4. $1E/$1F
-  stayed 0 — knockback not via those extras. No part GONE; no $82 change
+  Shield input = $FCB0 bit0 (joy=$01, A). While held, hits t$2D/$66->player
+  still call FUN_2349; ship pushed mostly dy=-4/-8 (game -Y). On Lynx
+  that reads as toward screen top (user). Occasional dx+/-2..4. $1E/$1F
+  stayed 0 - knockback not via those extras. No part GONE; no $82 change
   (shield absorbed). After release, joy=$80 bumps are player Up accel.
-  Recharge after shutdown — player report; find energy ZP next.
+  Recharge after shutdown - player report; find energy ZP next.
 
-Next: shield meter — ZP drain while A held; recharge after release.
+Next: shield meter - ZP drain while A held; recharge after release.
 
-2026-07 shield ZP run (hold till empty ×2–3, partial recharge):
-  $AE = energy: drains ~−8/sample while A held (from ~$F0 → floor ~$1D);
-  recharges ~+8/sample when released. Short wait ⇒ short shield (e.g. start
-  at ~$38). No HUD — matches player. $BE toggles 0/1 with A (active flag?).
+2026-07 shield ZP run (hold till empty x2-3, partial recharge):
+  $AE = energy: drains ~-8/sample while A held (from ~$F0 -> floor ~$1D);
+  recharges ~+8/sample when released. Short wait => short shield (e.g. start
+  at ~$38). No HUD - matches player. $BE toggles 0/1 with A (active flag?).
   $08 free-running +8 timer (not meter). $43/$92 other wrap timers.
   Next: confirm STA $AE / $BE PCs.
 
 2026-07 $AE/$BE writers (main_menu.bin @$71A0.. matches Gear log):
   Recharge @$71A0: A=$AE; INC; INC; STA $AE (+2/call); LDA #10 STA $93;
   STZ $BE; ORA #$04 into player flags1 (+1).
-  Activate cost @$71E5: SEC SBC #$14 STA $AE (e.g. F0→DC).
-  Drain tick @$71EE: DEC A STA $AE (−1/frame while held).
-  Floor: CMP #$1E BCC fail; also CMP #$14 → STZ $AE → recharge path.
+  Activate cost @$71E5: SEC SBC #$14 STA $AE (e.g. F0->DC).
+  Drain tick @$71EE: DEC A STA $AE (-1/frame while held).
+  Floor: CMP #$1E BCC fail; also CMP #$14 -> STZ $AE -> recharge path.
   INC $AE @$7206 (side branch). STA $BE #1 @$7246; STZ $BE @$71A8.
-  Prior “±8/sample” was subsampled (−1×8 / +2×4). No HUD. Hard level
-  save (chain on restore) — prefer calmer save for future combat.
+  Prior "+/-8/sample" was subsampled (-1x8 / +2x4). No HUD. Hard level
+  save (chain on restore) - prefer calmer save for future combat.
 
-Next: B / laser (part t$02) — godmode ON OK.
+Next: B / laser (part t$02) - godmode ON OK.
 
 2026-07 B/laser run (safer save; godmode ON):
   B = $FCB0 bit1 (joy=$02). Player: B toggles laser on/off and drops bomb.
-  Log: t$02@$449E stays attached (d≈+22,0) — nose/laser *part*, not shot.
-  Many new objs: t$07 (31 addrs) + t$0B (26) dominate — bomb/FX candidates.
-  One-shots: t$05/$06/$08/$98. Laser on/off ≠ despawn t$02 (mode/flags TBD).
+  Log: t$02@$449E stays attached (d~+22,0) - nose/laser *part*, not shot.
+  Many new objs: t$07 (31 addrs) + t$0B (26) dominate - bomb/FX candidates.
+  One-shots: t$05/$06/$08/$98. Laser on/off != despawn t$02 (mode/flags TBD).
   New dumps: level1_memory.bin, dock_area.bin. Ghidra re-export: $71A0
-  now INC/STA (not ??). Prefer level1_memory.bin for level PCs.
+  now INC/STA (not !=). Prefer level1_memory.bin for level PCs.
 
 2026-07 B bomb+laser toggle (6 B edges, godmode ON):
-  Each B: t$02@$449E flags1 $94↔$90 pulse (bit2); mode stays $73D1.
-  t$05 spawn near nose d≈(+16,+6) mode=$7128 — laser *shot* (every B).
-  t$07 mode=$6D1D — bomb (not every press; cooldown?). f=$45/$65/$75.
+  Each B: t$02@$449E flags1 $94<->$90 pulse (bit2); mode stays $73D1.
+  t$05 spawn near nose d~(+16,+6) mode=$7128 - laser *shot* (every B).
+  t$07 mode=$6D1D - bomb (not every press; cooldown?). f=$45/$65/$75.
   t$0B often with t$07 (blast/FX?). t$2D = chain noise (probe known[] full).
   Overlay: $71C8 LDA $68 AND#3 CMP#$02 (B-only); $B4 edge same.
-  $7392 CMP#$01 (A-only). $21B6: $B4 bit1 → $11=1,$12=8 (fire req?).
-  Revisit: $AE/$BE may be B-weapon energy, not shield — A vs B next.
+  $7392 CMP#$01 (A-only). $21B6: $B4 bit1 -> $11=1,$12=8 (fire req?).
+  Revisit: $AE/$BE may be B-weapon energy, not shield - A vs B next.
 
 2026-07 A vs B (user: A+B no shield; bomb rate-limited):
   Mutual exclusion: $68 must be exactly $01 (A) or $02 (B). A+B ($03)
-  takes neither path — matches player (shield OR weapons, not both).
+  takes neither path - matches player (shield OR weapons, not both).
   $AE/$BE are B-weapon (laser) energy, NOT shield:
-    B-only: AE F0→DC (−$14), BE=1, $93 10→0 (−2), then AE −1/fr;
+    B-only: AE F0->DC (-$14), BE=1, $93 10->0 (-2), then AE -1/fr;
     A or A+B: BE=0, AE +2/fr recharge.
   Fire rate @$21AA: if $11==0: DEC $12; when $12==0 and $B4 bit1
-    and !$13/!$62 → $12:=8, $11:=1 (arm). Explains bomb ROF cap.
-  Armed $11=1 → t$05 shot + often t$07 bomb (+t$0B). A-only: t02f1→$90.
+    and !$13/!$62 -> $12:=8, $11:=1 (arm). Explains bomb ROF cap.
+  Armed $11=1 -> t$05 shot + often t$07 bomb (+t$0B). A-only: t02f1->$90.
 
 2026-07 clean A/B run (user: last 8 taps fast; log shows A held in tap phase):
-  Mode seq after short B-only: A↔A+B only (14 A+B warns) — A stayed down
+  Mode seq after short B-only: A<->A+B only (14 A+B warns) - A stayed down
   while B tapped/mashed. Still useful:
-  B-only (~1s): AE F0→DC (−$14), BE=1, AE −1/fr — laser sustain ON.
-  A+B: BE=0, AE +2 — cancels laser (mutex).
-  A (between B taps): t02f1→$90 (bit2 clear); pl flags stuck C510.
-  Fire: 9× arm $11/$12=0108 (slow+fast combined) — mash ≠ higher ROF;
-  each arm → t$05 shot; t$07/t$0B follow. $12=8 gate @$21AA confirmed.
+  B-only (~1s): AE F0->DC (-$14), BE=1, AE -1/fr - laser sustain ON.
+  A+B: BE=0, AE +2 - cancels laser (mutex).
+  A (between B taps): t02f1->$90 (bit2 clear); pl flags stuck C510.
+  Fire: 9x arm $11/$12=0108 (slow+fast combined) - mash != higher ROF;
+  each arm -> t$05 shot; t$07/t$0B follow. $12=8 gate @$21AA confirmed.
   JSR $21AA also from overlay @$6447/@$6588/@$66BC (spawn consumers).
 
 2026-07 A/B PC entry run (4 B taps; A held again in tap phase):
-  Hooks @$7392/@$71C8 are CMP *entry* — hit every frame even on A+B/wrong
-  button (10+10). Useless for taken-path. Fire: 5× arm (1 leftover + 4
-  taps) → 5× t$05; bombs follow. B-only once: BE 0→1 AE=DC; A+B clears BE.
-  A frames: t02f1→$90. pl=C510 unchanged.
+  Hooks @$7392/@$71C8 are CMP *entry* - hit every frame even on A+B/wrong
+  button (10+10). Useless for taken-path. Fire: 5x arm (1 leftover + 4
+  taps) -> 5x t$05; bombs follow. B-only once: BE 0->1 AE=DC; A+B clears BE.
+  A frames: t02f1->$90. pl=C510 unchanged.
   Fix: hook TAKEN @$739A (A after CMP#1) / @$71D0 (B after CMP#2).
 
-2026-07 **$68 polarity fix** (user correct: clean A, B, taps — no A+B):
+2026-07 **$68 polarity fix** (user correct: clean A, B, taps - no A+B):
   FCB0 active-HIGH (1=pressed). $68=(FCB0^$FF)&3 so bits CLEAR when held.
   True map: $03=none, $02=A, $01=B, $00=A+B.
-  We had labeled $03 as A+B (that was IDLE). “A↔A+B” logs were **B↔none**.
+  We had labeled $03 as A+B (that was IDLE). "A<->A+B" logs were **B<->none**.
   CMP #$02 @$71C8 = A-only (shield AE/BE @$71D0 taken).
   CMP #$01 @$7392 = B-only (weapons @$739A taken).
   $AE/$BE = shield energy again (A hold). B tap = shot/bomb ($11/$12).
-  Prior “B-laser energy” correction was wrong — invert artifact.
+  Prior "B-laser energy" correction was wrong - invert artifact.
 
-2026-07 A/B taken retest (fixed $68; user: A, B, 4 quick taps → <4 bombs):
-  Labels match: A FCB0=01 $68=02 → Ashield @$71D0; AE F0→DC BE=1 (shield).
-  Release → $68=03 none, BE=0. B FCB0=02 $68=01 → Bweapon @$739A.
-  Fire arms: 3× (not 4) — $12 ROF ate a fast tap. Each arm → t$05 shot.
-  Bombs t$07 follow (fewer than taps). While B held: t02f1→$90 (laser on?);
+2026-07 A/B taken retest (fixed $68; user: A, B, 4 quick taps -> <4 bombs):
+  Labels match: A FCB0=01 $68=02 -> Ashield @$71D0; AE F0->DC BE=1 (shield).
+  Release -> $68=03 none, BE=0. B FCB0=02 $68=01 -> Bweapon @$739A.
+  Fire arms: 3x (not 4) - $12 ROF ate a fast tap. Each arm -> t$05 shot.
+  Bombs t$07 follow (fewer than taps). While B held: t02f1->$90 (laser on?);
   A-shield left t02f1=$94. Combat controls DONE enough for port.
   Next: hold-B laser (no tap) vs tap fire; or exhaust kill.
 
 2026-07 B laser hold vs slow taps:
-  B-down edge always arms once (shot+bomb) if $12 ready — can’t “hold
-  without first shot.” After that, hold keeps t02f1=$90, $11=0, no extra
-  fire (~32 frames hold sample). Release → t02f1=$94.
-  Slow taps ×4: 4× fpc/shot, missed_taps=0. Laser = B-held cue on t$02;
+  B-down edge always arms once (shot+bomb) if $12 ready - can't "hold
+  without first shot." After that, hold keeps t02f1=$90, $11=0, no extra
+  fire (~32 frames hold sample). Release -> t02f1=$94.
+  Slow taps x4: 4x fpc/shot, missed_taps=0. Laser = B-held cue on t$02;
   discrete fire = edge + $12 ROF. Combat input model solid.
   Next: does hold-laser damage enemies (no new bombs)?
 
 2026-07 hold-laser vs chain (~4s+ B hold):
   After first edge fire, $11/12=0 for rest of hold; t02f1 stays $90.
-  Chain kills while laser on: t$2D→t$0B, st 00→03→02→01 (death anim).
-  Many t$07 during hold with $12=0 — death FX reusing bomb type, not ROF.
-  Also t$06@4477 d≈+80,0 (beam candidate?). Laser hold damages enemies.
+  Chain kills while laser on: t$2D->t$0B, st 00->03->02->01 (death anim).
+  Many t$07 during hold with $12=0 - death FX reusing bomb type, not ROF.
+  Also t$06@4477 d~+80,0 (beam candidate?). Laser hold damages enemies.
   Combat B: edge=shot+bomb; hold=laser on + continuous hit vs chain.
 
 2026-07 exhaust rear-kill (no B; t02f1=$94 entire run):
-  Same death pipeline as laser: t$2D→t$0B, st 3→2→1 at rear
-  (d≈−6..−15, ed near t$04 exhaust). t$07 FX st 8→0 at kill site.
+  Same death pipeline as laser: t$2D->t$0B, st 3->2->1 at rear
+  (d~-6..-15, ed near t$04 exhaust). t$07 FX st 8->0 at kill site.
   No player fpc. Exhaust = contact kill zone on part t$04; shared
   death anim with laser/bomb kills. Flame kill mechanism found enough.
 
-2026-07 staged damage run (godmode OFF; user: “shield lost”):
+2026-07 staged damage run (godmode OFF; user: "shield lost"):
   Init: t02/t03/t04 all present, lives=$03, AE=$F0. Log: knockback xy
-  only — no [part]/[life]/[sh]. Probe missed AE-on-hit (only logged AE
+  only - no [part]/[life]/[sh]. Probe missed AE-on-hit (only logged AE
   while A held). Parts may still be intact; user saw shield/visual loss.
   Next: snapshot AE/parts/flags on every knockback.
 
-2026-07 staged damage (user: big hit → lost shield+laser, bombs only):
+2026-07 staged damage (user: big hit -> lost shield+laser, bombs only):
   Log incomplete (kb snaps only; parts stayed 111 in file). Player report:
   after heavy damage, laser+shield gone; B still drops bombs. Retest with
   every-frame part poll + B tap after loss.
 
-2026-07 part-loss+bomb run (user: 2 hits → shield+laser gone, then B taps):
+2026-07 part-loss+bomb run (user: 2 hits -> shield+laser gone, then B taps):
   Log never saw [part]/AE/lives change; all 9 B arms still has_t02=1 and
-  spawned t$05 shots. Visual loss ≠ despawn in this capture.
-  Likely signal: ZP $67 damage stage — INC @$22CD if $67!=2; STA #2 @$22EA.
+  spawned t$05 shots. Visual loss != despawn in this capture.
+  Likely signal: ZP $67 damage stage - INC @$22CD if $67!=2; STA #2 @$22EA.
   B-weapon path skips when $67==2. Next: watch $67 on hits + fire.
 
-2026-07 $67 damage stage (2 hits → user lost shield+laser; tapped B):
-  $67 00→01→02 via INC @$22CD (matches 2 hits). parts still 111; AE=$F0.
+2026-07 $67 damage stage (2 hits -> user lost shield+laser; tapped B):
+  $67 00->01->02 via INC @$22CD (matches 2 hits). parts still 111; AE=$F0.
   After $67=2: B still arms t$05 shots + t$07 bombs (has_t02=1). So stage
   strips *capability/visual*, not always pool despawn; bolts may still spawn.
-  Per-hit also JSR $217C ×3 (knock into $1E/$1F).
+  Per-hit also JSR $217C x3 (knock into $1E/$1F).
   Staged damage key = ZP $67 (0=full, 1=mid, 2=stripped).
 
 2026-07 $67 + A per stage (user: lose shield, A noop; lose laser, A noop; B):
-  Wanted both losses — yes. $67 0→1→2. At $67>=1: A never BE (shield
+  Wanted both losses - yes. $67 0->1->2. At $67>=1: A never BE (shield
   blocked: overlay ORA $67 BNE before A check @$71B8). Part f/mode unchanged;
-  p04 +0F 00→0B after first hit. $67=2: B-weapon path CMP#$02 BEQ skip
-  @$739A. Log hit MAX_LINES before B taps — reconfirm projectiles at $67=2.
+  p04 +0F 00->0B after first hit. $67=2: B-weapon path CMP#$02 BEQ skip
+  @$739A. Log hit MAX_LINES before B taps - reconfirm projectiles at $67=2.
 
 2026-07 B fire at $67=2 (slow B taps after two hits):
-  Still arms @$21C6 and spawns t$05 shots (d≈+16,+6) + near bombs.
-  So strip does NOT kill tap ROF. “Lost laser” = hold-beam / overlay
+  Still arms @$21C6 and spawns t$05 shots (d~+16,+6) + near bombs.
+  So strip does NOT kill tap ROF. "Lost laser" = hold-beam / overlay
   path gated at $67==2 (@$739A skip; also FUN_2203 / $6B beam math
   treats $67==2 differently). Stage 1 = shield off; stage 2 = no hold
   laser; taps still shot+bomb. Combat staged-damage model LOCKED.
 
 2026-07 hold-B cue per $67 (user held B at each stage + tap at 2):
-  $67=0: t02f1 94→90 while held, release→94.
+  $67=0: t02f1 94->90 while held, release->94.
   $67=1: same (hold laser still on without shield).
   $67=2: B-down stays t02f1=94 (never $90); edge still spawned t$05;
   hold samples all 94. Combat controls + staged damage DONE for port.
 
 2026-07 combat death (2 strip hits then 3rd; life lost; level restarted):
   Hit1/2: RTS@$22D9 after INC $67 (01 then 02). $88 stayed 0.
-  Hit3 @$2307: $10=$13, $1B=1, pl f1 $10→$14 (|4), +1F 0→1; lives
-  still 03 at arm. Then stage 04→00 (reload). Combat death ≠ $88 path.
-  Main loop @$0551..$056B: DEC $10 each frame; on 0 → DEC $82 @$0560;
+  Hit3 @$2307: $10=$13, $1B=1, pl f1 $10->$14 (|4), +1F 0->1; lives
+  still 03 at arm. Then stage 04->00 (reload). Combat death != $88 path.
+  Main loop @$0551..$056B: DEC $10 each frame; on 0 -> DEC $82 @$0560;
   if lives>=0: $2F:=$84, FUN_0f53 (clears $67), FUN_07c3 reload;
-  BMI → FUN_0dc2 game over. Matches “lost life + level restarted.”
+  BMI -> FUN_0dc2 game over. Matches "lost life + level restarted."
   Player combat lifecycle DONE enough for port.
 
 2026-07 knockback stage-up (2 hits then death; user: weak-enemy push TBD):
-  $217C×3 → $24A8: player xy d=+0,+0 all steps both hits. Routine ends
+  $217Cx3 -> $24A8: player xy d=+0,+0 all steps both hits. Routine ends
   @$2511 with $C4 from tables $2512/$251C (sep classifier), does NOT STA
-  object xy. Hit1 $C4=06; hit2 $C4=01. Lives DEC @$0560 → $82=02 confirmed.
-  Soft shove (earlier shield bumps dy≈−4/−8) is a different path — park;
+  object xy. Hit1 $C4=06; hit2 $C4=01. Lives DEC @$0560 -> $82=02 confirmed.
+  Soft shove (earlier shield bumps dy~-4/-8) is a different path - park;
   weak enemies when stripped may use that (user; hard to test now).
 
 2026-07 dock walls (stage $00; pl@$481F start $50,$E6; reload on exit):
   Dock clamp block @$747C when $62!=0 (level uses $62==0 + $2Exx).
   Y: CMP $89 / STA @$748A (Y max); CMP $8A (Y min). Down pinned y=$E6.
-  X: if X<$8B STA @$74A0 — min-X wall at x≈$39 ($8B).
-  if X>=$8C: STA $85=1, STA $1C=1 @$74AA — exit gate (high X).
+  X: if X<$8B STA @$74A0 - min-X wall at x~$39 ($8B).
+  if X>=$8C: STA $85=1, STA $1C=1 @$74AA - exit gate (high X).
   Near exit also $2E49/$2E67. $C8=$9D. Up missed (PIN spam).
 
 2026-07 dock $89/$8A/$8B (user: screen-left=wall, screen-right=exit):
   Init $62=01 $89=E6 $8A=D4 $8B=39 $1C=00. Limits stable this room.
-  Y band only $D4..$E6 (~18px). Down −Y toward $8A; Up +Y to $89=E6.
+  Y band only $D4..$E6 (~18px). Down -Y toward $8A; Up +Y to $89=E6.
   Min-X wall $8B=$39 (screen-left); exit when X>=$8C (screen-right).
-  Game pad: −X toward wall, +X toward exit (Left stick = +X = exit side).
-  Writers: FUN_0d6c @$0D6C → E6/D4/39 (this tube); FUN_0d79 @$0D79
+  Game pad: -X toward wall, +X toward exit (Left stick = +X = exit side).
+  Writers: FUN_0d6c @$0D6C -> E6/D4/39 (this tube); FUN_0d79 @$0D79
   sets $62=1 stage0 + C0/75/1C then load_stage (other dock bounds).
   Dock tube clamps DONE for port.
 
 2026-07 soft bump shield-on (hold A; user moved + got pushed; $67 stayed 0):
-  BE=1 $68=02 whole run. Frame d=+3..+6 = player accel (multi ±1 @$1B0F).
-  Shoves: STA@$1B0F d≈−4 with joy=A-only — soft bump shares FUN_1b02
+  BE=1 $68=02 whole run. Frame d=+3..+6 = player accel (multi +/-1 @$1B0F).
+  Shoves: STA@$1B0F d~-4 with joy=A-only - soft bump shares FUN_1b02
   (add delta to X); not stage-up $217C. Y shoves use FUN_1afe twin.
 
 2026-07 soft bump delta/caller (A-only; user: top clamp eats bumps):
-  All hits: FUN_1afe Yadd A=−4 ($FC) or −8 ($F8), ret=$2E1F, joy=01 BE=1.
-  Apply path @$2E11: if $1E≠0 JSR $1B02; if $1F≠0 JSR $1AFE; STZ both.
-  Accumulators: $217C (after $24A8) ADC tables $21CE→$1E, $21CC→$1F
-  ($FC=−4 in Y table). Twin $2193 uses $21D8/$21D6. Stage-up calls
-  $217C×3 then same frame apply — earlier +0 xy was pre-apply. Soft bump
-  also JSR $217C (e.g. @$20C4). At max +Y, −Y impulses clamp away (user).
+  All hits: FUN_1afe Yadd A=-4 ($FC) or -8 ($F8), ret=$2E1F, joy=01 BE=1.
+  Apply path @$2E11: if $1E!=0 JSR $1B02; if $1F!=0 JSR $1AFE; STZ both.
+  Accumulators: $217C (after $24A8) ADC tables $21CE->$1E, $21CC->$1F
+  ($FC=-4 in Y table). Twin $2193 uses $21D8/$21D6. Stage-up calls
+  $217Cx3 then same frame apply - earlier +0 xy was pre-apply. Soft bump
+  also JSR $217C (e.g. @$20C4). At max +Y, -Y impulses clamp away (user).
 
-  Soft knock DONE for port: $1E/$1F impulses → FUN_1b02/1afe @$2E11.
+  Soft knock DONE for port: $1E/$1F impulses -> FUN_1b02/1afe @$2E11.
 
 2026-07 exhaust kill reconfirm (godmode ON; user repositioned + moved):
-  t$04@$4513 exhaust. No t$11 rewrite. ×12 chg all t$2D→$0B with
-  near-exhaust dE (often |dE|≲15). Matches earlier rear-kill finding:
-  exhaust contact uses same death FX as laser ($2D→$0B st 3→2→1).
-  Port: rear kill zone on part t$04; body hits ≠ that path.
+  t$04@$4513 exhaust. No t$11 rewrite. x12 chg all t$2D->$0B with
+  near-exhaust dE (often |dE|~<=15). Matches earlier rear-kill finding:
+  exhaust contact uses same death FX as laser ($2D->$0B st 3->2->1).
+  Port: rear kill zone on part t$04; body hits != that path.
 
 2026-07 type=$0B writer (exhaust + laser at end):
   All STA ($3D),Y type=$0B at PC=$1F9D inside FUN_1f93:
     LDA #3 / STA +$1F; LDA #$0B / STA type / RTS.
-  Exhaust path: ret~$160C (JMP $1F93 from cart AI @$4xxx/$5xxx — no
-  new stack frame). Laser path: JSR @$1FE0 → ret~$1FE3.
-  Shared death arm DONE. Contact kill / beam both → FUN_1f93.
+  Exhaust path: ret~$160C (JMP $1F93 from cart AI @$4xxx/$5xxx - no
+  new stack frame). Laser path: JSR @$1FE0 -> ret~$1FE3.
+  Shared death arm DONE. Contact kill / beam both -> FUN_1f93.
 
 2026-07 death anim +$1F (exhaust kills):
-  Arm: t$2D st=0 → FUN_1f93 → type $0B, +$1F=3.
-  Then +$1F 3→2→1 while t=$0B; FREE after last st=01.
+  Arm: t$2D st=0 -> FUN_1f93 -> type $0B, +$1F=3.
+  Then +$1F 3->2->1 while t=$0B; FREE after last st=01.
   Hostile death FX lifecycle LOCKED for port.
 
 2026-07 +$1F countdown writer (+ level1_memory.asm; multi-kill packs OK):
   Arm store @$1F97 (FUN_1f93). Countdown STA @$674B in live overlay:
     $6744: LDY #$1F / LDA ($3D),Y / BEQ rts / DEC A / STA /
-    BNE rts / else JSR FUN_35f7 (free when 1→0).
+    BNE rts / else JSR FUN_35f7 (free when 1->0).
   Also @$6CCD ticks +$1F on t$07 bomb/FX (separate). FUN_1f93 XREFs in
   level1 include JMP @$5CD8 (AI death). Death FX pipeline DONE.
-  Exhaust touching a pack arms several $2D→$0B at once (expected).
+  Exhaust touching a pack arms several $2D->$0B at once (expected).
 
 2026-07 HUD / FUN_0b7f + lives (user: dock shows lives; poke $82 live;
   digits >9 glitch):
-  DEC @$0560: $82 3→2 on respawn — confirmed. $82 = lives (init 4 boot /
-  often 3 in-level). BMI @$0e5d → game over.
-  FUN_0b7f: ONLY when $9B≠0; lerps nibbles $320/$330 → targets $300/$310
-  via FUN_0bdb (±1/nibble, re-arm $9B). Template load @$0968 sets $9B=$1F
+  DEC @$0560: $82 3->2 on respawn - confirmed. $82 = lives (init 4 boot /
+  often 3 in-level). BMI @$0e5d -> game over.
+  FUN_0b7f: ONLY when $9B!=0; lerps nibbles $320/$330 -> targets $300/$310
+  via FUN_0bdb (+/-1/nibble, re-arm $9B). Template load @$0968 sets $9B=$1F
   and copies 32B into $300. After death banks zeroed; respawn $9B=$1F and
-  $300/$310 restored — this is NOT the dock lives numeral.
-  Dock lives: NOT a per-frame copy to a second counter — $82 is authoritative
+  $300/$310 restored - this is NOT the dock lives numeral.
+  Dock lives: NOT a per-frame copy to a second counter - $82 is authoritative
   (R-only in dock). Draw is dock overlay (absent from level1 dump):
 
   dock_area.bin @$8006 / LDX $82 @$801F (dup @$9EF3):
     if $DF: DEC; if hit 0 JSR $1CAD; then bind
-    else if ($08&$08)==0 && $83!=0 → $7FFD: obj+1 |=4 / RTS (skip digit)
-    else LDX $82; if $DF: DEX; BMI → $7FFD
+    else if ($08&$08)==0 && $83!=0 -> $7FFD: obj+1 |=4 / RTS (skip digit)
+    else LDX $82; if $DF: DEX; BMI -> $7FFD
     LDA $14DC,X / STA ($3D),Y=+5; LDA $14E7,X / STA +6  (same glyphs as
     FUN_129d); stamp type/flags; BRA $7FF4 (obj+1 &= ~4).
-  Digit "3" → +5/6=$7E13 — matches dock GoObj @$4783 (t$4D).
+  Digit "3" -> +5/6=$7E13 - matches dock GoObj @$4783 (t$4D).
   $83=1 after respawn gates some frames; ($08&8) forces bind anyway.
-  Slow flash (normal): with $83≠0, ($08&8)==0 → $7FFD obj+1|=$04
-  (skip LDX); ($08&8)!=0 → bind then $7FF4 obj+1&=~$04. Bit2 toggles
-  visibility/blink. Probe forced $83=0 → bind every visit → count 1..9
+  Slow flash (normal): with $83!=0, ($08&8)==0 -> $7FFD obj+1|=$04
+  (skip LDX); ($08&8)!=0 -> bind then $7FF4 obj+1&=~$04. Bit2 toggles
+  visibility/blink. Probe forced $83=0 -> bind every visit -> count 1..9
   visible but flash stopped (expected). $3D always $4783; glyphs
   1=$1F13 2=$4E13 3=$7E13 4=$AF13 match $14DC tables. HUD/lives DONE.
 
-Next: enemy spawn / hostile $2D — probe FUN_3420 + morph @$6430/$64F4.
+Next: enemy spawn / hostile $2D - probe FUN_3420 + morph @$6430/$64F4.
 
 2026-07 enemy spawn run (godmode ON; level $04):
-  morph @$6430/$64F4: 0 hits this segment — not used here.
-  FUN_3420 is the live path: alloc Y=$2D×61, also Y=$07×11 (FX/bomb),
-  Y=$66×5, Y=$08×3. Template index Y == object type byte for these.
+  morph @$6430/$64F4: 0 hits this segment - not used here.
+  FUN_3420 is the live path: alloc Y=$2Dx61, also Y=$07x11 (FX/bomb),
+  Y=$66x5, Y=$08x3. Template index Y == object type byte for these.
   ~20 t$2D already in pool at load (column X~$05..$23, Y spread).
   New $2D from FUN_3420: initial xy almost always $0032,$00A2 (fixed
   spawn point), then AI moves (later $9x,$CD etc.). $36 free-count
@@ -554,16 +554,16 @@ Next: enemy spawn / hostile $2D — probe FUN_3420 + morph @$6430/$64F4.
 
 2026-07 spawn callers + place:
   Real FUN_3420 callers (stack @ $345B):
-    $1B3A — FUN_1b34 (PHX/PHY/TAY/JSR $3420): ALL t$2D hostiles
-    $181F — script/stage path @$181C: t$08 / t$66
-    $306B — bomb/FX path @$3068: t$07 (sets +$1F=$09 then FUN_1b59)
-  Place: template $32,$A2 → age1 teleport dX≈+$6D to ~$9F, Y staggered
-  (formation); age8 X often $98. FUN_1b34 = typed spawn API (A→Y).
+    $1B3A - FUN_1b34 (PHX/PHY/TAY/JSR $3420): ALL t$2D hostiles
+    $181F - script/stage path @$181C: t$08 / t$66
+    $306B - bomb/FX path @$3068: t$07 (sets +$1F=$09 then FUN_1b59)
+  Place: template $32,$A2 -> age1 teleport dX~+$6D to ~$9F, Y staggered
+  (formation); age8 X often $98. FUN_1b34 = typed spawn API (A->Y).
   Outer JSR $1B34 in dump: $326C (A=$56 sample), $6C84 (A from +$1F).
 
 2026-07 wave director:
-  100% of t$2D: overlay @$6C84 → FUN_1b34 A=$2D → ret $6C87. $326C unused
-  this run. @$6C7C: LDA ($3D),Y +$1F / JSR $1B34 — *parent object AI*
+  100% of t$2D: overlay @$6C84 -> FUN_1b34 A=$2D -> ret $6C87. $326C unused
+  this run. @$6C7C: LDA ($3D),Y +$1F / JSR $1B34 - *parent object AI*
   spawns children; +$1F = child type. Timers/flags +$21..+$24; may
   JMP FUN_35f7 free.
 
@@ -571,165 +571,165 @@ Next: enemy spawn / hostile $2D — probe FUN_3420 + morph @$6430/$64F4.
   Parent ALWAYS t=$08, mode=$14D8. +$1F=$2D (child type). Script path
   @$181C creates these spawners; their AI @$6Cxx emits hostiles.
   Child appears at parent xy (FUN_1b34 post: $1B19/$1B1D). Parent walks
-  a vertical path (Y $8D↔$ED at X=$A0; later spawners at $C8,$9D).
+  a vertical path (Y $8D<->$ED at X=$A0; later spawners at $C8,$9D).
   +21..24 configs e.g. 0202193F / 0505143F / 0303283F; +24=$3F skips
-  optional +$25→child copy. f1 $94→$D4 after first emit.
+  optional +$25->child copy. f1 $94->$D4 after first emit.
   HOSTILE SPAWN PIPELINE DONE for port:
-    script→t$08 spawner→AI $6C84→FUN_1b34($2D)→FUN_3420→place/move
-    death: FUN_1f93→t$0B→+$1F countdown→FUN_35f7 free.
+    script->t$08 spawner->AI $6C84->FUN_1b34($2D)->FUN_3420->place/move
+    death: FUN_1f93->t$0B->+$1F countdown->FUN_35f7 free.
 
 2026-07 score (user exit = 244; matches RAM):
   $32..$35 = 8-digit BCD, little-endian significance:
     $32=ones/tens, $33=hundreds/thousands, $34/$35 higher.
-    bytes `44 02 00 00` → display digits 00000244 → 244.
-  FUN_1265: $63==0 → 2 blank glyphs + bind $35..$32 via $14DC/$14E7.
-  FUN_2269 @$2269: combat SED add A→$32..$35, JMP FUN_1265; gate $6F.7.
-  FUN_225e @$225e: stage add A→$33..$35 (not hit this run); same gate.
-  Kill→score: stash points $BB → FUN_1f93 → LDA $BB / JSR FUN_2269 @$1FE5.
-  This run: 38× +5 (e.g. LDA#$05 JSR $2269 @$5595), 2× +27 (JMP $1FC9
+    bytes `44 02 00 00` -> display digits 00000244 -> 244.
+  FUN_1265: $63==0 -> 2 blank glyphs + bind $35..$32 via $14DC/$14E7.
+  FUN_2269 @$2269: combat SED add A->$32..$35, JMP FUN_1265; gate $6F.7.
+  FUN_225e @$225e: stage add A->$33..$35 (not hit this run); same gate.
+  Kill->score: stash points $BB -> FUN_1f93 -> LDA $BB / JSR FUN_2269 @$1FE5.
+  This run: 38x +5 (e.g. LDA#$05 JSR $2269 @$5595), 2x +27 (JMP $1FC9
   with A=$27 @$776B). Other immediates exist (#$90/#$99) unused here.
   SCORE PIPELINE DONE for port.
 
 Next: t$66 role (hits player under godmode; script-spawned @$181C).
 
 2026-07 t$66 role (score exit 212; godmode ON):
-  Live in pool (up to 3). No FUN_3420 Y-hook hits — use $35C9 next time
+  Live in pool (up to 3). No FUN_3420 Y-hook hits - use $35C9 next time
   (Y clobbered by return). Script@$181F silent this short run; prior run
-  had Y=$66×5 via @$181C.
+  had Y=$66x5 via @$181C.
   Objects: f1=$10, +1F=0, +21..24=FA000000. Mode +5/+6 = $7770 / $77D0 /
-  $7890 (anim/data; $77D0≡$7890 for 48B; $7770 = same shape, coords −8).
+  $7890 (anim/data; $77D0==$7890 for 48B; $7770 = same shape, coords -8).
   Template @$76CB: mode=$7770, AI=$7716.
   AI @$7716: FUN_2349/FUN_2289 vs player; ends LDA #$27 / JMP $1FC9
   (+27 score + death arm). Hit objs scrolled X left at Y=$C5 (crawl),
-  matching prior t$66→player contacts. Distinct from t$2D flyers (+5).
-  t$66 = scroll-contact hazard / shootable worth 27 — confirm kill next.
+  matching prior t$66->player contacts. Distinct from t$2D flyers (+5).
+  t$66 = scroll-contact hazard / shootable worth 27 - confirm kill next.
 
 2026-07 t$66 kill probe (no +27 this run):
-  Spawn LOCKED via $35C9: alloc xy=$32,$A2 mode=$7770 → AI moves to
+  Spawn LOCKED via $35C9: alloc xy=$32,$A2 mode=$7770 -> AI moves to
   Y=$C5, X crawls left (same template teleport as $2D). AI7716 live.
-  JMP $1FC9 A=27 is a *per-frame poll* (82× here), NOT an on-kill event.
-  FUN_1FFF gates commit: needs $EC=0, $67≠2, ($68&3)==1 (B held) +
-  geometry; BCC → no score/death. Score this run only +5/+10 (t$2D);
-  die/FUN_1f93 never fired on t$66. Prior score-run’s 2×+27 = successful
-  polls. Exhaust alone likely insufficient — need B/laser overlap.
+  JMP $1FC9 A=27 is a *per-frame poll* (82x here), NOT an on-kill event.
+  FUN_1FFF gates commit: needs $EC=0, $67!=2, ($68&3)==1 (B held) +
+  geometry; BCC -> no score/death. Score this run only +5/+10 (t$2D);
+  die/FUN_1f93 never fired on t$66. Prior score-run's 2x+27 = successful
+  polls. Exhaust alone likely insufficient - need B/laser overlap.
 
 2026-07 t$66 +27 COMMIT confirmed:
-  commit@$1FD2 type=$66 $BB=$27 $BC=0 $68=$01 (B) → FUN_1f93 → score
-  20→47 (d=+27). Polls with $68=$03 (no B) never commit. Level-1 combat
+  commit@$1FD2 type=$66 $BB=$27 $BC=0 $68=$01 (B) -> FUN_1f93 -> score
+  20->47 (d=+27). Polls with $68=$03 (no B) never commit. Level-1 combat
   types: t$2D (+5, common) + t$66 (+27, scarce; B+geometry). t$08=spawner
-  only. t$66 PIPELINE DONE. More enemy variety → next-level savestate.
+  only. t$66 PIPELINE DONE. More enemy variety -> next-level savestate.
 
 Next (stay L1): Suzy blit / draw @$0576 (probe ready). Next-level save when
   hunting more enemy types / point tables.
 
 2026-07 Suzy blit run (godmode ON; level $04):
   FUN_0576 handoff LOCKED each frame:
-    VOFF $FC06 ← camera $C8/$C9 (seen 009D→00EE when ship moved)
-    VIDBAS $FC08 ← $36AC/$36AD ping-pong $E018 ↔ $C034
-    Flip: $36B4 $20↔$A0; table $36B0/$36B2 → E018, $36B1/$36B3 → C034
+    VOFF $FC06 <- camera $C8/$C9 (seen 009D->00EE when ship moved)
+    VIDBAS $FC08 <- $36AC/$36AD ping-pong $E018 <-> $C034
+    Flip: $36B4 $20<->$A0; table $36B0/$36B2 -> E018, $36B1/$36B3 -> C034
     SCBNEXT programmed $4450; live $FC10 advances mid-paint (sample after
     SPRGO races Suzy). SPRSYS=$08 while busy. $9C palette copy idle.
-  Naive SCB walk (CTL/NEXT/IMG/HV) from live SCBNEXT ≠ GoObj list
+  Naive SCB walk (CTL/NEXT/IMG/HV) from live SCBNEXT != GoObj list
   (+2=type vs SCB next.lo). Pool head @$4450 is list start for Suzy but
-  field overlay still open — next probe: dump $4450 before SPRGO + map
-  GoObj bytes → sprite image/HPOS.
+  field overlay still open - next probe: dump $4450 before SPRGO + map
+  GoObj bytes -> sprite image/HPOS.
 
 2026-07 GoObj=SCB map (pre-SPRGO dumps; camera stayed $9D this sample):
   SCBNEXT always $4450 before kick; VID ping-pong confirmed.
   GoObj *is* collideable Suzy SCB (SPRCOLL at +2 = type):
     +0/+1 CTL0/1  +2 type/SPRCOLL  +3/+4 next  +5/+6 SPRIMAGE (mode)
-    +7/+8 HPOS (x)  +9/+10 VPOS (y). Textbook “next at +2” was wrong.
+    +7/+8 HPOS (x)  +9/+10 VPOS (y). Textbook "next at +2" was wrong.
   Head @$4450: t=$A9 mode=$14D8 xy=$32,$C8; Y patched in FUN_0576.
   t$11 chain mode=$7BC8 (pen-ish data); X crawls while idle.
-  DRAW LIST / GoObj↔SCB DONE. Next: sprite data at SPRIMAGE, or audio.
+  DRAW LIST / GoObj<->SCB DONE. Next: sprite data at SPRIMAGE, or audio.
 
 2026-07 SPRIMAGE run (tilt all dirs; started Down):
   Player +5/+6 = Suzy pen ptr, switches as frozen earlier:
     idle/L/R $294D; Up $2A3A; Down $29BE. CTL0=$C5 CTL1=$10 (4bpp, RELOAD_HV).
-  t$11 img=$7BC8 (packed lines `04 78 F1 00`…); t$2D animates $795C→$79E0.
-  t$04 exhaust img=$724C but CTL1 has SKIP — likely collision/logic only;
+  t$11 img=$7BC8 (packed lines `04 78 F1 00`...); t$2D animates $795C->$79E0.
+  t$04 exhaust img=$724C but CTL1 has SKIP - likely collision/logic only;
   visible flame may be in player sprite. t$03/$08/$A9 share stub $14D8
   (often SKIP). SPRIMAGE = direct Suzy sprite data for painted objs.
   SPRITE PEN PTRS DONE for L1 tilt/hostiles. Next: audio_voice.
 
 2026-07 audio run (godmode ON; user: one enemy boom; louder on part-loss/death):
-  SFX API: FUN_1cad(A=id) if $9A==0 → tables @$1CCA pri, @$1CD9/@$1CE8
-  stream → audio_voice. 4 voice slots; low pri can REJECT.
+  SFX API: FUN_1cad(A=id) if $9A==0 -> tables @$1CCA pri, @$1CD9/@$1CE8
+  stream -> audio_voice. 4 voice slots; low pri can REJECT.
   This run only SFX $04 (stream $1D83 pri=$21) = enemy kill boom; often
   rejected under music. Music/ambient streams (not via 1cad): $4077 pri=$CC,
-  $3FD5/$28, $4041/$CA, $400B/$32 — keep reclaiming slots.
-  Table (L1): $00..$0E defined. Player damage @$22B8: SFX $0E ×3 (pri=$FD)
-  on stage-up hit — matches louder/cadence. Death path @$22DF: SFX $06 ×N
-  (pri=$F9). Godmode blocked those this run — confirm next OFF.
+  $3FD5/$28, $4041/$CA, $400B/$32 - keep reclaiming slots.
+  Table (L1): $00..$0E defined. Player damage @$22B8: SFX $0E x3 (pri=$FD)
+  on stage-up hit - matches louder/cadence. Death path @$22DF: SFX $06 xN
+  (pri=$F9). Godmode blocked those this run - confirm next OFF.
   Fire paths: $07/@$73A8, $08/@$722B. AUDIO SFX TABLE mapped; voice claim OK.
 
 2026-07 player hit SFX (godmode OFF; lost shield, longer boom):
-  @$22B8 ×3 → SFX $0E ×3 → then $67 00→01. Longer sound = triple high-pri
+  @$22B8 x3 -> SFX $0E x3 -> then $67 00->01. Longer sound = triple high-pri
   $0E, not a different sample. Death $06 still asm @$22DF (not hit this run).
   Also saw $03/$07 while $67=1 (weapon/UI). PLAYER DAMAGE SFX DONE.
   Next: death $06 confirm (optional) or music stream driver ($4077 etc).
 
 2026-07 music idle (no kills; sine-chain boink heard):
-  Music driver @$3BDE → audio_voice for 4 streams (no @$3E3F this run):
+  Music driver @$3BDE -> audio_voice for 4 streams (no @$3E3F this run):
     $4077 pri=$CC (dominant), $4041/$CA, $400B/$32, $3FD5/$28.
-  Slots 0–3 rotate among those; continuous reclaim = looping score.
-  Boink not in this probe (filtered to $3Fxx streams only) — likely SFX
+  Slots 0-3 rotate among those; continuous reclaim = looping score.
+  Boink not in this probe (filtered to $3Fxx streams only) - likely SFX
   via FUN_1cad or a $1Dxx stream on Y-bounce; confirm next.
   MUSIC CHANNEL CLAIM path DONE for L1.
 
 2026-07 "boink" / chain sound (no intentional kills; sine chains on screen):
   All logged SFX = $04 on t=$2D, often y=$015F, many consecutive pool
-  objs — spawn wave, not floor bounce. @$92FE: after FUN_1b42($2D) spawn
-  → FUN_1cad(4). Same id/sample as kill boom (pri=$21). Intermittent
-  “1 of 3–4” = music stealing slots (rejects), not bounce throttle.
+  objs - spawn wave, not floor bounce. @$92FE: after FUN_1b42($2D) spawn
+  -> FUN_1cad(4). Same id/sample as kill boom (pri=$21). Intermittent
+  "1 of 3-4" = music stealing slots (rejects), not bounce throttle.
   No separate bounce SFX found. CHAIN SPAWN SFX = $04 (shared w/ kill).
 
-2026-07 death SFX run (godmode OFF; died → dock respawn):
-  Stage-ups: $67 0→1 and 1→2 each with $0E×3. Final hit at $67==2 →
-  death-arm @$22F0 ($10=$13, $1B=1) → later $82 3→2, stage→dock.
-  SFX $06 NEVER fired. @$22DF ($06×3) is unreachable dead code before
+2026-07 death SFX run (godmode OFF; died -> dock respawn):
+  Stage-ups: $67 0->1 and 1->2 each with $0Ex3. Final hit at $67==2 ->
+  death-arm @$22F0 ($10=$13, $1B=1) -> later $82 3->2, stage->dock.
+  SFX $06 NEVER fired. @$22DF ($06x3) is unreachable dead code before
   FUN_22e8; combat BEQ @$22CB skips to @$22F0 with no $06. FUN_22e8
-  @$22E8 (from overlay @$5CF3) also skips $06. Perceived “death boom”
-  = last $0E×3 (laser loss) and/or ambient $04 during death anim.
+  @$22E8 (from overlay @$5CF3) also skips $06. Perceived "death boom"
+  = last $0Ex3 (laser loss) and/or ambient $04 during death anim.
   PLAYER DEATH SFX: no unique id; $06 unused in live paths.
 
 2026-07 music bytecode (idle, no combat):
-  Pattern VM: IRQ → @$3B36 → fetch @$3C40 via ($F8). Banks seen L1:
-    $82BA…, $85FA…, $83E2…, $84BC… (RAM overlay).
-  Note ops (bit7=0): packed nibbles —
-    low nibble → (ASL)&$1E index into ($FA) → 2B period @$3FD9/DA
-    bits6-4 → (LSR×3)&$0E index into ($FC) → env/vol @$4005/06 + $3F7D/81
+  Pattern VM: IRQ -> @$3B36 -> fetch @$3C40 via ($F8). Banks seen L1:
+    $82BA..., $85FA..., $83E2..., $84BC... (RAM overlay).
+  Note ops (bit7=0): packed nibbles -
+    low nibble -> (ASL)&$1E index into ($FA) -> 2B period @$3FD9/DA
+    bits6-4 -> (LSRx3)&$0E index into ($FC) -> env/vol @$4005/06 + $3F7D/81
     then slide/compare vs chan state; ptr++ ($3F6D/$3F71).
   Meta ops (bit7=1): op@$3F85 + arg@$3F86; arg bits = loop/jump flags
     ($08 jump via ($FE)+$3FC6; $10/$40 loop restore; $80/$20 loop mark;
      $03 duration@$3F65/69). Opcode bits consume extra payload:
-    $02 → Mikey/program list until $FF (e.g. $82); $04 reload ($FA) base
-    ($84); $08 reload ($FC) base ($88). Hist: notes dense $20–$23/$01;
-    metas $88×26 $84×8 $82×9 $81×5 $8E×5.
+    $02 -> Mikey/program list until $FF (e.g. $82); $04 reload ($FA) base
+    ($84); $08 reload ($FC) base ($88). Hist: notes dense $20-$23/$01;
+    metas $88x26 $84x8 $82x9 $81x5 $8Ex5.
   Stream ctrl blocks $4077/$4041/$400B/$3FD5 keep FUN_382c hdr shape
-    `00 00 B0 0F [timerLE] …` — timer field walks while score loops.
-  MUSIC BYTECODE DONE (note/meta encoding). Next: note→Mikey $FDxx.
+    `00 00 B0 0F [timerLE] ...` - timer field walks while score loops.
+  MUSIC BYTECODE DONE (note/meta encoding). Next: note->Mikey $FDxx.
 
-2026-07 note→Mikey (idle; note RTS hook missed — no [note] lines):
+2026-07 note->Mikey (idle; note RTS hook missed - no [note] lines):
   Hardware flush @$3780 (from music tick): for X=3..0 if slot live
-    ($39B9), Y=$39B5,X → STA $FD20,Y:
-      $39DA,X → VOL (+0); $3A3A,X → BACKUP/period (+4);
-      $3A3E,X → FEEDBACK (+1); $39C6,X → L8SHFT (+3);
+    ($39B9), Y=$39B5,X -> STA $FD20,Y:
+      $39DA,X -> VOL (+0); $3A3A,X -> BACKUP/period (+4);
+      $3A3E,X -> FEEDBACK (+1); $39C6,X -> L8SHFT (+3);
       $3A36,X mixed into CTL (+5); MISC (+7) from $3A42.
-  Idle snapshot: ch0–2 steady (e.g. 0: vol$36 fb$01 bak$9F ctl$1A);
-    ch3 envelope walks vol $72→$6D, bak $FA→$E6 (score voice).
-  NOTE→PERIOD correl still open (probe used wrong RTS $3D12; real=$3D0F).
+  Idle snapshot: ch0-2 steady (e.g. 0: vol$36 fb$01 bak$9F ctl$1A);
+    ch3 envelope walks vol $72->$6D, bak $FA->$E6 (score voice).
+  NOTE->PERIOD correl still open (probe used wrong RTS $3D12; real=$3D0F).
 
-2026-07 note→Mikey retry (RTS @$3D0F fixed):
-  Note x = hw chan 0..3; $39B5 = 00/08/10/18 → $FD20+Y.
-  Pattern banks: x0@$85FA… x1@$84BC… x2@$83E2… x3@$82BA…
+2026-07 note->Mikey retry (RTS @$3D0F fixed):
+  Note x = hw chan 0..3; $39B5 = 00/08/10/18 -> $FD20+Y.
+  Pattern banks: x0@$85FA... x1@$84BC... x2@$83E2... x3@$82BA...
   shBak@$3A3A,X at note time = next Mikey BACKUP for that chan
-    (e.g. x0 shBak EF/8E/9F → ch0 bak; x3 → ch3). VOL shows
-    attack/decay between notes (00→2A→54→…→09), not raw note byte.
-  Note `per`@$3FD9 (from ($FA)) ≠ AUDF; pitch-slide/target state.
+    (e.g. x0 shBak EF/8E/9F -> ch0 bak; x3 -> ch3). VOL shows
+    attack/decay between notes (00->2A->54->...->09), not raw note byte.
+  Note `per`@$3FD9 (from ($FA)) != AUDF; pitch-slide/target state.
   BACKUP set via FUN_3947 when streams reclaim (audio_voice / tick).
   L1 idle: ch0+ch3 active; ch1+ch2 drone bak=$D4 vol steady.
-  MUSIC→MIKEY CHAIN DONE for port.
+  MUSIC->MIKEY CHAIN DONE for port.
 
 Next: GoObj unknown pads (+$0B..+$16, +$19..) on player.
 
@@ -737,216 +737,216 @@ Next: GoObj unknown pads (+$0B..+$16, +$19..) on player.
   Blob @$44C5: CTL $C5/$10 t$01 img$294D xy~$45,$A2.
   +$0B..+$0E = HSIZ/VSIZ $0100/$0100 (Suzy reload_depth=1).
   +$0F..+$16 = 8-byte palette; idle chatter every ~2fr on +$10
-    (45↔54) and +$15/$16 (3-cycle $45C6→$64C5→$56C4) — same
-    “+$10/$15/$16 chatter” noted in dock; = pen anim, not tilt.
+    (45<->54) and +$15/$16 (3-cycle $45C6->$64C5->$56C4) - same
+    "+$10/$15/$16 chatter" noted in dock; = pen anim, not tilt.
   +$17/$18 back $44EC (=player+$27). +$1B..+$1E = 03 0A 04 05
     (extents; unchanged). +$19/$1A and +$20..+$26 = 00.
-  Tilt → +5/+6 only. A/B → no player-pad changes (fire is ZP/child).
+  Tilt -> +5/+6 only. A/B -> no player-pad changes (fire is ZP/child).
   PLAYER SCB+$palette DONE. Next: palette writer PC; or +$19/$20 under hit.
 
 2026-07 palette writer (idle):
   All +$10/$15/$16 stores = FUN_1c6f STA ($3D),Y @$1C82 (lo nib) /
-    @$1C94 (hi nib). Index→offset: +$0F+(idx>>1); odd/even = lo/hi nib.
+    @$1C94 (hi nib). Index->offset: +$0F+(idx>>1); odd/even = lo/hi nib.
   FUN_1c55(X..Y) blends pens; player @$50D8 even frames: X=$0D Y=$0F.
   $3D=$44C5. PALETTE ANIM DONE (nibble lerp on SCB pens).
 
 Next: +$19/$1A / +$20 under hit; or password / next-level content.
 
-2026-07 player pads on 2 hits ($67 0→1→2, no death):
+2026-07 player pads on 2 hits ($67 0->1->2, no death):
   +$19..+$26 unchanged (all 0 except extents 03 0A 04 05). +$1F stays 0.
-  flags1 stays $10. Only +5/+6 mode word shifts (dmg sprites $2C11/$2AC7…).
-  Player does not use +$19/$20 for damage — ZP $67 + SPRIMAGE cover it.
+  flags1 stays $10. Only +5/+6 mode word shifts (dmg sprites $2C11/$2AC7...).
+  Player does not use +$19/$20 for damage - ZP $67 + SPRIMAGE cover it.
   +$19/$1A used on other objs (@$248D read, @$2734 counter). PLAYER PADS DONE.
 
 2026-07 hostile +$19 (t$2D chain, godmode ON):
-  @$2746 STA +$1A←A (often copy of $6C); +$19 steps 0,2,4… or 1,3,5…
-  and wraps — per-enemy phase/counter for sine-chain motion. ~20 live
+  @$2746 STA +$1A<-A (often copy of $6C); +$19 steps 0,2,4... or 1,3,5...
+  and wraps - per-enemy phase/counter for sine-chain motion. ~20 live
   t$2D slots $4783..$4A68. Player +$19 stays 0. HOSTILE +$19 = anim phase.
 
 Next: next-level savestate / password UI; or Suzy cost / $36 free-count under load.
 
 2026-07 pool load (godmode ON combat):
   $36 free stayed $A0..$AA (never near 0). With pool cap $C8=200,
-  in-use ≈ $C8−$36 → ~30..40 busy this run (peak pressure free=$A0 → 40).
-  Type-scan “live≈193” is a red herring: freed slots keep old +2 type,
+  in-use ~ $C8-$36 -> ~30..40 busy this run (peak pressure free=$A0 -> 40).
+  Type-scan "live~193" is a red herring: freed slots keep old +2 type,
   free mark is +4=$FF (FUN_362a). Trust $36 / link walk.
-  t$2D 21→38; t$0B death FX up to 10; free bobbles as kill/spawn churn.
+  t$2D 21->38; t$0B death FX up to 10; free bobbles as kill/spawn churn.
   L1 combat has lots of pool headroom; slowdown = Suzy/CPU time, not OOM.
 
 2026-07 pool link-walk confirm:
-  Walk(+3/+4 from $4450) tracks $36 in lockstep: walk ≈ ($C8−$36)+9
+  Walk(+3/+4 from $4450) tracks $36 in lockstep: walk ~ ($C8-$36)+9
   (bias +9; prefer walk for draw-list length). Peak walk=49, min free=$A0.
-  Always t$01×1 + t$A9×1; t$2D varies ~6..20 this run; t$0B flashes on kills.
+  Always t$01x1 + t$A9x1; t$2D varies ~6..20 this run; t$0B flashes on kills.
   POOL ACCOUNTING DONE for L1.
 
 Next: password UI / next-level savestate.
 
 2026-07 password UI attempt (ZORT entered; log failed):
-  Log filled with $2F thrash (title/menu load_stage ids) — GOZ_MAX hit
-  before any [pw_enter]/[chg]. $2F is NOT stable “stage” on menu;
+  Log filled with $2F thrash (title/menu load_stage ids) - GOZ_MAX hit
+  before any [pw_enter]/[chg]. $2F is NOT stable "stage" on menu;
   FUN_0c4b / load_stage reuse it. Retry: ignore $2F spam; watch $74..$77.
 
 2026-07 password UI retry (cycled all cols; ZORT; log capped on letters):
   FUN_1064 enter @$1064 (2F was $04). Letters $74..$77; cursor $86=0..3
-  (DEC underflow reads $FF then clamp 0). Blank $0B; Up: +1 wrap 11→0=A;
-  Down: −1 wrap <0→10=Z. Order ABENORSTXYZ confirmed live.
-  Init copies $7C..→$74. Match on A/B (fcb0&3): trial idx 58→1 via
-  FUN_103c; on hit STA $2F/$87/$84/$80=idx, copy $74→$7C, RTS.
+  (DEC underflow reads $FF then clamp 0). Blank $0B; Up: +1 wrap 11->0=A;
+  Down: -1 wrap <0->10=Z. Order ABENORSTXYZ confirmed live.
+  Init copies $7C..->$74. Match on A/B (fcb0&3): trial idx 58->1 via
+  FUN_103c; on hit STA $2F/$87/$84/$80=idx, copy $74->$7C, RTS.
   No [match] this log (letter spam hit cap). LETTER UI DONE; confirm match next.
 
 2026-07 password MATCH attempt:
-  Entered TROZ (not ZORT) — anagram; @$1137 SFX $05 fail ×N. No HIT.
-  Cursor boots at $86=3 (RIGHTMOST); easy to scramble L→R entry.
+  Entered TROZ (not ZORT) - anagram; @$1137 SFX $05 fail xN. No HIT.
+  Cursor boots at $86=3 (RIGHTMOST); easy to scramble L->R entry.
   FAIL path DONE. Need one clean ZORT + single A/B for HIT idx=$06.
 
 2026-07 password endian (asm FUN_103c):
   Manual/table ZORT=A4 57 unpacks $78..$7B = T,R,O,Z. Match uses that
-  order in $74..$77. Prior log “TROZ” was correct mem for ZORT; HIT hook
-  was on PLA @$1123 not STA @$1124 — likely missed success. Retry.
+  order in $74..$77. Prior log "TROZ" was correct mem for ZORT; HIT hook
+  was on PLA @$1123 not STA @$1124 - likely missed success. Retry.
 
 2026-07 password MATCH (rev log; stage transition; no HIT line):
-  Final mem=TROZ rev=ZORT — screen order = $77..$74 (rev). Correct for
-  ZORT. FAIL×3 only (cap); HIT missed: STA $2F is @$1123, probe had
+  Final mem=TROZ rev=ZORT - screen order = $77..$74 (rev). Correct for
+  ZORT. FAILx3 only (cap); HIT missed: STA $2F is @$1123, probe had
   @$1124 (operand byte). Realign match loop at $1111. Retry HIT@$1123.
 
 2026-07 password ZORT HIT confirmed:
-  Trials 58→… then [HIT] idx=$06 STA $2F@$1123; mem=TROZ rev=ZORT.
-  (Log $87/$84/$80 still old — written on next 3 STAs.) User → brain
+  Trials 58->... then [HIT] idx=$06 STA $2F@$1123; mem=TROZ rev=ZORT.
+  (Log $87/$84/$80 still old - written on next 3 STAs.) User -> brain
   boss intro before level = stage index 6 content. PASSWORD MATCH DONE.
-  Screen L→R = $77..$74; table names use rev order.
+  Screen L->R = $77..$74; table names use rev order.
 
 Next: stage-6 / brain intro load path; or next-level gameplay RE.
 
 2026-07 dump library refreshed (user resaved):
   dump_menu / dump_dock / dump_level1 / dump_portal / dump_brain on disk.
-  dump_brain: $2F=$38; $8000 overlay ≠ level/menu; digi player @$8DA7–
-  $8E40 (SEI, clear AUD, stream ($F6)→$FD20/28/30/38, timer $FD17,
+  dump_brain: $2F=$38; $8000 overlay != level/menu; digi player @$8DA7-
+  $8E40 (SEI, clear AUD, stream ($F6)->$FD20/28/30/38, timer $FD17,
   len $46/$47, CLI RTS). Eyes color-cycle = CPU in that loop (PWM/digi).
 
 2026-07 brain digi probe (ZORT path; full scream):
   load_stage $01 (portal) then $38 (brain). Digi via @$8DC6: vol=$18
-  held; sample ptr $F6 walks $7A90…; len starts $12D6; ~4823 samples
-  then $5D 0→1 and ptr restarts (multi-pass, asm exits at $5D==3).
+  held; sample ptr $F6 walks $7A90...; len starts $12D6; ~4823 samples
+  then $5D 0->1 and ptr restarts (multi-pass, asm exits at $5D==3).
   Writes AUDF $FD20/28/30/38 (not vol-toggle PWM). Joy check in loop
   can abort digi; separate from cinematic skip.
   FUN_0c4b: portal wait then brain wait share goto LAB_0cde on any
-  button — skip portal ⇒ skip brain load entirely. Same on clean start
+  button - skip portal => skip brain load entirely. Same on clean start
   (not ZORT-specific). BRAIN DIGI + INTRO SKIP DONE.
 
 2026-07 portal mash skip (ZORT):
-  HIT $06 → load_stage $01 → [skip_join] LAB_0cde saw01=1 saw38=0
-  digi=0 joy=01 → restore $2F=$06 → load_stage $00 (dock). Confirmed:
+  HIT $06 -> load_stage $01 -> [skip_join] LAB_0cde saw01=1 saw38=0
+  digi=0 joy=01 -> restore $2F=$06 -> load_stage $00 (dock). Confirmed:
   button on portal skips brain entirely. INTRO SEQUENCE DONE.
 
-2026-07 dock→stage $06 field (ZORT):
-  HIT $06; $84=$87=$06 held through portal. FUN_0d79 @$0D7F: $2F→00,
-  @$0D85 $62→1, load_stage $00 (dock). Epilogue @$0F4A: $2F←$87 ($06);
-  @$0F50 $62→0; then load_stage $06 (main-loop $13 countdown / same
+2026-07 dock->stage $06 field (ZORT):
+  HIT $06; $84=$87=$06 held through portal. FUN_0d79 @$0D7F: $2F->00,
+  @$0D85 $62->1, load_stage $00 (dock). Epilogue @$0F4A: $2F<-$87 ($06);
+  @$0F50 $62->0; then load_stage $06 (main-loop $13 countdown / same
   pattern as BASE $04). Field ticks: $2F=$06 $62=0 free~$90 xy moving.
-  Password stage id is live field id — not remapped. DOCK→FIELD DONE.
+  Password stage id is live field id - not remapped. DOCK->FIELD DONE.
 
 2026-07 stage $06 type roles (godmode; sit / exhaust):
   Arm only after load_stage $06 OK. FUN_2349 spam: t$6A dominant (many
-  pool addrs), t$63 fewer. No t$2B in capped 2349 sample — barriers may
+  pool addrs), t$63 fewer. No t$2B in capped 2349 sample - barriers may
   die via exhaust/other path, not player AABB. Ghosting = godmode.
-  INTRO TRANSITIONS: no further probing needed (menu→portal skip→dock
-  →level locked). Prefer savestate at level start ($2F=$06 $62=0).
+  INTRO TRANSITIONS: no further probing needed (menu->portal skip->dock
+  ->level locked). Prefer savestate at level start ($2F=$06 $62=0).
 
 2026-07 level06 save + dump + fly/shoot:
   dump_level06.bin on disk ($2F=$06 $62=0 $84=$87=$06 free=$8B).
-  Overlay $6000–$BFFF ≠ dump_level1 (ZORT bank). Baseline live:
-  n2B=8 n63=1 n6A=8 n11=10 (dump cold: 14×$2B, 8×$6A, 2×$63, 7×$6B,
-  5×spawner $08 w/ +1F child $6B/$63/$2C). L1 has $2D hostiles instead.
-  Type→AI (L06): $2B→$794E (JSR $1FC9/$2289; movable bits); $6A→$7AC6
-  = JMP $1FE9 (hazard/solid path — explains 2349 spam + lethal buildings);
-  $63→$8B3B; $6B→$7B72; $11→$8648 (≠ L1 $7BC5). Probe: frees of $2B
+  Overlay $6000-$BFFF != dump_level1 (ZORT bank). Baseline live:
+  n2B=8 n63=1 n6A=8 n11=10 (dump cold: 14x$2B, 8x$6A, 2x$63, 7x$6B,
+  5xspawner $08 w/ +1F child $6B/$63/$2C). L1 has $2D hostiles instead.
+  Type->AI (L06): $2B->$794E (JSR $1FC9/$2289; movable bits); $6A->$7AC6
+  = JMP $1FE9 (hazard/solid path - explains 2349 spam + lethal buildings);
+  $63->$8B3B; $6B->$7B72; $11->$8648 (!= L1 $7BC5). Probe: frees of $2B
   while shooting/exhaust; also $6A/$11/$63 culls. LEVEL06 DUMP+MAP DONE.
 
 2026-07 L06 AI enter / barrier free:
-  Confirmed live: $2B@$794E; $6A@$7AC6→$1FE9 (same $3D); $63@$8B3B.
+  Confirmed live: $2B@$794E; $6A@$7AC6->$1FE9 (same $3D); $63@$8B3B.
   Also $72/$74 enter $1FE9 (same hazard family as $6A). Many $[free]
-  was=$2B (and later FF→$2B/$6A/$63 stream-in). Zero [1f93] / no
-  $2B→$0B — barriers often unlink without death-FX type (timer→$35F7
+  was=$2B (and later FF->$2B/$6A/$63 stream-in). Zero [1f93] / no
+  $2B->$0B - barriers often unlink without death-FX type (timer->$35F7
   when +$21==$40, and/or $1FC9/$2289 paths). $6A/$1FE9 LOCKED as
   solid/hazard stub (JSR $1FFF then $2294).
 
 2026-07 L06 $2B despawn paths:
-  Every $2B AI tick: $1FC9 ($BB:=$05) → $1FFF; always miss this run
-  (no $1F93 / $2269 / $35F7). +$21 ages upward (→$40 would $35F7).
+  Every $2B AI tick: $1FC9 ($BB:=$05) -> $1FFF; always miss this run
+  (no $1F93 / $2269 / $35F7). +$21 ages upward (->$40 would $35F7).
   $6A/$72/$74: $1FFF with $BB=$30 then $2294 (player-hurt path).
-  $1FFF body: needs $68==$01 (B alone / laser) + geometry vs $3F —
-  not exhaust, not godmode-$2349. Prior “exhaust broke barrier” may be
-  $2289/other or visual; laser break = $1FC9→$1FFF SEC→$1F93+$2269(#5).
+  $1FFF body: needs $68==$01 (B alone / laser) + geometry vs $3F -
+  not exhaust, not godmode-$2349. Prior "exhaust broke barrier" may be
+  $2289/other or visual; laser break = $1FC9->$1FFF SEC->$1F93+$2269(#5).
 
 2026-07 L06 laser vs bomb (user + short log):
-  Log: $68 $03→$01 on joy=$02 (B) then release; only [miss] on $2B
-  (B held ~1 frame — no [HIT]/[1f93]). User: laser breaks a building
+  Log: $68 $03->$01 on joy=$02 (B) then release; only [miss] on $2B
+  (B held ~1 frame - no [HIT]/[1f93]). User: laser breaks a building
   easily; bombs weak / many needed. Matches $1FFF gate: kill stub only
-  while $68=$01 (B held). Bomb tap spawns t$07 then B up → $68=$03 so
-  barrier $1FC9→$1FFF cannot SEC; bomb AI ($6CC8) has no $1F93/enemy
-  kill stub. Laser hold keeps $68=$01 → easy $2B (and peers on that
+  while $68=$01 (B held). Bomb tap spawns t$07 then B up -> $68=$03 so
+  barrier $1FC9->$1FFF cannot SEC; bomb AI ($6CC8) has no $1F93/enemy
+  kill stub. Laser hold keeps $68=$01 -> easy $2B (and peers on that
   stub) breaks. BOMB VS LASER GATE explained; need long hold-B HIT log.
 
 2026-07 L06 laser buildings + bomb fail:
   User laser-killed 2 buildings; bomb next scrolled off unbroken.
   Log: hold-B ($68=$01) frees three t$6A in a row; later t$2B frees
   mixed $68=$01/$03. t$05 shots + t$07 bombs spawn. Zero [HIT]/[1f93]
-  — building break ≠ $2B $1FC9 kill (missB even at $68=$01). t$6A AI is
+  - building break != $2B $1FC9 kill (missB even at $68=$01). t$6A AI is
   only JMP $1FE9 (player-hazard); related laser-chip AI lives on t$6C
-  @$7C71 (JSR $1FFF / score #$37) and t$6F @$7FEC. Bombs don’t keep
+  @$7C71 (JSR $1FFF / score #$37) and t$6F @$7FEC. Bombs don't keep
   $68=$01 so $1FFF-gated chip fails. Next: $35F7 victim+ret during laser.
 
 2026-07 L06 grey dome vs green rect (2 buildings lasered):
   User: destroyed grey dome + green rectangle (next grey dome untouched).
   Log: hold-B; [1FFF_SEC] t=$6A@$4909 (mode $7AC9 row Y=$0154 in dump);
-  zp6A=$05. Heavy [ai] $7C71 with $3D=$52F0 (past prior 80-slot window —
-  live t$6C chip AI: wait +$20=0 → $1FFF → score #$37 → $3031 → +$20=1).
+  zp6A=$05. Heavy [ai] $7C71 with $3D=$52F0 (past prior 80-slot window -
+  live t$6C chip AI: wait +$20=0 -> $1FFF -> score #$37 -> $3031 -> +$20=1).
   No [35F7] (log capped by $7C71 spam). Candidates: t$6A mode $7AC9 vs
   t$6B mode $7B8A (Y~$0153) = the two looks. BUILDING LASER LOCK on $6A
-  confirmed; map dome/rect → type next.
+  confirmed; map dome/rect -> type next.
 
 2026-07 L06 dome/rect ordered kill:
   Grey then green. On first hold-B: spawn t$6C mode $7C95 (slot $60
   xy~$C7,$152) then $6A:$7AC9 frees; later SEC t$6A:$7AC9. Second hold-B:
   SEC t$6C@$52F0 mode $7C95 @68=$01. Provisional map:
-    grey dome  ≈ t$6A mode $7AC9 (Y=$0154 row; laser SEC)
-    green rect ≈ t$6B mode $7B8A (Y=$0153 peer row)
-    laser chip ≈ t$6C mode $7C95 (spawns under hold-B; AI $7C71)
-  DOME/RECT TYPES provisional LOCK; next harden $6C break→free.
+    grey dome  ~ t$6A mode $7AC9 (Y=$0154 row; laser SEC)
+    green rect ~ t$6B mode $7B8A (Y=$0153 peer row)
+    laser chip ~ t$6C mode $7C95 (spawns under hold-B; AI $7C71)
+  DOME/RECT TYPES provisional LOCK; next harden $6C break->free.
 
-2026-07 L06 building damage — player-facing (user):
-  Sequence on ZORT strip: (1) grey dome — laser → busted-open dome sprite,
-  then immune; (2) vertical green building — laser → crumpled green, immune;
-  (3) skinny vertical pipe — not destroyable (damage-to-ship unknown;
+2026-07 L06 building damage - player-facing (user):
+  Sequence on ZORT strip: (1) grey dome - laser -> busted-open dome sprite,
+  then immune; (2) vertical green building - laser -> crumpled green, immune;
+  (3) skinny vertical pipe - not destroyable (damage-to-ship unknown;
   godmode on); (4) another grey dome like (1).
-  Correction: “kill” is NOT pool-free — object stays as damaged sprite.
+  Correction: "kill" is NOT pool-free - object stays as damaged sprite.
   $6C AI @$7C71: +$20==0 can $1FFF; on hit score #$37 / $3031 / +$20:=1
-  then further laser ignored — matches immune busted/crumpled state.
+  then further laser ignored - matches immune busted/crumpled state.
   Pool [free] earlier = scroll/cull off-screen, not the visible break.
-  Map still: dome↔$6A/$7AC9, green↔$6B/$7B8A, chip/damaged form↔$6C
-  (+$20 latch); pipe ↔ likely $72/$74 (hazard AI only).
+  Map still: dome<->$6A/$7AC9, green<->$6B/$7B8A, chip/damaged form<->$6C
+  (+$20 latch); pipe <-> likely $72/$74 (hazard AI only).
 
 2026-07 L06 dome + pipe kill:
   User: dome broke; god OFF; vertical pipe killed player (likely not
   destructible). Log: $6C:$7C95 spawn under hold-B; SEC t$6A; $72/$74
   present mode $84F0/$8B78 and run $1FE9. God OFF: [2349] vs t$6A
   (domes also solid). Log capped before [22CD]/[6C+20]/busted mode
-  word — pipe death after cap. PIPE LETHAL confirmed (user); next catch
-  dome mode/+20 and pipe $72→$67 without spam.
+  word - pipe death after cap. PIPE LETHAL confirmed (user); next catch
+  dome mode/+20 and pipe $72->$67 without spam.
 
 2026-07 L06 dome latch + pipe type LOCKED:
   Dome laser chain (quiet log):
-    hold-B → spawn t$6C mode $7C95
-    → [SEC] on $6C → [3031] → [6C+20] +$20:=1
-    → mode $7C95→$7DC5 (busted-open sprite; stays; immune to re-break)
-  After +$20≠0, $6C AI BNE → $7C6E JMP $1FE9 (becomes hazard solid).
-  Pipe: t$72 mode $84F0 — [pipe1FE9]+[pipe2349] god=0 (lethal; not
+    hold-B -> spawn t$6C mode $7C95
+    -> [SEC] on $6C -> [3031] -> [6C+20] +$20:=1
+    -> mode $7C95->$7DC5 (busted-open sprite; stays; immune to re-break)
+  After +$20!=0, $6C AI BNE -> $7C6E JMP $1FE9 (becomes hazard solid).
+  Pipe: t$72 mode $84F0 - [pipe1FE9]+[pipe2349] god=0 (lethal; not
   in break chain). $74 mode $8B78 sibling. Grey dome break DONE.
-  Next: green tower — same $7C95→$7DC5 or other crumpled mode?
+  Next: green tower - same $7C95->$7DC5 or other crumpled mode?
 
 2026-07 L06 green crumple = same FSM:
-  Laser green only: spawn $6C $7C95 → SEC → $3031 → +$20=1 →
-  mode $7C95→$7DC5 (identical to grey dome). Visual dome-wreck vs
+  Laser green only: spawn $6C $7C95 -> SEC -> $3031 -> +$20=1 ->
+  mode $7C95->$7DC5 (identical to grey dome). Visual dome-wreck vs
   green-crumple is art/state inside shared $6C/$7DC5, not a second
   mode word. Parent $6B:$7B8A present. BUILDING BREAK FSM DONE for
   strip (dome, green, pipe lethal). Open: how $7DC5 picks wreck art.
@@ -959,18 +959,18 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   Next: dome-only until [blob] then stop.
 
 2026-07 L06 dome-only blob attempt:
-  Log = [baseline] only — no $6C/+20/7DC5. Visual break may have
+  Log = [baseline] only - no $6C/+20/7DC5. Visual break may have
   happened without hooks (timing) or different early-strip path.
   Retry with wide SEC/3031/spawn/chg dumps.
 
 2026-07 L06 dome wreck retry (held laser; waited for green on-screen):
   $6C spawn mode $7C95 @$5317 xy~$C7,$152; [7C71] runs; SEC on parent
-  $6A. blobspawn pal 06 9A DE F0 89 AB CD EF — SAME pens as green’s
+  $6A. blobspawn pal 06 9A DE F0 89 AB CD EF - SAME pens as green's
   $7DC5 wreck blob; CTL/size/ext match too. Diff vs green wreck: mode
   ($7C95 vs $7DC5), +$20 (0 vs 1), x, links. No [6C+20]/[3031]/7DC5
-  this log — latch not observed while user saw break + held base.
-  Hypothesis: visible break ≈ $6C $7C95 appearing over/near $6A; wreck
-  art swap is mode $7C95→$7DC5 (script), palette not dome-vs-green.
+  this log - latch not observed while user saw break + held base.
+  Hypothesis: visible break ~ $6C $7C95 appearing over/near $6A; wreck
+  art swap is mode $7C95->$7DC5 (script), palette not dome-vs-green.
   Dome-vs-green look may be parent $6A/$6B still in list underneath.
 
 2026-07 L06 latch poll + player level notes:
@@ -978,7 +978,7 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   green_in. Dome visual break correlates strongly with $6C $7C95 enter
   list; full crumple latch ($7DC5/+$20) solid for green, elusive on dome
   runs (may need SEC on $6C itself after spawn).
-  User observations (ZORT strip aesthetics — track as props):
+  User observations (ZORT strip aesthetics - track as props):
     - Scrolling floor under buildings (separate scroll layer/obj).
     - Enemies above; some barely off-screen (may be live off-list or
       list but clipped).
@@ -989,147 +989,152 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   BUILDING break FSM still: $6A/$6B + $6C chip; pipe $72 lethal.
 
 2026-07 L06 floor/beams/aloft sit (god ON; ghosted floor):
-  Baseline live=68: t$11×10 mode $864B — aloft chains (Y~$9D/$100/$164
-  in dump; many high above buildings Y~$154). t$2B×21 mode $7981 —
+  Baseline live=68: t$11x10 mode $864B - aloft chains (Y~$9D/$100/$164
+  in dump; many high above buildings Y~$154). t$2Bx21 mode $7981 -
   dense bands Y~$A1/$B9 (floor/debris candidate; laser-breakable stub
-  $1FC9). t$63 mode $8B60 — Y spread (beam/prop candidate; AI $8B3B).
-  t$71×1 mode $8237 Y~$13B (near building height). User: lots of enemies
+  $1FC9). t$63 mode $8B60 - Y spread (beam/prop candidate; AI $8B3B).
+  t$71x1 mode $8237 Y~$13B (near building height). User: lots of enemies
   high above; ghosted bottom floor (godmode). Next: god OFF floor brush.
 
 2026-07 L06 floor touch god OFF (lost shield):
-  $67 00→01 via @$22CD. [hurt] $3D was t$6A (dome) at INC time — that
+  $67 00->01 via @$22CD. [hurt] $3D was t$6A (dome) at INC time - that
   only names the object cursor at stage-up, NOT full contact order.
   User correction: hit floor first, then dome (same on follow-up run).
-  Prior “floor=$6A only” claim RETRACTED. Floor solid path still open
+  Prior "floor=$6A only" claim RETRACTED. Floor solid path still open
   ($2B unused in 2349 stream; maybe non-2349, shared extents, or
-  deferred $67). Follow-up gap run: player Y $14A→$151 toward dome
+  deferred $67). Follow-up gap run: player Y $14A->$151 toward dome
   $154; 2349 saw $6A/$72/$74/$2C@$A1/$63; hurt again t$6A@$475C.
   Need knock/$1FE9/$2294 typed + Y timeline before $22CD.
 
-2026-07 L06 floor timeline (user floor-first; no $22CD in log — capped):
+2026-07 L06 floor timeline (user floor-first; no $22CD in log - capped):
   Player Y stuck $013D whole sample. Hazard stream at that height:
-  t$72 stack Y $13E/$145/$14C/$153 (pipe; $13E ≈ ply), t$71@$4B52
-  mode $8237 Y=$13B (≈ ply), t$74, t$6A row $154, plus far t$2C/$63
+  t$72 stack Y $13E/$145/$14C/$153 (pipe; $13E ~ ply), t$71@$4B52
+  mode $8237 Y=$13B (~ ply), t$74, t$6A row $154, plus far t$2C/$63
   at Y~$A1/$E7. Best floor-platform candidates at ship height: t$71
-  and/or lower t$72 — NOT the t$2B band at Y~$A1 (still tested but
+  and/or lower t$72 - NOT the t$2B band at Y~$A1 (still tested but
   vertically far). $1FE9+$2294 run on those before any $67 INC.
-  Aligns with user “floor then dome”: contact at ~$13B–$13E first,
-  dome $154 later. FLOOR ≈ t$71 / low t$72 pending confirm.
+  Aligns with user "floor then dome": contact at ~$13B-$13E first,
+  dome $154 later. FLOOR ~ t$71 / low t$72 pending confirm.
 
 2026-07 L06 platform t71/72 filter run:
-  ply Y $14B–$14C. Snap: t$71@$4B52 mode $8237 Y=$13B ext=$14/$0A
+  ply Y $14B-$14C. Snap: t$71@$4B52 mode $8237 Y=$13B ext=$14/$0A
   (wide); t$72 stack same X ext=$06. Contact log = t$72/$74/$63 only
-  — no t$71 in 1FE9/2349 (t$71 AI uses $2289 first, not $1FE9). No
+  - no t$71 in 1FE9/2349 (t$71 AI uses $2289 first, not $1FE9). No
   $22CD (no stage-up this sample). Caveat: prior probes logged 2349
-  *entry* (tests), not SEC hits — overstated “contacts”. Next: SEC-only
+  *entry* (tests), not SEC hits - overstated "contacts". Next: SEC-only
   + $1E/$1F + $22CD.
 
 2026-07 L06 confirmed-hit run (god OFF; SEC@$2381 / knock / 22CD):
-  Many t$71 $2289 ticks (Y=$13B, wide ext $14/$0A) while ply X=$1E —
-  t$71 X~$7A–$92 (far; AABB miss). Sole [HIT]+[22CD]+knock: t$6A@475C
-  grey dome mode $7AC9 Y=$154, ply Y=$151 → $67 0→1. No t$71/t$72 SEC.
+  Many t$71 $2289 ticks (Y=$13B, wide ext $14/$0A) while ply X=$1E -
+  t$71 X~$7A-$92 (far; AABB miss). Sole [HIT]+[22CD]+knock: t$6A@475C
+  grey dome mode $7AC9 Y=$154, ply Y=$151 -> $67 0->1. No t$71/t$72 SEC.
   LOCKED: first damaging contact this approach = dome $6A, not floor.
-  t$71 still best *visual* platform candidate (Y≈ply band) but not the
-  $22CD source here. “Floor hit” ≠ FUN_2349 SEC / stage-up in this run.
+  t$71 still best *visual* platform candidate (Y~ply band) but not the
+  $22CD source here. "Floor hit" != FUN_2349 SEC / stage-up in this run.
 
-2026-07 L06 near-floor live run (god OFF then ON; no [near] — snap
+2026-07 L06 near-floor live run (god OFF then ON; no [near] - snap
   period 90f too coarse for short fight):
-  Only SEC/22CD: two grey domes t$6A@4783 then @475C → $67 0→1→2.
+  Only SEC/22CD: two grey domes t$6A@4783 then @475C -> $67 0->1->2.
   Knock after second. No other types.
 
 2026-07 L06 dump_level06 floor-band (static corroboration):
-  Near spawn X~$1E, Y $120–$160: solids are building row t$6A (Y=$154)
+  Near spawn X~$1E, Y $120-$160: solids are building row t$6A (Y=$154)
   + t$6B (Y=$153, large ext $26/$22). NO dedicated floor GoObj.
   t$71@$4B52 + t$72/$74 pipe stack sit at X~$A1 (further right), Y
-  $13B–$153 — platform/pipe cluster, not under spawn.
+  $13B-$153 - platform/pipe cluster, not under spawn.
   Lower Y~$A1 band = t$2B (prior: not ship-height floor).
-  LOCKED spawn “floor”: no separate platform type; ship-height contact
+  LOCKED spawn "floor": no separate platform type; ship-height contact
   = buildings ($6A/$6B). Open: whether right-side t$71 is a walkable /
   damaging platform when scrolled into.
 
-2026-07 L06 t71/pipe cluster approach (god ON; near snaps only — HIT
+2026-07 L06 t71/pipe cluster approach (god ON; near snaps only - HIT
   missed: snap spam hit evt cap before god-OFF touch):
   Right cluster visible: t$74@$153, t$71@$4B52 Y=$13B ext $14/$0A
   (highest), t$72 stack Y $13E/$14C/$153 same X. User: touched *top*
-  of indestructible pipe and took damage — geometry matches t$71 as
+  of indestructible pipe and took damage - geometry matches t$71 as
   top piece; SEC type unconfirmed this log.
 
 Next: lean HIT/22CD only on pipe-top touch (no near spam).
 
 2026-07 L06 pipe-top HIT LOCKED:
   Sole damaging contact: t$6E@$57D0 mode $7F99 xy~$5D,$120 ext
-  $10/$0C → $22CD $67 0→1 + knock. NOT t$71/t$72.
-  Type table: t$6E → rec $7F8A AI $7F96 = JMP $279A → JSR $27A0 /
+  $10/$0C -> $22CD $67 0->1 + knock. NOT t$71/t$72.
+  Type table: t$6E -> rec $7F8A AI $7F96 = JMP $279A -> JSR $27A0 /
   JMP $1FE9 (same lethal solid path as buildings/pipes). Absent from
-  dump_level06 start pool — dynamic spawn. User’s “pipe top” touch hit
+  dump_level06 start pool - dynamic spawn. User's "pipe top" touch hit
   this GoObj near the pipe cluster, not the static pipe stack itself.
 
 Next: t$6E spawn source (when/who).
 
 2026-07 L06 t$6E spawn run (god ON; fly toward pipe):
   No [1b34] A=$6E. Pool edges: four t$6E appear together @57D0/57F7/
-  581E/5845, all mode $7F99 X=$C7, Y=$120/$131/$142/$153 (ΔY=$11
-  column) while ply ~$50,$F5 — ahead of ship. Also 6E→2B@$52F0 and
-  6E→11@$5C3B (recycle/morph). LOCKED: $6E = dynamic vertical hazard
+  581E/5845, all mode $7F99 X=$C7, Y=$120/$131/$142/$153 (deltaY=$11
+  column) while ply ~$50,$F5 - ahead of ship. Also 6E->2B@$52F0 and
+  6E->11@$5C3B (recycle/morph). LOCKED: $6E = dynamic vertical hazard
   column (lethal $1FE9), not the static $72 pipe; spawns off-screen
   ahead without FUN_1b34(A=$6E) in this capture.
 
 Next: FUN_3420 Y=$6E / script caller for that column.
 
 2026-07 L06 t$6E FUN_3420 run:
-  [3420] Y=A=$6E ret=$3423 (nested JSR artifact — prior RE). One 3420
-  log vs four pool→$6E same burst (column X=$C7 Y $120/$131/$142/$153).
+  [3420] Y=A=$6E ret=$3423 (nested JSR artifact - prior RE). One 3420
+  log vs four pool->$6E same burst (column X=$C7 Y $120/$131/$142/$153).
   Also [1b34] A=$6B ret=$8601 (green; overlay). Still need real caller
   via stack @$345B.
 
-Next: $345B Y=$6E → true return addr.
+Next: $345B Y=$6E -> true return addr.
 
-2026-07 L06 t$6E caller LOCKED (pipe ~¼ in from right; ply~$59):
-  Stream: [181C] A=Y=$6E → [3420] Y=$6E → [345B] 35C9=$6E
+2026-07 L06 t$6E caller LOCKED (pipe ~1/4 in from right; ply~$59):
+  Stream: [181C] A=Y=$6E -> [3420] Y=$6E -> [345B] 35C9=$6E
   ret0=$181F (BCC after JSR $3420 @$181C) ret1=$1774 (DEC $64 after
   JSR $1784 cart_script_vm in scroll loop @$1770). Same @$181C path
-  also streams t$6A/$6B/$6C scenery. One 3420 (count 20→21) then four
-  consecutive pool slots →$6E @57D0+ ($C7, Y $120/$131/$142/$153 Δ$11).
-  Open: how 1×alloc expands to 4-tall column (post-$181F stream / group).
+  also streams t$6A/$6B/$6C scenery. One 3420 (count 20->21) then four
+  consecutive pool slots ->$6E @57D0+ ($C7, Y $120/$131/$142/$153 delta$11).
+  Open: how 1xalloc expands to 4-tall column (post-$181F stream / group).
 
-Scenery spawn (L06 buildings + $6E column): script VM → $181C → $3420.
+Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
 
 2026-07 Phase 0 g_ram scaffolding:
-  byte g_ram[64K]; GUEST_PTR → &g_ram[addr]; ~400 *(byte*)(guest)
+  byte g_ram[64K]; GUEST_PTR -> &g_ram[addr]; ~400 *(byte*)(guest)
   rewrites. goz_load_dump / sync_from|to_ram / main_loop_frame /
   goz_find_player. Host goz_pc.c loads dump_level1, ticks frame, logs
-  player xy. suzy_wait_blit no longer spins. FUN_1766 skipped in frame
-  for now. Still dual-state: C DAT_00xx ↔ g_ram ZP sync (partial).
+  player xy. suzy_wait_blit no longer spins. FUN_1766 later re-enabled
+  (see below). Still dual-state: C DAT_00xx <-> g_ram ZP sync (partial).
 
-2026-07 Phase 0 SDL → $FCB0:
-  Host apply_sdl_joystick after sync_from_ram: arrows/WASD →
+2026-07 Phase 0 SDL -> $FCB0:
+  Host apply_sdl_joystick after sync_from_ram: arrows/WASD ->
   UP/DN/LT/RT; Z/J/LCtrl=A; X/K/LAlt=B. OPT1/OPT2 and $FCB1 forced 0
   (pause/menu paths). Logs joy= in player line. Ship won't move until
   FUN_165f player AI is wired (poll_input alone does not apply dpad).
 
-2026-07 Phase 0 step 2 — player AI wired:
-  FUN_165f case 0x7402 → ai_player_7402: INC $65 (anti-cull), undo
-  update_objects −1 scroll with +1 when $62/$0A gate, then FUN_2dc1
+2026-07 Phase 0 step 2 - player AI wired:
+  FUN_165f case 0x7402 -> ai_player_7402: INC $65 (anti-cull), undo
+  update_objects -1 scroll with +1 when $62/$0A gate, then FUN_2dc1
   ($2DC1 tilt FSM + $2FC5 steps + knock/$68/$B3/$B4). $23 saturates
   (<$1E store; idle/skip clears). Mode word +$5/+6 still not written
   here (lives later in $7402 overlay).
 
 2026-07 Phase 0 spawn hang fix:
-  Bad hang in FUN_190e→FUN_1935→FUN_347d→FUN_34b1 (Escape dead while
+  Bad hang in FUN_190e->FUN_1935->FUN_347d->FUN_34b1 (Escape dead while
   inside frame). Causes: FUN_345d used stale _DAT_004c; FUN_34b1 did
   GUEST_PTR((ushort)host_ptr) for template; free-slot / template decode
   could spin forever; spawn queue read C DAT_0340 instead of g_ram[$340].
   Fixed + scan/decode guards. SDL Escape works again when frame returns.
 
-2026-07 Phase 0 step 3 — player rect draw:
+2026-07 Phase 0 step 3 - player rect draw:
   goz_pc.c: logical 160x102 (window 3x). After each frame tick, clear and
-  fill a 12x8 rect at mirrored (HPOS, VPOS-$C8). Placeholder only — not
+  fill a 12x8 rect at mirrored (HPOS, VPOS-$C8). Placeholder only - not
   Suzy blit. Log line adds scr= and cam=. No Ghidra export needed.
 
 2026-07 Phase 0 host pace:
   TARGET_HZ 60 + SDL_RENDERER_PRESENTVSYNC (fallback: timer-only).
   frame_pace_begin/end use SDL_GetPerformanceCounter; sleep/spin the
-  remainder after Present. Suzy wait still stub — this is CPU tick pace.
+  remainder after Present. Suzy wait still stub - this is CPU tick pace.
+2026-07 Phase 0 FUN_1766 re-enabled:
+  Stream ZP sync (0B/0E/30/3F/40/44). FD opcode writes g_ram[340+].
+  Spawn place uses _DAT_00f6[n] not host-ptr trunc. Opcode guard 4096/VM.
+  main_loop_frame calls FUN_1766 again; Suzy wait still stub.
+
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
@@ -1154,25 +1159,25 @@ KEY GLOBALS
   DAT_00b1 / $B1   tilt row (0/1/2) from FSM ~$2DC1
   DAT_00b2 / $B2   copy of $B1 after step
   DAT_00c8 / $C8   scroll/camera lo; dock idle ~$9D; level often $C4.
-                 Transient $9D↔$A9 @$2EDB/$2EE9 each frame — ignore as scroll.
+                 Transient $9D<->$A9 @$2EDB/$2EE9 each frame - ignore as scroll.
   DAT_00cc / $CC   loop counter ($23>>2)
   DAT_0023 / $23   tilt phase (+=2, wrap >=$1E)
   DAT_001c / $1C   dock exit gate @$74AA when X>=$8C (screen-right); @$07DC clear
   DAT_0089 / $89   dock Y max / ceiling (STA @$748A); $E6 this room
   DAT_008a / $8A   dock Y min / floor; $D4 this room
   DAT_008b / $8B   dock X min / screen-left wall (STA @$74A0); $39 this room
-  DAT_0062 / $62   nonzero → dock @$747C clamps; 0 → level $2Exx
-  DAT_001e / $1E   knock impulse X (accum @$217C/$2193; apply @$2E15→$1B02)
-  DAT_001f / $1F   knock impulse Y (apply @$2E1C→$1AFE); shield shove often $FC
-  DAT_0014 / $14   if nonzero skips joy→tilt path
+  DAT_0062 / $62   nonzero -> dock @$747C clamps; 0 -> level $2Exx
+  DAT_001e / $1E   knock impulse X (accum @$217C/$2193; apply @$2E15->$1B02)
+  DAT_001f / $1F   knock impulse Y (apply @$2E1C->$1AFE); shield shove often $FC
+  DAT_0014 / $14   if nonzero skips joy->tilt path
   DAT_0067 / $67   damage stage 0/1/2 (INC @$22CD; death when hit at 2)
   DAT_001b / $1B   set 1 on combat death arm @$2305
-  DAT_0010 / $10   frame delay; death arm sets $13; expire → DEC lives
+  DAT_0010 / $10   frame delay; death arm sets $13; expire -> DEC lives
   DAT_0084 / $84   saved stage id restored to $2F on life-loss reload
-  DAT_00ae / $AE   shield energy (A-only; init $F0; −$14/−1/fr; +2 else)
+  DAT_00ae / $AE   shield energy (A-only; init $F0; -$14/-1/fr; +2 else)
   DAT_00be / $BE   shield active (1 while A alone)
   DAT_0011 / $11   fire armed (1)
-  DAT_0012 / $12   fire ROF cooldown (8→0 @$21AA)
+  DAT_0012 / $12   fire ROF cooldown (8->0 @$21AA)
   DAT_0068 / $68   (FCB0^$FF)&3: $03=none $02=A $01=B $00=A+B
   DAT_0037 / $37   pool scan ptr
   DAT_0036 / $36   free object-slot count
@@ -1181,15 +1186,15 @@ KEY GLOBALS
   DAT_002f / $2F   stage / mode id
   DAT_35c9         FUN_3420/345d type index (Y)
   DAT_35f6         spawn-budget / mode (set 1 @$6C79 before child spawn)
-  DAT_0082 / $82   lives — dock overlay LDX @$801F → $14DC glyph (auth)
-  DAT_0083 / $83   dock blink gate: ≠0 + ($08&8)==0 → $7FFD (obj+1|=4, skip
+  DAT_0082 / $82   lives - dock overlay LDX @$801F -> $14DC glyph (auth)
+  DAT_0083 / $83   dock blink gate: !=0 + ($08&8)==0 -> $7FFD (obj+1|=4, skip
                    LDX); bind path clears bit. :=1 on respawn; $00 = solid digit
   DAT_00df / $DF   bonus-life flash; while set, display DEX (lives-1)
   DAT_009b / $9B   HUD nibble-anim busy ($1F on template load; FUN_0bdb)
   DAT_0300..033F   HUD digit banks: $300/$310 targets, $320/$330 current
-  DAT_0032..0035   score BCD LE ($32=ones/tens) → FUN_1265/129d @$14F2
-  FUN_2269         combat SED add A→$32..$35 (kill $BB; #$05/@$5595)
-  FUN_225e         stage SED add A→$33..$35 (+500/+100 display)
+  DAT_0032..0035   score BCD LE ($32=ones/tens) -> FUN_1265/129d @$14F2
+  FUN_2269         combat SED add A->$32..$35 (kill $BB; #$05/@$5595)
+  FUN_225e         stage SED add A->$33..$35 (+500/+100 display)
   DAT_00bb / $BB   pending kill points before FUN_2269
   DAT_006f bit7    score-add inhibit
   DAT_14dc/14e7    digit glyph lo/hi tables (score + dock lives)
