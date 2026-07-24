@@ -973,7 +973,126 @@ Next: stage-6 / brain intro load path; or next-level gameplay RE.
   art swap is mode $7C95→$7DC5 (script), palette not dome-vs-green.
   Dome-vs-green look may be parent $6A/$6B still in list underneath.
 
-Next: poll any $6C with +$20=1 or mode $7DC5; watch parent $6A CTL/mode.
+2026-07 L06 latch poll + player level notes:
+  Log again: spawn6C $7C95 +$20=0 same pal blob; no [LATCH]/7DC5/
+  green_in. Dome visual break correlates strongly with $6C $7C95 enter
+  list; full crumple latch ($7DC5/+$20) solid for green, elusive on dome
+  runs (may need SEC on $6C itself after spawn).
+  User observations (ZORT strip aesthetics — track as props):
+    - Scrolling floor under buildings (separate scroll layer/obj).
+    - Enemies above; some barely off-screen (may be live off-list or
+      list but clipped).
+    - Slow laser beams scrolling through, high above buildings; feel
+      random / distant fire or space debris aesthetic; may damage;
+      expect in sprite list when visible.
+    - Other on-screen bits tied to randomness.
+  BUILDING break FSM still: $6A/$6B + $6C chip; pipe $72 lethal.
+
+2026-07 L06 floor/beams/aloft sit (god ON; ghosted floor):
+  Baseline live=68: t$11×10 mode $864B — aloft chains (Y~$9D/$100/$164
+  in dump; many high above buildings Y~$154). t$2B×21 mode $7981 —
+  dense bands Y~$A1/$B9 (floor/debris candidate; laser-breakable stub
+  $1FC9). t$63 mode $8B60 — Y spread (beam/prop candidate; AI $8B3B).
+  t$71×1 mode $8237 Y~$13B (near building height). User: lots of enemies
+  high above; ghosted bottom floor (godmode). Next: god OFF floor brush.
+
+2026-07 L06 floor touch god OFF (lost shield):
+  $67 00→01 via @$22CD. [hurt] $3D was t$6A (dome) at INC time — that
+  only names the object cursor at stage-up, NOT full contact order.
+  User correction: hit floor first, then dome (same on follow-up run).
+  Prior “floor=$6A only” claim RETRACTED. Floor solid path still open
+  ($2B unused in 2349 stream; maybe non-2349, shared extents, or
+  deferred $67). Follow-up gap run: player Y $14A→$151 toward dome
+  $154; 2349 saw $6A/$72/$74/$2C@$A1/$63; hurt again t$6A@$475C.
+  Need knock/$1FE9/$2294 typed + Y timeline before $22CD.
+
+2026-07 L06 floor timeline (user floor-first; no $22CD in log — capped):
+  Player Y stuck $013D whole sample. Hazard stream at that height:
+  t$72 stack Y $13E/$145/$14C/$153 (pipe; $13E ≈ ply), t$71@$4B52
+  mode $8237 Y=$13B (≈ ply), t$74, t$6A row $154, plus far t$2C/$63
+  at Y~$A1/$E7. Best floor-platform candidates at ship height: t$71
+  and/or lower t$72 — NOT the t$2B band at Y~$A1 (still tested but
+  vertically far). $1FE9+$2294 run on those before any $67 INC.
+  Aligns with user “floor then dome”: contact at ~$13B–$13E first,
+  dome $154 later. FLOOR ≈ t$71 / low t$72 pending confirm.
+
+2026-07 L06 platform t71/72 filter run:
+  ply Y $14B–$14C. Snap: t$71@$4B52 mode $8237 Y=$13B ext=$14/$0A
+  (wide); t$72 stack same X ext=$06. Contact log = t$72/$74/$63 only
+  — no t$71 in 1FE9/2349 (t$71 AI uses $2289 first, not $1FE9). No
+  $22CD (no stage-up this sample). Caveat: prior probes logged 2349
+  *entry* (tests), not SEC hits — overstated “contacts”. Next: SEC-only
+  + $1E/$1F + $22CD.
+
+2026-07 L06 confirmed-hit run (god OFF; SEC@$2381 / knock / 22CD):
+  Many t$71 $2289 ticks (Y=$13B, wide ext $14/$0A) while ply X=$1E —
+  t$71 X~$7A–$92 (far; AABB miss). Sole [HIT]+[22CD]+knock: t$6A@475C
+  grey dome mode $7AC9 Y=$154, ply Y=$151 → $67 0→1. No t$71/t$72 SEC.
+  LOCKED: first damaging contact this approach = dome $6A, not floor.
+  t$71 still best *visual* platform candidate (Y≈ply band) but not the
+  $22CD source here. “Floor hit” ≠ FUN_2349 SEC / stage-up in this run.
+
+2026-07 L06 near-floor live run (god OFF then ON; no [near] — snap
+  period 90f too coarse for short fight):
+  Only SEC/22CD: two grey domes t$6A@4783 then @475C → $67 0→1→2.
+  Knock after second. No other types.
+
+2026-07 L06 dump_level06 floor-band (static corroboration):
+  Near spawn X~$1E, Y $120–$160: solids are building row t$6A (Y=$154)
+  + t$6B (Y=$153, large ext $26/$22). NO dedicated floor GoObj.
+  t$71@$4B52 + t$72/$74 pipe stack sit at X~$A1 (further right), Y
+  $13B–$153 — platform/pipe cluster, not under spawn.
+  Lower Y~$A1 band = t$2B (prior: not ship-height floor).
+  LOCKED spawn “floor”: no separate platform type; ship-height contact
+  = buildings ($6A/$6B). Open: whether right-side t$71 is a walkable /
+  damaging platform when scrolled into.
+
+2026-07 L06 t71/pipe cluster approach (god ON; near snaps only — HIT
+  missed: snap spam hit evt cap before god-OFF touch):
+  Right cluster visible: t$74@$153, t$71@$4B52 Y=$13B ext $14/$0A
+  (highest), t$72 stack Y $13E/$14C/$153 same X. User: touched *top*
+  of indestructible pipe and took damage — geometry matches t$71 as
+  top piece; SEC type unconfirmed this log.
+
+Next: lean HIT/22CD only on pipe-top touch (no near spam).
+
+2026-07 L06 pipe-top HIT LOCKED:
+  Sole damaging contact: t$6E@$57D0 mode $7F99 xy~$5D,$120 ext
+  $10/$0C → $22CD $67 0→1 + knock. NOT t$71/t$72.
+  Type table: t$6E → rec $7F8A AI $7F96 = JMP $279A → JSR $27A0 /
+  JMP $1FE9 (same lethal solid path as buildings/pipes). Absent from
+  dump_level06 start pool — dynamic spawn. User’s “pipe top” touch hit
+  this GoObj near the pipe cluster, not the static pipe stack itself.
+
+Next: t$6E spawn source (when/who).
+
+2026-07 L06 t$6E spawn run (god ON; fly toward pipe):
+  No [1b34] A=$6E. Pool edges: four t$6E appear together @57D0/57F7/
+  581E/5845, all mode $7F99 X=$C7, Y=$120/$131/$142/$153 (ΔY=$11
+  column) while ply ~$50,$F5 — ahead of ship. Also 6E→2B@$52F0 and
+  6E→11@$5C3B (recycle/morph). LOCKED: $6E = dynamic vertical hazard
+  column (lethal $1FE9), not the static $72 pipe; spawns off-screen
+  ahead without FUN_1b34(A=$6E) in this capture.
+
+Next: FUN_3420 Y=$6E / script caller for that column.
+
+2026-07 L06 t$6E FUN_3420 run:
+  [3420] Y=A=$6E ret=$3423 (nested JSR artifact — prior RE). One 3420
+  log vs four pool→$6E same burst (column X=$C7 Y $120/$131/$142/$153).
+  Also [1b34] A=$6B ret=$8601 (green; overlay). Still need real caller
+  via stack @$345B.
+
+Next: $345B Y=$6E → true return addr.
+
+2026-07 L06 t$6E caller LOCKED (pipe ~¼ in from right; ply~$59):
+  Stream: [181C] A=Y=$6E → [3420] Y=$6E → [345B] 35C9=$6E
+  ret0=$181F (BCC after JSR $3420 @$181C) ret1=$1774 (DEC $64 after
+  JSR $1784 cart_script_vm in scroll loop @$1770). Same @$181C path
+  also streams t$6A/$6B/$6C scenery. One 3420 (count 20→21) then four
+  consecutive pool slots →$6E @57D0+ ($C7, Y $120/$131/$142/$153 Δ$11).
+  Open: how 1×alloc expands to 4-tall column (post-$181F stream / group).
+
+Scenery spawn (L06 buildings + $6E column): script VM → $181C → $3420.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

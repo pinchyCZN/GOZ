@@ -104,6 +104,15 @@ typedef struct GoObj {
 	                     hit: $3031, +$20=1, mode→$7DC5 wreck (immune;
 	                     AI then JMP $1FE9). $6B green same FSM→$7DC5.
 	                     Pipe t$72/$74 $84F0/$8B78 lethal $1FE9, no break.
+	                     t$71 mode $8237 AI $81F7 ($2289/$1FFF) — wide ext
+	                     $14/$0A at Y≈$13B X~$A1 (right-side cluster w/
+	                     pipes); NOT under spawn. Spawn ship-height solids
+	                     = t$6A/$6B buildings only (no floor GoObj). Live
+	                     floor-approach $22CD = t$6A dome.
+	                     t$6E mode $7F99 AI $7F96→$279A→$1FE9 — script
+	                     @$181C→FUN_3420 (scroll VM $1784 / ret $1774);
+	                     1×spawn → 4-slot Y-column Δ$11 (lethal). Pipe-top
+	                     $22CD was t$6E. Not static $72 pipe.
 	                     $63 stage; $11 chain $8648 */
 	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
