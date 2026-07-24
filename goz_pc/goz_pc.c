@@ -310,13 +310,27 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		SDL_RenderDrawRect(g_renderer, &ring);
 	}
 
-	/* Debug: B-hold laser cue ($68==1, $67!=2, not dock/death). */
-	if(((DAT_0068 & 3) == 1) && (DAT_0067 != 2) &&
-		(DAT_0062 == 0) && (DAT_0013 == 0) && (DAT_001b == 0)) {
-		SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
-		/* After axis mirror, ship faces screen-right -- laser that way. */
-		SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
-		SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
+	/* Debug: laser on when t$02 flags1 bit2 clear (AI $738A). */
+	{
+		int i, laser_on = 0;
+		ushort b;
+		for(i = 0; i < 192; i++) {
+			b = (ushort)(0x4450 + i * 0x27);
+			if(b + 0x27 > 0x6200)
+				break;
+			if(g_ram[(ushort)(b + 4)] == 0xff)
+				continue;
+			if(g_ram[(ushort)(b + 2)] != 0x02)
+				continue;
+			if((g_ram[(ushort)(b + 1)] & 4) == 0)
+				laser_on = 1;
+			break;
+		}
+		if(laser_on) {
+			SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
+			SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
+			SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
+		}
 	}
 
 	/* Debug: fire-arm flash when $11 set this frame. */

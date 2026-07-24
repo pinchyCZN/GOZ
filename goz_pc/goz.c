@@ -545,11 +545,13 @@ void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
 void ai_shot_7053(void); /* guest t$05 laser shot AI $7053 */
+void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
+void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
 static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
 static void player_apply_tilt_mode_word(void);
-static void player_ab_combat_tick(void);
+static void part_shield_recharge_719a(void);
 byte FUN_21aa(void); /* fire ROF arm; C=1 if armed */
 void FUN_2ff4(void);
 void FUN_33d8(void);
@@ -2284,6 +2286,12 @@ void FUN_165f(void)
 		break;
 	case 0x7053:
 		ai_shot_7053();
+		break;
+	case 0x71B3:
+		ai_shield_71b3();
+		break;
+	case 0x738A:
+		ai_weapon_738a();
 		break;
 	default:
 		/* Hostile / scenery AI not wired yet. */
@@ -4296,52 +4304,54 @@ byte FUN_21aa(void)
 }
 
 /*
- * player_shield_recharge_719a - guest $719A: +2 $AE toward $F0, $93=$10,
- * STZ $BE. (Part flags1|=4 omitted - part AI not wired.)
+ * part_shield_recharge_719a - guest $719A on current part ($3D):
+ * +2 $AE toward $F0, $93=$10, STZ $BE, flags1 |= 4.
  */
-static void player_shield_recharge_719a(void)
+static void part_shield_recharge_719a(void)
 {
+	byte *obj = GUEST_PTR(DAT_003d);
+
 	if(DAT_00ae < 0xF0)
 		DAT_00ae = (byte)(DAT_00ae + 2);
 	DAT_0093 = 0x10;
 	DAT_00be = 0;
+	obj[1] = (byte)(obj[1] | 4);
 }
 
 /*
- * player_ab_combat_tick - Phase 0 stand-in for part AI $71B3 (shield).
- * Fire arm @$21AA already ran at end of camera ($2EED). B-hold laser
- * cue is drawn from $68/$67 (part AI $738A not wired).
+ * ai_shield_71b3 - guest t$04 part AI @$71B3 (shield ZP + part flags1).
+ * Abort/recharge if $62|$13|($3F)+$1F|$67; A-only ($68==2) drains $AE.
+ * Size pulse / JSR $2F84 / $1C37 still open.
  */
-static void player_ab_combat_tick(void)
+void ai_shield_71b3(void)
 {
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte *via_3f;
 	byte ab;
-	byte obj_death;
 
-	ab = (byte)(DAT_0068 & 3);
-	obj_death = GUEST_PTR(DAT_003d)[0x1F];
-
-	/* Shield AI $71B3: abort -> recharge if dock/transition/death/$67. */
-	if((DAT_0062 != 0) || (DAT_0013 != 0) || (obj_death != 0) ||
+	DAT_0065 = (char)(DAT_0065 + 1);
+	via_3f = GUEST_PTR(CONCAT11(DAT_0040, DAT_003f));
+	if((DAT_0062 != 0) || (DAT_0013 != 0) || (via_3f[0x1F] != 0) ||
 		(DAT_0067 != 0)) {
-		player_shield_recharge_719a();
+		part_shield_recharge_719a();
 		return;
 	}
+	ab = (byte)(DAT_0068 & 3);
 	if(ab != 2) {
-		player_shield_recharge_719a();
+		part_shield_recharge_719a();
 		return;
 	}
 	/* A-only @$71D0 */
 	if(((byte)DAT_00b4 & 3) == 2) {
-		/* A-down edge: activate cost -$14 */
 		if(DAT_00ae < 0x14) {
 			DAT_00ae = 0;
-			player_shield_recharge_719a();
+			part_shield_recharge_719a();
 			return;
 		}
 		DAT_00ae = (byte)(DAT_00ae - 0x14);
 	}
 	if(DAT_00ae < 0x1E) {
-		player_shield_recharge_719a();
+		part_shield_recharge_719a();
 		return;
 	}
 	DAT_00ae = (byte)(DAT_00ae - 1);
@@ -4351,7 +4361,29 @@ static void player_ab_combat_tick(void)
 		else
 			DAT_0093 = 0;
 	}
+	/* Active: clear flags1 bit2; $BE=1. (size/$2F84 skipped) */
+	obj[1] = (byte)(obj[1] & 0xFB);
 	DAT_00be = 1;
+}
+
+/*
+ * ai_weapon_738a - guest t$02 part AI @$738A (B-hold laser cue).
+ * B-only ($68==1) and $67!=2: flags1 &= ~4 (laser on). Else flags1 |= 4.
+ * SFX $07 / pen JSR $1FA0 still open.
+ */
+void ai_weapon_738a(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	if((DAT_0062 != 0) || (DAT_0013 != 0) || (DAT_001b != 0) ||
+		((DAT_0068 & 3) != 1) || (DAT_0067 == 2)) {
+		obj[1] = (byte)(obj[1] | 4);
+		return;
+	}
+	if((DAT_0008 & 3) == 0)
+		FUN_1cad(7);
+	obj[1] = (byte)(obj[1] & 0xFB);
 }
 
 /*
@@ -4507,7 +4539,8 @@ static void player_dock_clamps_747c(void)
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
- * Mode word +5/+6 from $B1; A/B shield ZP; camera+$21AA inside FUN_2dc1.
+ * Mode word +5/+6 from $B1; camera+$21AA inside FUN_2dc1.
+ * Shield/laser: part AIs $71B3 / $738A (not player-tick).
  */
 void ai_player_7402(void)
 {
@@ -4522,7 +4555,6 @@ void ai_player_7402(void)
 	FUN_2dc1();
 	player_dock_clamps_747c();
 	player_apply_tilt_mode_word();
-	player_ab_combat_tick();
 }
 
 /*

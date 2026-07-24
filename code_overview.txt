@@ -1167,6 +1167,11 @@ PIN (Phase 0 stress / type 20 cart load):
   through null host ptr. Pin: sync _DAT_0000 from ZP 00/01 (or refuse
   hi=0 type slots on PC). fcb2 stub would still stream zeros even if fixed.
   Confirmed: 35c9/e2=20, f6/f7=03/00, 28=06, 36=99 (pool not empty).
+2026-07 Phase 0 part AIs 71B3/738A:
+  FUN_165f cases wired. Shield ZP+flags1 moved off player tick onto
+  t04 AI 71B3 (abort via 62/13/(3F)+1F/67; A-only 68==2). Weapon t02
+  AI 738A clears/sets flags1 bit2 for B-hold laser. Size/2F84/1FA0 open.
+  Debug laser line reads t02 flags1 bit2 clear.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
