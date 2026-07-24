@@ -7,16 +7,29 @@ typedef unsigned short *pointer16;
 typedef unsigned short ushort;
 typedef unsigned char bool;
 #define true 1
+
+#include <stdio.h>
+#include <string.h>
 /* Ghidra: function type for indirect calls / jump tables */
 typedef void code(void);
 /* Ghidra: pack high,low bytes into a 16-bit word */
 #define CONCAT11(hi, lo) ((ushort)((((ushort)(byte)(hi)) << 8) | (byte)(lo)))
 /* Ghidra: carry out of unsigned 8-bit addition */
 #define CARRY1(x, y) ((byte)(((ushort)(byte)(x) + (byte)(y)) >> 8))
-/* Guest 16-bit addr used as pointer (Phase 0 scaffolding only) */
-#define GUEST_PTR(addr) ((byte *)(ushort)(addr))
-#define GUEST_LO(p) ((byte)(ushort)(unsigned)(p))
-#define GUEST_HI(p) ((byte)((ushort)(unsigned)(p) >> 8))
+/* Guest 16-bit addr → host pointer into g_ram (Phase 0 scaffolding). */
+byte g_ram[0x10000];
+#define GUEST_PTR(addr) (&g_ram[(ushort)(addr)])
+/* Recover guest addr from a pointer into g_ram (not host pointer bits). */
+#define GUEST_ADDR(p) ((ushort)((byte *)(p) - g_ram))
+#define GUEST_LO(p) ((byte)GUEST_ADDR(p))
+#define GUEST_HI(p) ((byte)(GUEST_ADDR(p) >> 8))
+
+/* Phase 0 host API (defined near end of this file). */
+int goz_load_dump(const char *path);
+void goz_sync_from_ram(void);
+void goz_sync_to_ram(void);
+void main_loop_frame(void);
+ushort goz_find_player(void);
 
 /*
  * GoObj — object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -544,6 +557,7 @@ void FUN_41fe(void);
 void FUN_428d(byte param_1);
 byte FUN_42c9(char param_1);
 //#pragma warning(disable:4101)
+#pragma warning(disable:4996)
 
 
 /*
@@ -557,6 +571,32 @@ byte FUN_42c9(char param_1);
  * Outer: DAT_0010 delay; on expire DEC DAT_0082 (lives). Returns when
  * lives go negative; caller typically jumps to FUN_0dc2 restart.
  */
+void main_loop_tick(void);
+
+/*
+ * main_loop_frame — ONE gameplay frame (inner body of main_loop_tick).
+ * Use from the host SDL loop. main_loop_tick() itself runs until lives < 0.
+ */
+void main_loop_frame(void)
+{
+	DAT_0008 = DAT_0008 + 1;
+	DAT_005a = DAT_005a + -1;
+	if(DAT_005a < 0) {
+		DAT_005a = 2;
+	}
+	/* Phase 0: skip cart_script_vm (FUN_1766) — still has guest-ptr edge cases.
+	   Re-enable once stream readers are g_ram-clean. */
+	/* FUN_1766(); */
+	FUN_190e();
+	update_objects();
+	FUN_12cb();
+	/* Phase 0: do not run stage reload / load_stage from dump. */
+	FUN_2203();
+	FUN_0b7f();
+	suzy_wait_blit();
+	poll_input();
+}
+
 /* LAB_0501 / LAB_0515 */
 void main_loop_tick(void)
 
@@ -567,30 +607,7 @@ void main_loop_tick(void)
 	while(true) {
 		do {
 			DAT_0010 = cVar;
-			DAT_0008 = DAT_0008 + 1;
-			DAT_005a = DAT_005a + -1;
-			if(DAT_005a < 0) {
-				DAT_005a = 2;
-			}
-			FUN_1766();
-			FUN_190e();
-			update_objects();
-			FUN_12cb();
-			if(DAT_0013 != 0) {
-				if(DAT_0013 == 16) {
-					FUN_0968(0);
-				}
-				DAT_0013 = DAT_0013 + -1;
-				if(DAT_0013 == 0) {
-					FUN_0954();
-					FUN_0de7();
-					load_stage();
-				}
-			}
-			FUN_2203();
-			FUN_0b7f();
-			suzy_wait_blit();
-			poll_input();
+			main_loop_frame();
 			cVar = DAT_0010;
 		} while((DAT_0010 == 0) || (cVar = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
 		FUN_0954();
@@ -625,9 +642,9 @@ void boot_and_run(void)
 
 	bVar1 = 0;
 	do {
-		*(undefined1 *)(ushort)bVar1 = 0;
-		*(undefined1 *)(bVar1 + 0x200) = 0;
-		*(undefined1 *)(bVar1 + 0x300) = 0;
+		g_ram[(ushort)(bVar1)] = 0;
+		g_ram[(ushort)(bVar1 + 0x200)] = 0;
+		g_ram[(ushort)(bVar1 + 0x300)] = 0;
 		bVar1 = bVar1 - 1;
 	} while(bVar1 != 0);
 	DAT_36a8 = 8;
@@ -684,7 +701,7 @@ void boot_and_run(void)
 	// _DAT_0000 = (undefined1 *)800;
 	// bVar1 = 0x1f;
 	// do {
-	// 	*(undefined1 *)(ushort)(bVar1 - 0x260) = _DAT_0000[(ushort)bVar1];
+	// 	g_ram[(ushort)(bVar1 - 0x260)] = _DAT_0000[(ushort)bVar1];
 	// 	bVar1 = bVar1 - 1;
 	// } while(-1 < (char)bVar1);
 	DAT_fc04 = 0;
@@ -696,7 +713,7 @@ void boot_and_run(void)
 	do {
 		cVar2 = 3;
 		do {
-			*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = 0;
+			g_ram[(ushort)(byte)(cVar2 + 0x7c)] = 0;
 			cVar2 = cVar2 + -1;
 		} while(-1 < cVar2);
 	} while(DAT_007c == 11);
@@ -744,10 +761,8 @@ void boot_and_run(void)
 void suzy_wait_blit(void)
 
 {
-	do {
-	} while((bool)(DAT_fc92 & 1));
-	//do {
-	//} while(true);
+	/* Phase 0: no Suzy hardware — do not spin on DAT_fc92. */
+	DAT_fc92 = (byte)(DAT_fc92 & (byte)~1);
 }
 
 
@@ -836,7 +851,7 @@ void poll_input(void)
 				while(DAT_007c == 11) {
 					cVar5 = 3;
 					do {
-						*(undefined1 *)(ushort)(byte)(cVar5 + 0x7c) = 0;
+						g_ram[(ushort)(byte)(cVar5 + 0x7c)] = 0;
 						cVar5 = cVar5 + -1;
 					} while(-1 < cVar5);
 				}
@@ -913,7 +928,7 @@ byte FUN_0699(void)
 		while(DAT_007c == 11) {
 			cVar2 = 3;
 			do {
-				*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = 0;
+				g_ram[(ushort)(byte)(cVar2 + 0x7c)] = 0;
 				cVar2 = cVar2 + -1;
 			} while(-1 < cVar2);
 		}
@@ -990,8 +1005,8 @@ undefined1 FUN_0765(void)
 	DAT_00f5 = 0;
 	bVar2 = 3;
 	do {
-		*(undefined1 *)(bVar2 - 0x3e4) = 0;
-		*(undefined1 *)(ushort)(byte)(bVar2 + 0x32) = 0;
+		g_ram[(ushort)(bVar2 - 0x3e4)] = 0;
+		g_ram[(ushort)(byte)(bVar2 + 0x32)] = 0;
 		bVar2 = bVar2 - 1;
 	} while(-1 < (char)bVar2);
 	DAT_1576 = 0;
@@ -1019,7 +1034,7 @@ void FUN_07bb(void)
 
 	cVar1 = 3;
 	do {
-		*(undefined1 *)(ushort)(byte)(cVar1 + 0x70) = 0;
+		g_ram[(ushort)(byte)(cVar1 + 0x70)] = 0;
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	return;
@@ -1053,7 +1068,7 @@ void load_stage(void)
 	DAT_0093 = 0x14;
 	cVar1 = 38;
 	do {
-		*(undefined1 *)(ushort)(byte)(cVar1 + 6) = 0;
+		g_ram[(ushort)(byte)(cVar1 + 6)] = 0;
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	DAT_00e6 = 1;
@@ -1082,11 +1097,11 @@ void load_stage(void)
 	FUN_15b5(0x9d);
 	cVar1 = -99;
 	do {
-		*(undefined1 *)(_DAT_004c + 1) = 0;
+		g_ram[(ushort)(_DAT_004c + 1)] = 0;
 		if((DAT_004c - 2 & ~DAT_004c & 0x80) == 0) {
 			DAT_004d = DAT_004d + -1;
 		}
-		_DAT_004c = (undefined1 *)CONCAT11(DAT_004d, DAT_004c - 2);
+		_DAT_004c = &g_ram[(ushort)CONCAT11(DAT_004d, DAT_004c - 2)];
 		cVar1 = cVar1 + -1;
 	} while(cVar1 != 15);
 	DAT_0006 = FUN_19a5();
@@ -1111,17 +1126,17 @@ void load_stage(void)
 	/* copy $00F6/$00F7 -> $003F/$0040 */
 	DAT_003f = DAT_00f6;
 	DAT_0040 = DAT_00f7;
-	_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
+	_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
 	_DAT_003f = _DAT_00f6;
 	FUN_3420(3);
 	DAT_0058 = DAT_00f6;
 	DAT_0059 = DAT_00f7;
 	cVar1 = 3;
 	do {
-		if(*(char *)(ushort)(byte)(cVar1 + 0x70) != 0) {
+		if(g_ram[(ushort)(byte)(cVar1 + 0x70)] != 0) {
 			FUN_3420(cVar1 + 12);
-			_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
-			*(undefined1 *)(_DAT_00f6 + 0x1f) = 1;
+			_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
+			g_ram[(ushort)(_DAT_00f6 + 0x1f)] = 1;
 		}
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
@@ -1132,7 +1147,7 @@ void load_stage(void)
 	DAT_00c9 = 0;
 	if(DAT_0098 != 0) {
 		bVar2 = 0x62 < DAT_0098;
-		*(byte *)(_DAT_003f + 9) = DAT_0098 + 0x9d;
+		g_ram[(ushort)(_DAT_003f + 9)] = DAT_0098 + 0x9d;
 		*(bool *)(_DAT_003f + 10) = bVar2;
 	}
 	if(DAT_0099 != 0) {
@@ -1182,8 +1197,8 @@ void FUN_0926(void)
 
 	bVar1 = 0x1f;
 	do {
-		*(undefined1 *)(bVar1 + 0x300) = 0;
-		*(undefined1 *)(bVar1 + 800) = 0;
+		g_ram[(ushort)(bVar1 + 0x300)] = 0;
+		g_ram[(ushort)(bVar1 + 800)] = 0;
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
 	do {
@@ -1214,12 +1229,12 @@ void FUN_0968(char param_1)
 {
 	byte bVar1;
 
-	_DAT_0046 = (undefined1 *)CONCAT11((&DAT_0982)[(byte)(param_1 << 1)],
-		(&DAT_0981)[(byte)(param_1 << 1)]);
+	_DAT_0046 = &g_ram[(ushort)CONCAT11((&DAT_0982)[(byte)(param_1 << 1)],
+		(&DAT_0981)[(byte)(param_1 << 1)])];
 	bVar1 = 0x1f;
 	DAT_009b = 0x1f;
 	do {
-		*(undefined1 *)(bVar1 + 0x300) = _DAT_0046[(ushort)bVar1];
+		g_ram[(ushort)(bVar1 + 0x300)] = _DAT_0046[(ushort)bVar1];
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
 	return;
@@ -1242,15 +1257,15 @@ void FUN_0b7f(void)
 		DAT_009b = 0;
 		bVar3 = 0xf;
 		do {
-			DAT_0046 = *(byte *)(bVar3 + 0x300) & 0xf;
+			DAT_0046 = g_ram[(ushort)(bVar3 + 0x300)] & 0xf;
 			/* A = $320,X nibble; Y = 1 (reload flag for DAT_009b) */
-			uVar1 = FUN_0bdb(*(undefined1 *)(bVar3 + 800), 1);
-			*(undefined1 *)(bVar3 + 800) = uVar1;
-			DAT_0046 = *(byte *)(bVar3 + 0x310) & 0xf;
-			DAT_0047 = FUN_0bdb(*(undefined1 *)(bVar3 + 0x330), 1);
-			DAT_0046 = *(byte *)(bVar3 + 0x310) >> 4;
-			cVar2 = FUN_0bdb(*(byte *)(bVar3 + 0x330) >> 4, 1);
-			*(byte *)(bVar3 + 0x330) = cVar2 << 4 | DAT_0047;
+			uVar1 = FUN_0bdb(g_ram[(ushort)(bVar3 + 800)], 1);
+			g_ram[(ushort)(bVar3 + 800)] = uVar1;
+			DAT_0046 = g_ram[(ushort)(bVar3 + 0x310)] & 0xf;
+			DAT_0047 = FUN_0bdb(g_ram[(ushort)(bVar3 + 0x330)], 1);
+			DAT_0046 = g_ram[(ushort)(bVar3 + 0x310)] >> 4;
+			cVar2 = FUN_0bdb(g_ram[(ushort)(bVar3 + 0x330)] >> 4, 1);
+			g_ram[(ushort)(bVar3 + 0x330)] = cVar2 << 4 | DAT_0047;
 			bVar3 = bVar3 - 1;
 		} while(-1 < (char)bVar3);
 		DAT_009c = 1;
@@ -1350,26 +1365,26 @@ LAB_0cde:
 	FUN_0d79();
 	FUN_2ff4();
 	FUN_23ba(0x46);
-	*(undefined1 *)(_DAT_00f6 + 9) = 0xfc;
-	*(undefined1 *)(_DAT_003f + 9) = 0xc0;
-	*(undefined1 *)(_DAT_003f + 7) = 0x41;
-	*(undefined1 *)(_DAT_003f + 0x1f) = 1;
+	g_ram[(ushort)(_DAT_00f6 + 9)] = 0xfc;
+	g_ram[(ushort)(_DAT_003f + 9)] = 0xc0;
+	g_ram[(ushort)(_DAT_003f + 7)] = 0x41;
+	g_ram[(ushort)(_DAT_003f + 0x1f)] = 1;
 	DAT_0015 = 1;
 	DAT_001b = 1;
-	*(undefined1 *)(_DAT_003f + 5) = 0x4d;
-	*(undefined1 *)(_DAT_003f + 6) = 0x29;
+	g_ram[(ushort)(_DAT_003f + 5)] = 0x4d;
+	g_ram[(ushort)(_DAT_003f + 6)] = 0x29;
 	FUN_1cad(9);
-	DAT_0017 = *(char *)(DAT_0063 + 0xd66);
+	DAT_0017 = g_ram[(ushort)(DAT_0063 + 0xd66)];
 	DAT_0016 = 0xff;
 	do {
 		FUN_0f9d();
 	} while(DAT_0017 != 0);
 	FUN_2ff4();
 	FUN_23ba(0x48);
-	*(undefined1 *)(_DAT_00f6 + 7) = 0x27;
+	g_ram[(ushort)(_DAT_00f6 + 7)] = 0x27;
 	bVar2 = DAT_0063;
-	*(undefined1 *)(_DAT_00f6 + 9) = *(undefined1 *)(DAT_0063 + 0xd68);
-	DAT_001a = *(char *)(bVar2 + 0xd6a);
+	g_ram[(ushort)(_DAT_00f6 + 9)] = g_ram[(ushort)(DAT_0063 + 0xd68)];
+	DAT_001a = g_ram[(ushort)(bVar2 + 0xd6a)];
 	DAT_0019 = 1;
 	do {
 		FUN_0f9d();
@@ -1388,9 +1403,9 @@ LAB_0cde:
 		FUN_0f92();
 		DAT_001c = DAT_001c + 1;
 	}
-	*(char *)(_DAT_003f + 9) = *(char *)(_DAT_003f + 9) + -3;
+	g_ram[(ushort)(_DAT_003f + 9)] = g_ram[(ushort)(_DAT_003f + 9)] + -3;
 	DAT_0067 = 0;
-	*(undefined1 *)(_DAT_003f + 0x1f) = 0;
+	g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
 	DAT_009a = 0;
@@ -1439,12 +1454,12 @@ void FUN_0d79(void)
 	DAT_008a = 0x75;
 	DAT_008b = 0x1c;
 	load_stage();
-	FUN_0968(*(undefined1 *)((DAT_0087 & 7) + 0xdba));
-	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) | 4;
+	FUN_0968(g_ram[(ushort)((DAT_0087 & 7) + 0xdba)]);
+	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] | 4;
 	FUN_103c(DAT_0087);
 	cVar1 = 3;
 	do {
-		*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = *(undefined1 *)(ushort)(byte)(cVar1 + 0x78);
+		g_ram[(ushort)(byte)(cVar1 + 0x74)] = g_ram[(ushort)(byte)(cVar1 + 0x78)];
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	return;
@@ -1479,7 +1494,7 @@ LAB_0dc2:
 	while(DAT_007c == 11) {
 		cVar1 = 3;
 		do {
-			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
+			g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
@@ -1513,7 +1528,7 @@ void FUN_0de7(void)
 		DAT_00df = 0;
 		bVar1 = 3;
 		do {
-			if(DAT_002f == *(byte *)(bVar1 + 0xfc2)) {
+			if(DAT_002f == g_ram[(ushort)(bVar1 + 0xfc2)]) {
 				DAT_0082 = DAT_0082 + 1;
 				DAT_0083 = DAT_0083 + 1;
 				DAT_00df = 0x14;
@@ -1530,7 +1545,7 @@ void FUN_0de7(void)
 	}
 	cVar2 = 3;
 	do {
-		*(undefined1 *)(ushort)(byte)(cVar2 + 0x7c) = *(undefined1 *)(ushort)(byte)(cVar2 + 0x74);
+		g_ram[(ushort)(byte)(cVar2 + 0x7c)] = g_ram[(ushort)(byte)(cVar2 + 0x74)];
 		cVar2 = cVar2 + -1;
 	} while(-1 < cVar2);
 	if((DAT_00ad & 0x20) == 0) {
@@ -1559,8 +1574,8 @@ LAB_0e3f:
 			DAT_0088 = 0;
 			FUN_07bb();
 			DAT_0015 = 1;
-			*(undefined1 *)(_DAT_003f + 0x1f) = 1;
-			*(byte *)(_DAT_003f + 1) = *(byte *)(_DAT_003f + 1) | 4;
+			g_ram[(ushort)(_DAT_003f + 0x1f)] = 1;
+			g_ram[(ushort)(_DAT_003f + 1)] = g_ram[(ushort)(_DAT_003f + 1)] | 4;
 			goto LAB_0e97;
 		}
 		if(DAT_0085 == 0) goto LAB_0e8b;
@@ -1597,8 +1612,8 @@ LAB_0e97:
 	FUN_0f92();
 	_DAT_00f6 = _DAT_003f;
 	FUN_23b6(0x48);
-	*(undefined1 *)(_DAT_00f6 + 9) = 0xe8;
-	*(char *)(_DAT_00f6 + 7) = *(char *)(_DAT_00f6 + 7) + 1;
+	g_ram[(ushort)(_DAT_00f6 + 9)] = 0xe8;
+	g_ram[(ushort)(_DAT_00f6 + 7)] = g_ram[(ushort)(_DAT_00f6 + 7)] + 1;
 	DAT_0019 = 1;
 	DAT_001a = 45;
 	FUN_0f92();
@@ -1615,9 +1630,9 @@ LAB_0e97:
 	_DAT_003f = _DAT_00f6;
 	DAT_001c = DAT_001c + 1;
 	FUN_0d6c();
-	*(char *)(_DAT_003f + 9) = *(char *)(_DAT_003f + 9) + -3;
+	g_ram[(ushort)(_DAT_003f + 9)] = g_ram[(ushort)(_DAT_003f + 9)] + -3;
 	DAT_0067 = 0;
-	*(undefined1 *)(_DAT_003f + 0x1f) = 0;
+	g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
 	DAT_009a = 0;
@@ -1647,13 +1662,13 @@ void FUN_0f53(void)
 	DAT_003d = CONCAT11(DAT_0040, DAT_003f);
 	FUN_23a1();
 	FUN_23b6(1);
-	_DAT_003f = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
+	_DAT_003f = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
 	FUN_35f7();
 	if((DAT_00ad & 0x20) == 0) {
 		FUN_0d6c();
-		*(char *)(_DAT_003f + 9) = *(char *)(_DAT_003f + 9) + -3;
+		g_ram[(ushort)(_DAT_003f + 9)] = g_ram[(ushort)(_DAT_003f + 9)] + -3;
 		DAT_0067 = 0;
-		*(undefined1 *)(_DAT_003f + 0x1f) = 0;
+		g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 		DAT_001b = 0;
 		DAT_0085 = 0;
 		DAT_009a = 0;
@@ -1755,8 +1770,8 @@ void FUN_103c(char param_1)
 	/* X = param_1<<1, Y = 3; falls through after INX for second nibble pair */
 	FUN_1044(param_1, bVar2);
 	bVar1 = (&DAT_0fc6)[(byte)(param_1 + 1)];
-	*(byte *)(bVar2 + 0x78) = bVar1 >> 4;
-	*(byte *)((byte)(bVar2 - 1) + 0x78) = bVar1 & 0xf;
+	g_ram[(ushort)(bVar2 + 0x78)] = bVar1 >> 4;
+	g_ram[(ushort)((byte)(bVar2 - 1) + 0x78)] = bVar1 & 0xf;
 	return;
 }
 
@@ -1768,8 +1783,8 @@ void FUN_1044(byte param_1, byte param_2)
 	byte bVar1;
 
 	bVar1 = (&DAT_0fc6)[param_1];
-	*(byte *)(param_2 + 0x78) = bVar1 >> 4;
-	*(byte *)((byte)(param_2 - 1) + 0x78) = bVar1 & 0xf;
+	g_ram[(ushort)(param_2 + 0x78)] = bVar1 >> 4;
+	g_ram[(ushort)((byte)(param_2 - 1) + 0x78)] = bVar1 & 0xf;
 	return;
 }
 
@@ -1804,7 +1819,7 @@ void FUN_1064(void)
 	DAT_005d = 0;
 	cVar1 = 3;
 	do {
-		*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = *(undefined1 *)(ushort)(byte)(cVar1 + 0x7c);
+		g_ram[(ushort)(byte)(cVar1 + 0x74)] = g_ram[(ushort)(byte)(cVar1 + 0x7c)];
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	cVar1 = FUN_1cad(3);
@@ -1833,20 +1848,20 @@ LAB_107d:
 			if((DAT_0046 & 0x40) != 0) break;
 LAB_10cd:
 			FUN_1cad(4);
-			cVar1 = *(char *)(ushort)(byte)(DAT_0086 + 0x74) + 1;
+			cVar1 = g_ram[(ushort)(byte)(DAT_0086 + 0x74)] + 1;
 			if(cVar1 == 11) {
 				cVar1 = 0;
 			}
-			*(char *)(ushort)(byte)(DAT_0086 + 0x74) = cVar1;
+			g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = cVar1;
 		}
 		if((DAT_0046 & 0x80) == 0) {
 LAB_10e7:
 			FUN_1cad(4);
-			cVar1 = *(char *)(ushort)(byte)(DAT_0086 + 0x74) + -1;
+			cVar1 = g_ram[(ushort)(byte)(DAT_0086 + 0x74)] + -1;
 			if(cVar1 < 0) {
 				cVar1 = 10;
 			}
-			*(char *)(ushort)(byte)(DAT_0086 + 0x74) = cVar1;
+			g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = cVar1;
 			goto LAB_107d;
 		}
 		if((DAT_fcb0 & 0xc0) == 0) {
@@ -1874,7 +1889,7 @@ LAB_10e7:
 				/* A = trial index (PHA'd but A unchanged) */
 				FUN_103c(cVar1);
 				cVar1 = 3;
-				while(*(char *)(ushort)(byte)(cVar1 + 0x74) == *(char *)(ushort)(byte)(cVar1 + 0x78)) {
+				while(g_ram[(ushort)(byte)(cVar1 + 0x74)] == g_ram[(ushort)(byte)(cVar1 + 0x78)]) {
 					cVar1 = cVar1 + -1;
 					if(cVar1 < 0) {
 						DAT_002f = cStack0000;
@@ -1883,8 +1898,8 @@ LAB_10e7:
 						DAT_0080 = cStack0000;
 						cVar1 = 3;
 						do {
-							*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) =
-								*(undefined1 *)(ushort)(byte)(cVar1 + 0x74);
+							g_ram[(ushort)(byte)(cVar1 + 0x7c)] =
+								g_ram[(ushort)(byte)(cVar1 + 0x74)];
 							cVar1 = cVar1 + -1;
 						} while(-1 < cVar1);
 						DAT_00af = 0;
@@ -1896,7 +1911,7 @@ LAB_10e7:
 			FUN_1cad(5);
 			cVar1 = 3;
 			do {
-				*(undefined1 *)(ushort)(byte)(cVar1 + 0x74) = 0xb;
+				g_ram[(ushort)(byte)(cVar1 + 0x74)] = 0xb;
 				cVar1 = cVar1 + -1;
 			} while(-1 < cVar1);
 			do {
@@ -1905,7 +1920,7 @@ LAB_10e7:
 			while(DAT_007c == 11) {
 				cVar1 = 3;
 				do {
-					*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
+					g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
 					cVar1 = cVar1 + -1;
 				} while(-1 < cVar1);
 			}
@@ -2062,7 +2077,7 @@ void FUN_1265(void)
 	cVar1 = 3;
 	do {
 		/* A = $32,X score digit byte; falls through from FUN_1281 path */
-		FUN_128c(*(undefined1 *)(ushort)(byte)(cVar1 + 0x32));
+		FUN_128c(g_ram[(ushort)(byte)(cVar1 + 0x32)]);
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	return;
@@ -2077,7 +2092,7 @@ void FUN_1281(void)
 
 	cVar1 = 3;
 	do {
-		FUN_128c(*(undefined1 *)(ushort)(byte)(cVar1 + 0x32));
+		FUN_128c(g_ram[(ushort)(byte)(cVar1 + 0x32)]);
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	return;
@@ -2105,8 +2120,8 @@ void FUN_129d(byte param_1)
 	else {
 		DAT_00dc = 1;
 	}
-	*(undefined *)(DAT_0039 + 5) = (&DAT_14dc)[param_1];
-	*(undefined *)(DAT_0039 + 6) = (&DAT_14e7)[param_1];
+	g_ram[(ushort)(DAT_0039 + 5)] = (&DAT_14dc)[param_1];
+	g_ram[(ushort)(DAT_0039 + 6)] = (&DAT_14e7)[param_1];
 	DAT_0039 = *(undefined2 *)(DAT_0039 + 3);
 	return;
 }
@@ -2116,8 +2131,8 @@ void FUN_129d(byte param_1)
 void FUN_12a7(void)
 
 {
-	*(undefined1 *)(DAT_0039 + 5) = DAT_14e6;
-	*(undefined1 *)(DAT_0039 + 6) = DAT_14f1;
+	g_ram[(ushort)(DAT_0039 + 5)] = DAT_14e6;
+	g_ram[(ushort)(DAT_0039 + 6)] = DAT_14f1;
 	DAT_0039 = *(undefined2 *)(DAT_0039 + 3);
 	return;
 }
@@ -2132,8 +2147,8 @@ void FUN_12cb(void)
 	DAT_003d = 0x14f2;
 	cStack0000 = 10;
 	do {
-		*(undefined1 *)(DAT_003d + 9) = DAT_00c8;
-		*(undefined1 *)(DAT_003d + 10) = DAT_00c9;
+		g_ram[(ushort)(DAT_003d + 9)] = DAT_00c8;
+		g_ram[(ushort)(DAT_003d + 10)] = DAT_00c9;
 		FUN_366b();
 		cStack0000 = cStack0000 + -1;
 	} while(cStack0000 != 0);
@@ -2177,10 +2192,15 @@ void update_objects(void)
 	FUN_366b();
 	do {
 		do {
-			FUN_15b5(*(undefined1 *)(DAT_003d + 2));
-			DAT_004a = *_DAT_004c;
-			/* Guest LE address at +2/+3 — same as ._0_1_ / ._1_1_ stores */
-			DAT_002d = *(ushort *)(DAT_004a + 2);
+			FUN_15b5(g_ram[(ushort)(DAT_003d + 2)]);
+			/* $4C/$4D = type-table slot; word@slot = record; record+2 = AI */
+			{
+				ushort table = CONCAT11(DAT_004d, DAT_004c);
+				DAT_004a = (short)(g_ram[table] | (g_ram[(ushort)(table + 1)] << 8));
+				DAT_002d = (ushort)(g_ram[(ushort)(DAT_004a + 2)] |
+					(g_ram[(ushort)(DAT_004a + 3)] << 8));
+				_DAT_004c = GUEST_PTR(table);
+			}
 			if((DAT_0062 == 0) && ((DAT_000a & 4) == 0)) {
 				FUN_1b02(0xff);
 			}
@@ -2191,12 +2211,12 @@ void update_objects(void)
 		} while(DAT_00ba != 0);
 		FUN_1729();
 		if((DAT_0065 == 0) && (FUN_1662(), in_C != 0)) {
-			if(*(char *)(DAT_003d + 2) == 5) {
+			if(g_ram[(ushort)(DAT_003d + 2)] == 5) {
 				bVar1 = DAT_0061 - 1;
 				do {
-					if(((char)DAT_003d == *(char *)(bVar1 + 0x62c8)) &&
-						((char)(DAT_003d >> 8) == *(char *)(bVar1 + 0x62ec))) {
-						*(undefined1 *)(bVar1 + 0x62ec) = 0;
+					if(((char)DAT_003d == g_ram[(ushort)(bVar1 + 0x62c8)]) &&
+						((char)(DAT_003d >> 8) == g_ram[(ushort)(bVar1 + 0x62ec)])) {
+						g_ram[(ushort)(bVar1 + 0x62ec)] = 0;
 						break;
 					}
 					bVar1 = bVar1 - 1;
@@ -2208,8 +2228,8 @@ void update_objects(void)
 			DAT_003d = CONCAT11(DAT_00f7, DAT_00f6);
 		}
 		FUN_366b();
-		in_C = 0xfe < *(byte *)(DAT_003d + 2);
-		if(*(byte *)(DAT_003d + 2) == 0xff) {
+		in_C = 0xfe < g_ram[(ushort)(DAT_003d + 2)];
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0xff) {
 			return;
 		}
 	} while(true);
@@ -2288,12 +2308,12 @@ byte FUN_1662(void)
 void FUN_1729(void)
 
 {
-	if((*(char *)(DAT_003d + 5) == -0x28) && (*(char *)(DAT_003d + 6) == 20)) {
-		*(byte *)(DAT_003d + 1) = *(byte *)(DAT_003d + 1) | 0x44;
+	if((g_ram[(ushort)(DAT_003d + 5)] == -0x28) && (g_ram[(ushort)(DAT_003d + 6)] == 20)) {
+		g_ram[(ushort)(DAT_003d + 1)] = g_ram[(ushort)(DAT_003d + 1)] | 0x44;
 		return;
 	}
-	if((*(byte *)(DAT_003d + 1) & 0x40) != 0) {
-		*(byte *)(DAT_003d + 1) = *(byte *)(DAT_003d + 1) & 0xbb;
+	if((g_ram[(ushort)(DAT_003d + 1)] & 0x40) != 0) {
+		g_ram[(ushort)(DAT_003d + 1)] = g_ram[(ushort)(DAT_003d + 1)] & 0xbb;
 	}
 	return;
 }
@@ -2310,7 +2330,7 @@ void FUN_1766(void)
 	cart_script_vm();
 	DAT_0064 = DAT_0064 + -1;
 	do {
-		if(*(char *)(ushort)(byte)(DAT_0064 + 0x24) != 0) {
+		if(g_ram[(ushort)(byte)(DAT_0064 + 0x24)] != 0) {
 			cart_script_vm();
 		}
 		DAT_0064 = DAT_0064 + -1;
@@ -2341,8 +2361,8 @@ void cart_script_vm(void)
 	char cVar5;
 
 	if((DAT_000e != 0) ||
-		(cVar5 = *(char *)(ushort)(byte)(DAT_0064 + 0x8e) + -1,
-			*(char *)(ushort)(byte)(DAT_0064 + 0x8e) = cVar5, cVar5 != 0)) {
+		(cVar5 = g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] + -1,
+			g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = cVar5, cVar5 != 0)) {
 		return;
 	}
 	DAT_35f6 = 1;
@@ -2350,30 +2370,30 @@ LAB_1794:
 	do {
 		while(true) {
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0x97;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x17;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x17;
 				bVar2 = FUN_19a5();
 				if(bVar2 != 0xfb) break;
-				// *(byte *)((short)register0x22 + -1) = 0x9a;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x9a;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				bVar2 = FUN_19a5();
 				if((char)bVar2 < 0) {
 					sp_a = bVar2 & 0x7f;
-					// *(byte *)((short)register0x22 + -2) = 0xb2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xb2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					bVar2 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(byte *)(DAT_0044 + (ushort)sp_a) =
-							bVar2 ^ *(byte *)(DAT_0044 + (ushort)sp_a);
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] =
+							bVar2 ^ g_ram[(ushort)(DAT_0044 + (ushort)sp_a)];
 					}
 				}
 				else {
 					sp_a = bVar2;
-					// *(byte *)((short)register0x22 + -2) = 0xa2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xa2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					uVar4 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(undefined1 *)(DAT_0044 + (ushort)sp_a) = uVar4;
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] = uVar4;
 					}
 				}
 			}
@@ -2381,8 +2401,8 @@ LAB_1794:
 			cVar5 = 0;
 			do {
 				sp_a = cVar5;
-				// *(byte *)((short)register0x22 + -2) = 0x8a;
-				// *(byte *)((short)register0x22 + -1) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -2)] = 0x8a;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
 				(&DAT_0340)[bVar2] = cVar3;
@@ -2393,7 +2413,7 @@ LAB_1794:
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
 				if(DAT_0064 != 4) {
-					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x24)] = 0;
 					return;
 				}
 				DAT_000e = 1;
@@ -2431,19 +2451,19 @@ LAB_1794:
 					}
 					else {
 						DAT_000b = 0;
-						// *(byte *)((short)register0x22 + -2) = 0xeb;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xeb;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// *(byte *)((short)register0x22 + -2) = 0xee;
-							// *(byte *)((short)register0x22 + -1) = 0x17;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
 							// pbVar1 = (byte *)((short)register0x22 + -1);
 							if((bool)uVar4) goto LAB_1821;
-						} while((*(byte *)(DAT_003d + 2) < 0x1e) && (uVar4 = 1, 0xf < *(byte *)(DAT_003d + 2)))
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
 							;
-						// *(byte *)((short)register0x22 + -2) = 0xff;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_368a();
 					}
 					bVar2 = sp_a;
@@ -2460,33 +2480,33 @@ LAB_1821:
 						cVar5 = 0xf < bVar2;
 						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
 							sp_a = bVar2;
-							// *(byte *)((short)register0x22 + -2) = 0x1b;
-							// *(byte *)((short)register0x22 + -1) = 0x18;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// *(byte *)((short)register0x22 + -1) = 0x1f;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						*(undefined1 *)(_DAT_00f6 + 7) = 200;
-						*(undefined1 *)(_DAT_00f6 + 8) = 0;
-						// *(byte *)((short)register0x22 + -1) = 0x37;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
+						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						uVar4 = FUN_19a5();
-						*(undefined1 *)(_DAT_00f6 + 9) = uVar4;
-						// *(byte *)((short)register0x22 + -1) = 0x3e;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
 						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = *(byte *)(_DAT_00f6 + 9);
-						*(byte *)(_DAT_00f6 + 9) = bVar2 + 0x9d;
-						*(char *)(_DAT_00f6 + 10) = *(char *)(_DAT_00f6 + 10) + (0x62 < bVar2);
+						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
+						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
+						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
-					*(byte *)(ushort)(byte)(DAT_0064 + 0x8e) = bVar2 & 0x7f;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = bVar2 & 0x7f;
 					if((bVar2 & 0x7f) != 0) {
 						return;
 					}
@@ -2494,40 +2514,40 @@ LAB_1821:
 			}
 			goto LAB_1794;
 		}
-		// *(byte *)((short)register0x22 + -1) = 0xd1;
-		// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
+		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 		FUN_2ff4();
 		do {
-			cVar5 = 0x1d < *(byte *)(DAT_003d + 2);
-			if((!(bool)cVar5) && (cVar5 = 0xf < *(byte *)(DAT_003d + 2), (bool)cVar5)) {
-				// *(byte *)((short)register0x22 + -1) = 0xe0;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
+			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_35f7();
 			}
-			// *(byte *)((short)register0x22 + -1) = 0xe3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
 		DAT_008d = 5;
 		while(true) {
-			// *(byte *)((short)register0x22 + -1) = 0xec;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
 			if(DAT_008d == 0) break;
-			// *(byte *)((short)register0x22 + -1) = 0xf3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_2ff4();
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0xf6;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
 				cVar5 = 1;
-				if((0x1d < *(byte *)(DAT_003d + 2)) ||
-					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
-				// *(byte *)((short)register0x22 + -1) = 9;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x19;
+				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
+					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 9;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x19;
 				FUN_1b02(0xd8);
 			}
 		}
@@ -2593,10 +2613,10 @@ void FUN_1935(void)
 		bVar1 = bStack0000 >> 2 & 0x30;
 		*_DAT_00f6 = bVar1 | *_DAT_00f6;
 		bVar1 = bVar1 >> 4 | DAT_00a3;
-		_DAT_00f6[7] = *(byte *)(bVar1 + 0x1985);
-		_DAT_00f6[8] = *(byte *)(bVar1 + 0x198d);
-		_DAT_00f6[9] = *(byte *)(bVar1 + 0x1995);
-		_DAT_00f6[10] = *(byte *)(bVar1 + 0x199d);
+		_DAT_00f6[7] = g_ram[(ushort)(bVar1 + 0x1985)];
+		_DAT_00f6[8] = g_ram[(ushort)(bVar1 + 0x198d)];
+		_DAT_00f6[9] = g_ram[(ushort)(bVar1 + 0x1995)];
+		_DAT_00f6[10] = g_ram[(ushort)(bVar1 + 0x199d)];
 	}
 	return;
 }
@@ -2615,9 +2635,9 @@ undefined1 FUN_19a5(void)
 		DAT_0030 = DAT_0030 + 1;
 		return uVar2;
 	}
-	bVar1 = *(byte *)(ushort)(byte)(DAT_0064 + 0x94);
-	*(char *)(ushort)(byte)(DAT_0064 + 0x94) = *(char *)(ushort)(byte)(DAT_0064 + 0x94) + 1;
-	return *(undefined1 *)(bVar1 + 0x200);
+	bVar1 = g_ram[(ushort)(byte)(DAT_0064 + 0x94)];
+	g_ram[(ushort)(byte)(DAT_0064 + 0x94)] = g_ram[(ushort)(byte)(DAT_0064 + 0x94)] + 1;
+	return g_ram[(ushort)(bVar1 + 0x200)];
 }
 
 
@@ -2647,30 +2667,30 @@ LAB_1794:
 	do {
 		while(true) {
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0x97;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x17;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x17;
 				bVar2 = FUN_19a5();
 				if(bVar2 != 0xfb) break;
-				// *(byte *)((short)register0x22 + -1) = 0x9a;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x9a;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				bVar2 = FUN_19a5();
 				if((char)bVar2 < 0) {
 					sp_a = bVar2 & 0x7f;
-					// *(byte *)((short)register0x22 + -2) = 0xb2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xb2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					bVar2 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(byte *)(DAT_0044 + (ushort)sp_a) =
-							bVar2 ^ *(byte *)(DAT_0044 + (ushort)sp_a);
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] =
+							bVar2 ^ g_ram[(ushort)(DAT_0044 + (ushort)sp_a)];
 					}
 				}
 				else {
 					sp_a = bVar2;
-					// *(byte *)((short)register0x22 + -2) = 0xa2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xa2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					uVar4 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(undefined1 *)(DAT_0044 + (ushort)sp_a) = uVar4;
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] = uVar4;
 					}
 				}
 			}
@@ -2678,8 +2698,8 @@ LAB_1794:
 			cVar5 = 0;
 			do {
 				sp_a = cVar5;
-				// *(byte *)((short)register0x22 + -2) = 0x8a;
-				// *(byte *)((short)register0x22 + -1) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -2)] = 0x8a;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
 				(&DAT_0340)[bVar2] = cVar3;
@@ -2690,7 +2710,7 @@ LAB_1794:
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
 				if(DAT_0064 != 4) {
-					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x24)] = 0;
 					return;
 				}
 				DAT_000e = 1;
@@ -2728,19 +2748,19 @@ LAB_1794:
 					}
 					else {
 						DAT_000b = 0;
-						// *(byte *)((short)register0x22 + -2) = 0xeb;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xeb;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// *(byte *)((short)register0x22 + -2) = 0xee;
-							// *(byte *)((short)register0x22 + -1) = 0x17;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
 							// pbVar1 = (byte *)((short)register0x22 + -1);
 							if((bool)uVar4) goto LAB_1821;
-						} while((*(byte *)(DAT_003d + 2) < 0x1e) && (uVar4 = 1, 0xf < *(byte *)(DAT_003d + 2)))
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
 							;
-						// *(byte *)((short)register0x22 + -2) = 0xff;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_368a();
 					}
 					bVar2 = sp_a;
@@ -2757,33 +2777,33 @@ LAB_1821:
 						cVar5 = 0xf < bVar2;
 						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
 							sp_a = bVar2;
-							// *(byte *)((short)register0x22 + -2) = 0x1b;
-							// *(byte *)((short)register0x22 + -1) = 0x18;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// *(byte *)((short)register0x22 + -1) = 0x1f;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						*(undefined1 *)(_DAT_00f6 + 7) = 200;
-						*(undefined1 *)(_DAT_00f6 + 8) = 0;
-						// *(byte *)((short)register0x22 + -1) = 0x37;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
+						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						uVar4 = FUN_19a5();
-						*(undefined1 *)(_DAT_00f6 + 9) = uVar4;
-						// *(byte *)((short)register0x22 + -1) = 0x3e;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
 						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = *(byte *)(_DAT_00f6 + 9);
-						*(byte *)(_DAT_00f6 + 9) = bVar2 + 0x9d;
-						*(char *)(_DAT_00f6 + 10) = *(char *)(_DAT_00f6 + 10) + (0x62 < bVar2);
+						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
+						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
+						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
-					*(byte *)(ushort)(byte)(DAT_0064 + 0x8e) = bVar2 & 0x7f;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = bVar2 & 0x7f;
 					if((bVar2 & 0x7f) != 0) {
 						return;
 					}
@@ -2791,40 +2811,40 @@ LAB_1821:
 			}
 			goto LAB_1794;
 		}
-		// *(byte *)((short)register0x22 + -1) = 0xd1;
-		// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
+		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 		FUN_2ff4();
 		do {
-			cVar5 = 0x1d < *(byte *)(DAT_003d + 2);
-			if((!(bool)cVar5) && (cVar5 = 0xf < *(byte *)(DAT_003d + 2), (bool)cVar5)) {
-				// *(byte *)((short)register0x22 + -1) = 0xe0;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
+			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_35f7();
 			}
-			// *(byte *)((short)register0x22 + -1) = 0xe3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
 		DAT_008d = 5;
 		while(true) {
-			// *(byte *)((short)register0x22 + -1) = 0xec;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
 			if(DAT_008d == 0) break;
-			// *(byte *)((short)register0x22 + -1) = 0xf3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_2ff4();
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0xf6;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
 				cVar5 = 1;
-				if((0x1d < *(byte *)(DAT_003d + 2)) ||
-					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
-				// *(byte *)((short)register0x22 + -1) = 9;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x19;
+				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
+					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 9;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x19;
 				FUN_1b02(0xd8);
 			}
 		}
@@ -2853,37 +2873,37 @@ void cart_script_vm_19d1(char param_1)
 
 	cStack0000 = param_1 + 12;
 	uVar4 = FUN_19a5();
-	*(undefined1 *)(ushort)(byte)(cStack0000 + 0x94) = uVar4;
-	*(undefined1 *)(ushort)(byte)(cStack0000 + 0x24) = 1;
-	*(undefined1 *)(ushort)(byte)(cStack0000 + 0x8e) = 1;
+	g_ram[(ushort)(byte)(cStack0000 + 0x94)] = uVar4;
+	g_ram[(ushort)(byte)(cStack0000 + 0x24)] = 1;
+	g_ram[(ushort)(byte)(cStack0000 + 0x8e)] = 1;
 LAB_1794:
 	do {
 		while(true) {
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0x97;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x17;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x17;
 				bVar2 = FUN_19a5();
 				if(bVar2 != 0xfb) break;
-				// *(byte *)((short)register0x22 + -1) = 0x9a;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x9a;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				bVar2 = FUN_19a5();
 				if((char)bVar2 < 0) {
 					sp_a = bVar2 & 0x7f;
-					// *(byte *)((short)register0x22 + -2) = 0xb2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xb2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					bVar2 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(byte *)(DAT_0044 + (ushort)sp_a) =
-							bVar2 ^ *(byte *)(DAT_0044 + (ushort)sp_a);
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] =
+							bVar2 ^ g_ram[(ushort)(DAT_0044 + (ushort)sp_a)];
 					}
 				}
 				else {
 					sp_a = bVar2;
-					// *(byte *)((short)register0x22 + -2) = 0xa2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xa2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					uVar4 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(undefined1 *)(DAT_0044 + (ushort)sp_a) = uVar4;
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] = uVar4;
 					}
 				}
 			}
@@ -2891,8 +2911,8 @@ LAB_1794:
 			cVar5 = 0;
 			do {
 				sp_a = cVar5;
-				// *(byte *)((short)register0x22 + -2) = 0x8a;
-				// *(byte *)((short)register0x22 + -1) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -2)] = 0x8a;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
 				(&DAT_0340)[bVar2] = cVar3;
@@ -2903,7 +2923,7 @@ LAB_1794:
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
 				if(DAT_0064 != 4) {
-					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x24)] = 0;
 					return;
 				}
 				DAT_000e = 1;
@@ -2941,19 +2961,19 @@ LAB_1794:
 					}
 					else {
 						DAT_000b = 0;
-						// *(byte *)((short)register0x22 + -2) = 0xeb;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xeb;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// *(byte *)((short)register0x22 + -2) = 0xee;
-							// *(byte *)((short)register0x22 + -1) = 0x17;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
 							// pbVar1 = (byte *)((short)register0x22 + -1);
 							if((bool)uVar4) goto LAB_1821;
-						} while((*(byte *)(DAT_003d + 2) < 0x1e) && (uVar4 = 1, 0xf < *(byte *)(DAT_003d + 2)))
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
 							;
-						// *(byte *)((short)register0x22 + -2) = 0xff;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_368a();
 					}
 					bVar2 = sp_a;
@@ -2970,33 +2990,33 @@ LAB_1821:
 						cVar5 = 0xf < bVar2;
 						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
 							sp_a = bVar2;
-							// *(byte *)((short)register0x22 + -2) = 0x1b;
-							// *(byte *)((short)register0x22 + -1) = 0x18;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// *(byte *)((short)register0x22 + -1) = 0x1f;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						*(undefined1 *)(_DAT_00f6 + 7) = 200;
-						*(undefined1 *)(_DAT_00f6 + 8) = 0;
-						// *(byte *)((short)register0x22 + -1) = 0x37;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
+						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						uVar4 = FUN_19a5();
-						*(undefined1 *)(_DAT_00f6 + 9) = uVar4;
-						// *(byte *)((short)register0x22 + -1) = 0x3e;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
 						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = *(byte *)(_DAT_00f6 + 9);
-						*(byte *)(_DAT_00f6 + 9) = bVar2 + 0x9d;
-						*(char *)(_DAT_00f6 + 10) = *(char *)(_DAT_00f6 + 10) + (0x62 < bVar2);
+						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
+						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
+						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
-					*(byte *)(ushort)(byte)(DAT_0064 + 0x8e) = bVar2 & 0x7f;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = bVar2 & 0x7f;
 					if((bVar2 & 0x7f) != 0) {
 						return;
 					}
@@ -3004,40 +3024,40 @@ LAB_1821:
 			}
 			goto LAB_1794;
 		}
-		// *(byte *)((short)register0x22 + -1) = 0xd1;
-		// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
+		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 		FUN_2ff4();
 		do {
-			cVar5 = 0x1d < *(byte *)(DAT_003d + 2);
-			if((!(bool)cVar5) && (cVar5 = 0xf < *(byte *)(DAT_003d + 2), (bool)cVar5)) {
-				// *(byte *)((short)register0x22 + -1) = 0xe0;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
+			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_35f7();
 			}
-			// *(byte *)((short)register0x22 + -1) = 0xe3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
 		DAT_008d = 5;
 		while(true) {
-			// *(byte *)((short)register0x22 + -1) = 0xec;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
 			if(DAT_008d == 0) break;
-			// *(byte *)((short)register0x22 + -1) = 0xf3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_2ff4();
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0xf6;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
 				cVar5 = 1;
-				if((0x1d < *(byte *)(DAT_003d + 2)) ||
-					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
-				// *(byte *)((short)register0x22 + -1) = 9;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x19;
+				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
+					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 9;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x19;
 				FUN_1b02(0xd8);
 			}
 		}
@@ -3069,7 +3089,7 @@ void cart_script_vm_19e5(void)
 	do {
 		bStack0000 = bVar5;
 		uVar3 = FUN_19a5();
-		*(undefined1 *)(bStack0000 + 0x200) = uVar3;
+		g_ram[(ushort)(bStack0000 + 0x200)] = uVar3;
 		bVar5 = bStack0000 + 1;
 		DAT_00a4 = DAT_00a4 + -1;
 	} while(DAT_00a4 != 0);
@@ -3082,30 +3102,30 @@ LAB_1794:
 	do {
 		while(true) {
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0x97;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x17;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x17;
 				bVar5 = FUN_19a5();
 				if(bVar5 != 0xfb) break;
-				// *(byte *)((short)register0x22 + -1) = 0x9a;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x9a;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				bVar5 = FUN_19a5();
 				if((char)bVar5 < 0) {
 					sp_a = bVar5 & 0x7f;
-					// *(byte *)((short)register0x22 + -2) = 0xb2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xb2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					bVar5 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(byte *)(DAT_0044 + (ushort)sp_a) =
-							bVar5 ^ *(byte *)(DAT_0044 + (ushort)sp_a);
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] =
+							bVar5 ^ g_ram[(ushort)(DAT_0044 + (ushort)sp_a)];
 					}
 				}
 				else {
 					sp_a = bVar5;
-					// *(byte *)((short)register0x22 + -2) = 0xa2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xa2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					uVar3 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(undefined1 *)(DAT_0044 + (ushort)sp_a) = uVar3;
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] = uVar3;
 					}
 				}
 			}
@@ -3113,8 +3133,8 @@ LAB_1794:
 			cVar4 = 0;
 			do {
 				sp_a = cVar4;
-				// *(byte *)((short)register0x22 + -2) = 0x8a;
-				// *(byte *)((short)register0x22 + -1) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -2)] = 0x8a;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar2 = FUN_19a5();
 				bVar5 = sp_a;
 				(&DAT_0340)[bVar5] = cVar2;
@@ -3125,7 +3145,7 @@ LAB_1794:
 		if(bVar5 != 0xfe) {
 			if(bVar5 == 0xff) {
 				if(DAT_0064 != 4) {
-					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x24)] = 0;
 					return;
 				}
 				DAT_000e = 1;
@@ -3163,19 +3183,19 @@ LAB_1794:
 					}
 					else {
 						DAT_000b = 0;
-						// *(byte *)((short)register0x22 + -2) = 0xeb;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xeb;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// *(byte *)((short)register0x22 + -2) = 0xee;
-							// *(byte *)((short)register0x22 + -1) = 0x17;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
 							// pbVar1 = (byte *)((short)register0x22 + -1);
 							if((bool)uVar3) goto LAB_1821;
-						} while((*(byte *)(DAT_003d + 2) < 0x1e) && (uVar3 = 1, 0xf < *(byte *)(DAT_003d + 2)))
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar3 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
 							;
-						// *(byte *)((short)register0x22 + -2) = 0xff;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_368a();
 					}
 					bVar5 = sp_a;
@@ -3192,33 +3212,33 @@ LAB_1821:
 						cVar4 = 0xf < bVar5;
 						if((!(bool)cVar4) && (cVar4 = 0xb < bVar5, (bool)cVar4)) {
 							sp_a = bVar5;
-							// *(byte *)((short)register0x22 + -2) = 0x1b;
-							// *(byte *)((short)register0x22 + -1) = 0x18;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar5 = sp_a;
 						}
-						// *(byte *)((short)register0x22 + -1) = 0x1f;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar5);
 						if(cVar4 != 0) goto LAB_1821;
-						*(undefined1 *)(_DAT_00f6 + 7) = 200;
-						*(undefined1 *)(_DAT_00f6 + 8) = 0;
-						// *(byte *)((short)register0x22 + -1) = 0x37;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
+						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						uVar3 = FUN_19a5();
-						*(undefined1 *)(_DAT_00f6 + 9) = uVar3;
-						// *(byte *)((short)register0x22 + -1) = 0x3e;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar3;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						bVar5 = FUN_19a5();
 						sp_a = bVar5;
 						*(bool *)(_DAT_00f6 + 10) = (bVar5 & 0x80) != 0;
-						bVar5 = *(byte *)(_DAT_00f6 + 9);
-						*(byte *)(_DAT_00f6 + 9) = bVar5 + 0x9d;
-						*(char *)(_DAT_00f6 + 10) = *(char *)(_DAT_00f6 + 10) + (0x62 < bVar5);
+						bVar5 = g_ram[(ushort)(_DAT_00f6 + 9)];
+						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar5 + 0x9d;
+						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar5);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar5 = sp_a;
 					}
-					*(byte *)(ushort)(byte)(DAT_0064 + 0x8e) = bVar5 & 0x7f;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = bVar5 & 0x7f;
 					if((bVar5 & 0x7f) != 0) {
 						return;
 					}
@@ -3226,40 +3246,40 @@ LAB_1821:
 			}
 			goto LAB_1794;
 		}
-		// *(byte *)((short)register0x22 + -1) = 0xd1;
-		// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
+		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 		FUN_2ff4();
 		do {
-			cVar4 = 0x1d < *(byte *)(DAT_003d + 2);
-			if((!(bool)cVar4) && (cVar4 = 0xf < *(byte *)(DAT_003d + 2), (bool)cVar4)) {
-				// *(byte *)((short)register0x22 + -1) = 0xe0;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			cVar4 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
+			if((!(bool)cVar4) && (cVar4 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar4)) {
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_35f7();
 			}
-			// *(byte *)((short)register0x22 + -1) = 0xe3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar4 == 0);
 		DAT_008d = 5;
 		while(true) {
-			// *(byte *)((short)register0x22 + -1) = 0xec;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
 			if(DAT_008d == 0) break;
-			// *(byte *)((short)register0x22 + -1) = 0xf3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_2ff4();
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0xf6;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
 				if((bool)cVar4) goto LAB_1794;
 				cVar4 = 1;
-				if((0x1d < *(byte *)(DAT_003d + 2)) ||
-					(cVar4 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar4)) break;
-				// *(byte *)((short)register0x22 + -1) = 9;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x19;
+				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
+					(cVar4 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar4)) break;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 9;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x19;
 				FUN_1b02(0xd8);
 			}
 		}
@@ -3286,35 +3306,35 @@ void cart_script_vm_1a04(void)
 	char cVar5;
 
 	uVar4 = FUN_19a5();
-	*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x94) = uVar4;
+	g_ram[(ushort)(byte)(DAT_0064 + 0x94)] = uVar4;
 LAB_1794:
 	do {
 		while(true) {
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0x97;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x17;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x17;
 				bVar2 = FUN_19a5();
 				if(bVar2 != 0xfb) break;
-				// *(byte *)((short)register0x22 + -1) = 0x9a;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x9a;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				bVar2 = FUN_19a5();
 				if((char)bVar2 < 0) {
 					sp_a = bVar2 & 0x7f;
-					// *(byte *)((short)register0x22 + -2) = 0xb2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xb2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					bVar2 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(byte *)(DAT_0044 + (ushort)sp_a) =
-							bVar2 ^ *(byte *)(DAT_0044 + (ushort)sp_a);
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] =
+							bVar2 ^ g_ram[(ushort)(DAT_0044 + (ushort)sp_a)];
 					}
 				}
 				else {
 					sp_a = bVar2;
-					// *(byte *)((short)register0x22 + -2) = 0xa2;
-					// *(byte *)((short)register0x22 + -1) = 0x18;
+					// g_ram[(ushort)((short)register0x22 + -2)] = 0xa2;
+					// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 					uVar4 = FUN_19a5();
 					if((DAT_0044 >> 8) != 0) {
-						*(undefined1 *)(DAT_0044 + (ushort)sp_a) = uVar4;
+						g_ram[(ushort)(DAT_0044 + (ushort)sp_a)] = uVar4;
 					}
 				}
 			}
@@ -3322,8 +3342,8 @@ LAB_1794:
 			cVar5 = 0;
 			do {
 				sp_a = cVar5;
-				// *(byte *)((short)register0x22 + -2) = 0x8a;
-				// *(byte *)((short)register0x22 + -1) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -2)] = 0x8a;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
 				(&DAT_0340)[bVar2] = cVar3;
@@ -3334,7 +3354,7 @@ LAB_1794:
 		if(bVar2 != 0xfe) {
 			if(bVar2 == 0xff) {
 				if(DAT_0064 != 4) {
-					*(undefined1 *)(ushort)(byte)(DAT_0064 + 0x24) = 0;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x24)] = 0;
 					return;
 				}
 				DAT_000e = 1;
@@ -3372,19 +3392,19 @@ LAB_1794:
 					}
 					else {
 						DAT_000b = 0;
-						// *(byte *)((short)register0x22 + -2) = 0xeb;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xeb;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// *(byte *)((short)register0x22 + -2) = 0xee;
-							// *(byte *)((short)register0x22 + -1) = 0x17;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
 							// pbVar1 = (byte *)((short)register0x22 + -1);
 							if((bool)uVar4) goto LAB_1821;
-						} while((*(byte *)(DAT_003d + 2) < 0x1e) && (uVar4 = 1, 0xf < *(byte *)(DAT_003d + 2)))
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
 							;
-						// *(byte *)((short)register0x22 + -2) = 0xff;
-						// *(byte *)((short)register0x22 + -1) = 0x17;
+						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_368a();
 					}
 					bVar2 = sp_a;
@@ -3401,33 +3421,33 @@ LAB_1821:
 						cVar5 = 0xf < bVar2;
 						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
 							sp_a = bVar2;
-							// *(byte *)((short)register0x22 + -2) = 0x1b;
-							// *(byte *)((short)register0x22 + -1) = 0x18;
+							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
+							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// *(byte *)((short)register0x22 + -1) = 0x1f;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						*(undefined1 *)(_DAT_00f6 + 7) = 200;
-						*(undefined1 *)(_DAT_00f6 + 8) = 0;
-						// *(byte *)((short)register0x22 + -1) = 0x37;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
+						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						uVar4 = FUN_19a5();
-						*(undefined1 *)(_DAT_00f6 + 9) = uVar4;
-						// *(byte *)((short)register0x22 + -1) = 0x3e;
-						// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
+						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
+						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
 						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = *(byte *)(_DAT_00f6 + 9);
-						*(byte *)(_DAT_00f6 + 9) = bVar2 + 0x9d;
-						*(char *)(_DAT_00f6 + 10) = *(char *)(_DAT_00f6 + 10) + (0x62 < bVar2);
+						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
+						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
+						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
-					*(byte *)(ushort)(byte)(DAT_0064 + 0x8e) = bVar2 & 0x7f;
+					g_ram[(ushort)(byte)(DAT_0064 + 0x8e)] = bVar2 & 0x7f;
 					if((bVar2 & 0x7f) != 0) {
 						return;
 					}
@@ -3435,40 +3455,40 @@ LAB_1821:
 			}
 			goto LAB_1794;
 		}
-		// *(byte *)((short)register0x22 + -1) = 0xd1;
-		// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
+		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 		FUN_2ff4();
 		do {
-			cVar5 = 0x1d < *(byte *)(DAT_003d + 2);
-			if((!(bool)cVar5) && (cVar5 = 0xf < *(byte *)(DAT_003d + 2), (bool)cVar5)) {
-				// *(byte *)((short)register0x22 + -1) = 0xe0;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
+			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_35f7();
 			}
-			// *(byte *)((short)register0x22 + -1) = 0xe3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
 		DAT_008d = 5;
 		while(true) {
-			// *(byte *)((short)register0x22 + -1) = 0xec;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
 			if(DAT_008d == 0) break;
-			// *(byte *)((short)register0x22 + -1) = 0xf3;
-			// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
+			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_2ff4();
 			while(true) {
-				// *(byte *)((short)register0x22 + -1) = 0xf6;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x18;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
 				if((bool)cVar5) goto LAB_1794;
 				cVar5 = 1;
-				if((0x1d < *(byte *)(DAT_003d + 2)) ||
-					(cVar5 = 0xf < *(byte *)(DAT_003d + 2), !(bool)cVar5)) break;
-				// *(byte *)((short)register0x22 + -1) = 9;
-				// *(byte *)((short)register0x22 + 0x10000) = 0x19;
+				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
+					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
+				// g_ram[(ushort)((short)register0x22 + -1)] = 9;
+				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x19;
 				FUN_1b02(0xd8);
 			}
 		}
@@ -3511,7 +3531,7 @@ void FUN_1a4c(char param_1)
 	*_DAT_004c = DAT_004e;
 	bVar2 = DAT_004f;
 	_DAT_004c[1] = DAT_004f;
-	_DAT_00f6 = (char *)CONCAT11(bVar2, DAT_00f6);
+	_DAT_00f6 = &g_ram[(ushort)CONCAT11(bVar2, DAT_00f6)];
 	/* A=1, X/Y = DAT_004e/DAT_004f */
 	FUN_41d3(1, DAT_004e, bVar2);
 	DAT_004f = bVar2;
@@ -3535,7 +3555,7 @@ LAB_1a8c:
 	while(DAT_007c == 11) {
 		cVar1 = 3;
 		do {
-			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
+			g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
@@ -3571,7 +3591,7 @@ void FUN_1a58(void)
 	*_DAT_004c = DAT_004e;
 	bVar2 = DAT_004f;
 	_DAT_004c[1] = DAT_004f;
-	_DAT_00f6 = (char *)CONCAT11(bVar2, DAT_00f6);
+	_DAT_00f6 = &g_ram[(ushort)CONCAT11(bVar2, DAT_00f6)];
 	/* A=1, X/Y = DAT_004e/DAT_004f */
 	FUN_41d3(1, DAT_004e, bVar2);
 	DAT_004f = bVar2;
@@ -3595,7 +3615,7 @@ LAB_1a8c:
 	while(DAT_007c == 11) {
 		cVar1 = 3;
 		do {
-			*(undefined1 *)(ushort)(byte)(cVar1 + 0x7c) = 0;
+			g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
@@ -3621,10 +3641,10 @@ void FUN_1aaa(byte param_1)
 {
 	bool bVar1;
 
-	bVar1 = CARRY1(*(byte *)(_DAT_00f6 + (ushort)param_1), DAT_00f6);
-	*(byte *)(_DAT_00f6 + (ushort)param_1) = *(byte *)(_DAT_00f6 + (ushort)param_1) + DAT_00f6;
-	*(char *)(_DAT_00f6 + (ushort)(byte)(param_1 + 1)) =
-		*(char *)(_DAT_00f6 + (ushort)(byte)(param_1 + 1)) + DAT_00f7 + bVar1 + -1;
+	bVar1 = CARRY1(g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)], DAT_00f6);
+	g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)] = g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)] + DAT_00f6;
+	g_ram[(ushort)(_DAT_00f6 + (ushort)(byte)(param_1 + 1))] =
+		g_ram[(ushort)(_DAT_00f6 + (ushort)(byte)(param_1 + 1))] + DAT_00f7 + bVar1 + -1;
 	return;
 }
 
@@ -3647,9 +3667,9 @@ void FUN_1afe(byte param_1)
 	if((char)param_1 < 0) {
 		DAT_00a8 = -1;
 	}
-	bVar1 = *(byte *)(DAT_003d + 9);
-	*(byte *)(DAT_003d + 9) = param_1 + bVar1;
-	*(char *)(DAT_003d + 10) = DAT_00a8 + *(char *)(DAT_003d + 10) + CARRY1(param_1, bVar1);
+	bVar1 = g_ram[(ushort)(DAT_003d + 9)];
+	g_ram[(ushort)(DAT_003d + 9)] = param_1 + bVar1;
+	g_ram[(ushort)(DAT_003d + 10)] = DAT_00a8 + g_ram[(ushort)(DAT_003d + 10)] + CARRY1(param_1, bVar1);
 	return;
 }
 
@@ -3671,9 +3691,9 @@ void FUN_1b02(byte param_1)
 	if((char)param_1 < 0) {
 		DAT_00a8 = -1;
 	}
-	bVar1 = *(byte *)(DAT_003d + 7);
-	*(byte *)(DAT_003d + 7) = param_1 + bVar1;
-	*(char *)(DAT_003d + 8) = DAT_00a8 + *(char *)(DAT_003d + 8) + CARRY1(param_1, bVar1);
+	bVar1 = g_ram[(ushort)(DAT_003d + 7)];
+	g_ram[(ushort)(DAT_003d + 7)] = param_1 + bVar1;
+	g_ram[(ushort)(DAT_003d + 8)] = DAT_00a8 + g_ram[(ushort)(DAT_003d + 8)] + CARRY1(param_1, bVar1);
 	return;
 }
 
@@ -3700,8 +3720,8 @@ void FUN_1b34(byte param_1 /* A = type */)
 void FUN_1f93(void)
 
 {
-	*(byte *)(DAT_003d + 0x1f) = 3;
-	*(byte *)(DAT_003d + 2) = 0x0b;
+	g_ram[(ushort)(DAT_003d + 0x1f)] = 3;
+	g_ram[(ushort)(DAT_003d + 2)] = 0x0b;
 	return;
 }
 
@@ -3734,10 +3754,10 @@ void FUN_1c55(byte param_1, byte param_2)
 	bVar1 = (bVar3 >> 1) + 0xf;
 	if((bVar3 & 1) == 0) {
 		DAT_00a9 = DAT_00ac << 4;
-		*(byte *)(DAT_003d + (ushort)bVar1) = *(byte *)(DAT_003d + (ushort)bVar1) & 0xf | DAT_00a9;
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] = g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf | DAT_00a9;
 	}
 	else {
-		*(byte *)(DAT_003d + (ushort)bVar1) = *(byte *)(DAT_003d + (ushort)bVar1) & 0xf0 | DAT_00ac;
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] = g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf0 | DAT_00ac;
 	}
 	return;
 }
@@ -3752,11 +3772,11 @@ void FUN_1c6f(byte param_1, byte param_2)
 	bVar1 = (param_2 >> 1) + 0xf;
 	if((param_2 & 1) == 0) {
 		DAT_00a9 = param_1 << 4;
-		*(byte *)(DAT_003d + (ushort)bVar1) = *(byte *)(DAT_003d + (ushort)bVar1) & 0xf | DAT_00a9;
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] = g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf | DAT_00a9;
 	}
 	else {
 		DAT_00a9 = param_1;
-		*(byte *)(DAT_003d + (ushort)bVar1) = *(byte *)(DAT_003d + (ushort)bVar1) & 0xf0 | param_1;
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] = g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf0 | param_1;
 	}
 	return;
 }
@@ -3768,7 +3788,7 @@ byte FUN_1c98(byte param_1)
 {
 	byte bVar1;
 
-	bVar1 = *(byte *)(DAT_003d + (ushort)(byte)((param_1 >> 1) + 0xf));
+	bVar1 = g_ram[(ushort)(DAT_003d + (ushort)(byte)((param_1 >> 1) + 0xf))];
 	if(!(bool)(param_1 & 1)) {
 		bVar1 = bVar1 >> 4;
 	}
@@ -3822,18 +3842,18 @@ LAB_2221:
 	if(0xc8 < DAT_006b) {
 		goto LAB_221d;
 	}
-	*(byte *)(DAT_0054 + 7) = DAT_006b;
-	bVar1 = DAT_006b - *(byte *)(DAT_0052 + 7);
+	g_ram[(ushort)(DAT_0054 + 7)] = DAT_006b;
+	bVar1 = DAT_006b - g_ram[(ushort)(DAT_0052 + 7)];
 	/* SBC borrow -> LAB_221d */
-	if(((*(byte *)(DAT_0052 + 7) & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) == 0) {
+	if(((g_ram[(ushort)(DAT_0052 + 7)] & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) == 0) {
 		goto LAB_221d;
 	}
-	*(byte *)(DAT_0052 + 0xc) = bVar1 >> 1;
-	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) & 0xfb;
-	*(undefined1 *)(DAT_0054 + 9) = *(undefined1 *)(DAT_0052 + 9);
-	*(undefined1 *)(DAT_0054 + 10) = *(undefined1 *)(DAT_0052 + 10);
+	g_ram[(ushort)(DAT_0052 + 0xc)] = bVar1 >> 1;
+	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] & 0xfb;
+	g_ram[(ushort)(DAT_0054 + 9)] = g_ram[(ushort)(DAT_0052 + 9)];
+	g_ram[(ushort)(DAT_0054 + 10)] = g_ram[(ushort)(DAT_0052 + 10)];
 	DAT_006b = 200;
-	*(undefined1 *)(DAT_0054 + 8) = 0;
+	g_ram[(ushort)(DAT_0054 + 8)] = 0;
 	return;
 }
 
@@ -3880,11 +3900,11 @@ void FUN_2326(void)
 
 {
 	DAT_001b = 1;
-	*(undefined1 *)(_DAT_003f + 0x1f) = 1;
-	*(byte *)(_DAT_003f + 1) = *(byte *)(_DAT_003f + 1) | 4;
-	*(byte *)(DAT_0054 + 1) = *(byte *)(DAT_0054 + 1) | 4;
-	*(byte *)(DAT_0056 + 1) = *(byte *)(DAT_0056 + 1) | 4;
-	*(byte *)(DAT_0052 + 1) = *(byte *)(DAT_0052 + 1) | 4;
+	g_ram[(ushort)(_DAT_003f + 0x1f)] = 1;
+	g_ram[(ushort)(_DAT_003f + 1)] = g_ram[(ushort)(_DAT_003f + 1)] | 4;
+	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] | 4;
+	g_ram[(ushort)(DAT_0056 + 1)] = g_ram[(ushort)(DAT_0056 + 1)] | 4;
+	g_ram[(ushort)(DAT_0052 + 1)] = g_ram[(ushort)(DAT_0052 + 1)] | 4;
 	return;
 }
 
@@ -3917,8 +3937,8 @@ byte FUN_2349(void)
 void FUN_2385(void)
 
 {
-	DAT_00f6 = *(undefined1 *)(DAT_003d + 3);
-	DAT_00f7 = *(undefined1 *)(DAT_003d + 4);
+	DAT_00f6 = g_ram[(ushort)(DAT_003d + 3)];
+	DAT_00f7 = g_ram[(ushort)(DAT_003d + 4)];
 	return;
 }
 
@@ -3935,7 +3955,12 @@ void FUN_23a1(void)
 	pcVar1 = (char *)(_DAT_00f6 + 3);
 	pcVar2 = (char *)(_DAT_00f6 + 4);
 	/* Follow next-object link at +3/+4 into ZP $F6/$F7 */
-	_DAT_00f6 = (undefined1 *)(ushort)*(undefined2 *)pcVar1;
+	{
+		ushort next = (ushort)(byte)pcVar1[0] | ((ushort)(byte)pcVar1[1] << 8);
+		_DAT_00f6 = GUEST_PTR(next);
+		DAT_00f6 = (byte)next;
+		DAT_00f7 = (char)(next >> 8);
+	}
 	if(*pcVar1 != 0 || *pcVar2 != 0) {
 		return;
 	}
@@ -3953,8 +3978,8 @@ void FUN_23b6(byte param_1)
 
 	DAT_00bf = param_1;
 	do {
-		bVar1 = DAT_00bf <= *(byte *)(_DAT_00f6 + 2);
-		if(*(byte *)(_DAT_00f6 + 2) == DAT_00bf) {
+		bVar1 = DAT_00bf <= g_ram[(ushort)(_DAT_00f6 + 2)];
+		if(g_ram[(ushort)(_DAT_00f6 + 2)] == DAT_00bf) {
 			return;
 		}
 		FUN_23a1();
@@ -3975,8 +4000,8 @@ void FUN_23ba(byte param_1)
 	FUN_2385();
 	if(DAT_00f7 != 0) {
 		do {
-			bVar1 = DAT_00bf <= *(byte *)(_DAT_00f6 + 2);
-			if(*(byte *)(_DAT_00f6 + 2) == DAT_00bf) {
+			bVar1 = DAT_00bf <= g_ram[(ushort)(_DAT_00f6 + 2)];
+			if(g_ram[(ushort)(_DAT_00f6 + 2)] == DAT_00bf) {
 				return;
 			}
 			FUN_23a1();
@@ -4062,13 +4087,13 @@ void FUN_33d8(void)
 	DAT_0037 = 0x4450;
 	DAT_00f6 = 0xd0;
 	DAT_00f7 = 0x33;
-	_DAT_00f6 = (undefined1 *)CONCAT11(DAT_00f7, DAT_00f6);
+	_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
 	src = GUEST_PTR((ushort)_DAT_00f6);
 	DAT_35c9 = 0;
 	obj = GUEST_PTR(DAT_0037);
 	bVar7 = 0x26;
 	do {
-		obj[bVar7] = *(byte *)(bVar7 + 0x35ca);
+		obj[bVar7] = g_ram[(ushort)(bVar7 + 0x35ca)];
 		bVar7 = bVar7 - 1;
 	} while(-1 < (char)bVar7);
 	obj[5] = src[0];
@@ -4242,7 +4267,8 @@ byte FUN_34b1(void)
 	byte *src;
 
 	if(DAT_0036 < (byte)(&DAT_35f1)[DAT_35f6]) {
-		_DAT_00f6 = (undefined1 *)((ushort)_DAT_00f6 & 0xff); /* STZ DAT_00f7 */
+		DAT_00f7 = 0; /* STZ $F7 */
+		_DAT_00f6 = GUEST_PTR(DAT_00f6);
 		return 1; /* SEC — LAB_35c5 */
 	}
 	do {
@@ -4256,7 +4282,7 @@ byte FUN_34b1(void)
 	src = GUEST_PTR((ushort)_DAT_00f6);
 	bVar6 = 0x26;
 	do {
-		obj[bVar6] = *(byte *)(bVar6 + 0x35ca);
+		obj[bVar6] = g_ram[(ushort)(bVar6 + 0x35ca)];
 		bVar6 = bVar6 - 1;
 	} while(-1 < (char)bVar6);
 	obj[5] = src[0];
@@ -4341,8 +4367,8 @@ void FUN_35f7(void)
 		DAT_006b = 200;
 	}
 	DAT_00ba = 1;
-	uStack0000 = *(undefined1 *)(DAT_003d + 3);
-	uVar1 = *(undefined1 *)(DAT_003d + 4);
+	uStack0000 = g_ram[(ushort)(DAT_003d + 3)];
+	uVar1 = g_ram[(ushort)(DAT_003d + 4)];
 	DAT_00f6 = (char)DAT_003d;
 	DAT_00f7 = (char)(DAT_003d >> 8);
 	FUN_362a();
@@ -4380,10 +4406,10 @@ void FUN_362a(void)
 void FUN_366b(void)
 
 {
-	DAT_3688 = *(undefined1 *)(DAT_003d + 3);
-	DAT_3689 = *(char *)(DAT_003d + 4);
+	DAT_3688 = g_ram[(ushort)(DAT_003d + 3)];
+	DAT_3689 = g_ram[(ushort)(DAT_003d + 4)];
 	if(DAT_3689 != 0) {
-		DAT_003d = CONCAT11(DAT_3689, *(undefined1 *)(DAT_003d + 3));
+		DAT_003d = CONCAT11(DAT_3689, g_ram[(ushort)(DAT_003d + 3)]);
 		return;
 	}
 	return;
@@ -4394,8 +4420,8 @@ void FUN_366b(void)
 void FUN_368a(void)
 
 {
-	DAT_3688 = *(char *)(DAT_003d + 0x17);
-	DAT_3689 = *(char *)(DAT_003d + 0x18);
+	DAT_3688 = g_ram[(ushort)(DAT_003d + 0x17)];
+	DAT_3689 = g_ram[(ushort)(DAT_003d + 0x18)];
 	if(DAT_3689 != 0 || DAT_3688 != 0) {
 		DAT_003d = CONCAT11(DAT_3689, DAT_3688);
 		return;
@@ -4478,7 +4504,7 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	/* Guest: PHP / SEI … PLP — save IRQ mask around audio claim; no-op on PC */
 	/* A/X -> $F8/$F9; Y = voice id for FUN_3763; X out = free slot */
 	addr = CONCAT11(param_2, param_1);
-	DAT_00f8 = (undefined1 *)addr;
+	DAT_00f8 = GUEST_PTR(addr);
 	slot = FUN_3763(param_3);
 	/* FUN_3763 ends CMP priority vs slot: BCS claim, BCC abort */
 	if(param_3 < (&DAT_39b9)[slot]) {
@@ -4551,7 +4577,7 @@ void FUN_382c(byte param_1)
 	bool bVar4;
 	byte bVar5;
 
-	DAT_00f8 = (undefined1 *)CONCAT11((&DAT_3a4e)[param_1], (&DAT_3a4a)[param_1]);
+	DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a4e)[param_1], (&DAT_3a4a)[param_1])];
 	do {
 		while(true) {
 			(&DAT_3a0e)[param_1] = *DAT_00f8;
@@ -4573,7 +4599,7 @@ void FUN_382c(byte param_1)
 				}
 				goto LAB_388f;
 			}
-			DAT_00f8 = (undefined1 *)CONCAT11((&DAT_3a1e)[param_1], (&DAT_3a1a)[param_1]);
+			DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a1e)[param_1], (&DAT_3a1a)[param_1])];
 			DAT_3a33 = 0x80;
 		}
 		bVar3 = 5;
@@ -4629,7 +4655,7 @@ LAB_38cd:
 			(&DAT_fd25)[(byte)(&DAT_39b5)[param_1]] = (&DAT_fd25)[(byte)(&DAT_39b5)[param_1]] & 0xe7;
 			return;
 		}
-		DAT_00f8 = (undefined1 *)CONCAT11((&DAT_3a2a)[param_1], (&DAT_3a26)[param_1]);
+		DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a2a)[param_1], (&DAT_3a26)[param_1])];
 		DAT_3a34 = 0x80;
 	} while(true);
 }
@@ -4845,7 +4871,7 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 		param_2 = _DAT_0000[4];
 		param_3 = _DAT_0000[5];
 	}
-	_DAT_0000 = (undefined1 *)CONCAT11(param_3, param_2);
+	_DAT_0000 = &g_ram[(ushort)CONCAT11(param_3, param_2)];
 	DAT_36aa = DAT_36aa & 0xfd | 0x10;
 	DAT_36ab = DAT_36ab | 0x12;
 	DAT_428b = -DAT_4154 - 1 ^ 0xff;
@@ -4859,7 +4885,7 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 		if((char)(DAT_0000 + 1) == 0) {
 			DAT_0001 = DAT_0001 + 1;
 		}
-		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + 1);
+		_DAT_0000 = &g_ram[(ushort)CONCAT11(DAT_0001, DAT_0000 + 1)];
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
 			DAT_4156 = DAT_4156 + 1;
@@ -4896,7 +4922,7 @@ void FUN_41fe(void)
 		if((char)(DAT_0000 + 1) == 0) {
 			DAT_0001 = DAT_0001 + 1;
 		}
-		_DAT_0000 = (undefined1 *)CONCAT11(DAT_0001, DAT_0000 + 1);
+		_DAT_0000 = &g_ram[(ushort)CONCAT11(DAT_0001, DAT_0000 + 1)];
 		DAT_428b = DAT_428b + 1;
 		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
 			DAT_4156 = DAT_4156 + 1;
@@ -4968,4 +4994,127 @@ byte FUN_42c9(char param_1)
 	return x;
 }
 
+
+/*
+ * Phase 0: dump-backed guest RAM helpers.
+ * C DAT_00xx globals are still separate from g_ram[]; sync around frames.
+ */
+
+static byte goz_rd16_lo(ushort a) { return g_ram[a]; }
+static byte goz_rd16_hi(ushort a) { return g_ram[(ushort)(a + 1)]; }
+
+int goz_load_dump(const char *path)
+{
+	FILE *f;
+	size_t n;
+
+	f = fopen(path, "rb");
+	if(!f) {
+		fprintf(stderr, "goz_load_dump: cannot open %s\n", path);
+		return -1;
+	}
+	memset(g_ram, 0, sizeof g_ram);
+	n = fread(g_ram, 1, sizeof g_ram, f);
+	fclose(f);
+	if(n < 0x1000) {
+		fprintf(stderr, "goz_load_dump: short read %u from %s\n",
+			(unsigned)n, path);
+		return -1;
+	}
+	goz_sync_from_ram();
+	fprintf(stderr, "goz_load_dump: loaded %u bytes from %s\n",
+		(unsigned)n, path);
+	return 0;
+}
+
+void goz_sync_from_ram(void)
+{
+	/* ZP bytes used by the frame tick / object walk */
+	DAT_0008 = g_ram[0x08];
+	DAT_000a = g_ram[0x0a];
+	DAT_0010 = g_ram[0x10];
+	DAT_0013 = g_ram[0x13];
+	DAT_001b = g_ram[0x1b];
+	DAT_002f = g_ram[0x2f];
+	DAT_0036 = g_ram[0x36];
+	DAT_005a = (char)g_ram[0x5a];
+	DAT_0061 = (char)g_ram[0x61];
+	DAT_0062 = (char)g_ram[0x62];
+	DAT_0064 = (char)g_ram[0x64];
+	DAT_0067 = (char)g_ram[0x67];
+	DAT_0068 = g_ram[0x68];
+	DAT_0082 = (char)g_ram[0x82];
+	DAT_0084 = (char)g_ram[0x84];
+	DAT_00bd = g_ram[0xbd];
+	DAT_00c8 = g_ram[0xc8];
+	DAT_00c9 = (char)g_ram[0xc9];
+	DAT_00f6 = g_ram[0xf6];
+	DAT_00f7 = (char)g_ram[0xf7];
+	DAT_fc92 = g_ram[0xfc92];
+	DAT_fcb0 = g_ram[0xfcb0];
+	DAT_fcb1 = g_ram[0xfcb1];
+
+	DAT_003d = (ushort)(goz_rd16_lo(0x3d) | (goz_rd16_hi(0x3d) << 8));
+	DAT_0037 = (ushort)(goz_rd16_lo(0x37) | (goz_rd16_hi(0x37) << 8));
+	DAT_0041 = (ushort)(goz_rd16_lo(0x41) | (goz_rd16_hi(0x41) << 8));
+
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
+	_DAT_003f = _DAT_00f6;
+	DAT_004c = g_ram[0x4c];
+	DAT_004d = (char)g_ram[0x4d];
+	_DAT_004c = GUEST_PTR(CONCAT11(DAT_004d, DAT_004c));
+}
+
+void goz_sync_to_ram(void)
+{
+	g_ram[0x08] = DAT_0008;
+	g_ram[0x0a] = DAT_000a;
+	g_ram[0x10] = DAT_0010;
+	g_ram[0x13] = DAT_0013;
+	g_ram[0x1b] = (byte)DAT_001b;
+	g_ram[0x2f] = DAT_002f;
+	g_ram[0x36] = DAT_0036;
+	g_ram[0x5a] = (byte)DAT_005a;
+	g_ram[0x61] = (byte)DAT_0061;
+	g_ram[0x62] = (byte)DAT_0062;
+	g_ram[0x64] = (byte)DAT_0064;
+	g_ram[0x67] = (byte)DAT_0067;
+	g_ram[0x68] = DAT_0068;
+	g_ram[0x82] = (byte)DAT_0082;
+	g_ram[0x84] = (byte)DAT_0084;
+	g_ram[0xbd] = DAT_00bd;
+	g_ram[0xc8] = DAT_00c8;
+	g_ram[0xc9] = (byte)DAT_00c9;
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	g_ram[0xfc92] = DAT_fc92;
+	g_ram[0xfcb0] = DAT_fcb0;
+	g_ram[0xfcb1] = DAT_fcb1;
+
+	g_ram[0x3d] = (byte)DAT_003d;
+	g_ram[0x3e] = (byte)(DAT_003d >> 8);
+	g_ram[0x37] = (byte)DAT_0037;
+	g_ram[0x38] = (byte)(DAT_0037 >> 8);
+	g_ram[0x41] = (byte)DAT_0041;
+	g_ram[0x42] = (byte)(DAT_0041 >> 8);
+	g_ram[0x4c] = DAT_004c;
+	g_ram[0x4d] = (byte)DAT_004d;
+}
+
+ushort goz_find_player(void)
+{
+	ushort b;
+	int i;
+
+	for(i = 0; i < 192; i++) {
+		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
+		if(b + GOZ_OBJ_SIZE > 0x6200)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue;
+		if(g_ram[(ushort)(b + 2)] == 0x01)
+			return b;
+	}
+	return 0;
+}
 

@@ -1094,6 +1094,14 @@ Next: $345B Y=$6E → true return addr.
 
 Scenery spawn (L06 buildings + $6E column): script VM → $181C → $3420.
 
+2026-07 Phase 0 g_ram scaffolding:
+  byte g_ram[64K]; GUEST_PTR → &g_ram[addr]; ~400 *(byte*)(guest)
+  rewrites. goz_load_dump / sync_from|to_ram / main_loop_frame /
+  goz_find_player. Host goz_pc.c loads dump_level1, ticks frame, logs
+  player xy. suzy_wait_blit no longer spins. FUN_1766 skipped in frame
+  for now. Still dual-state: C DAT_00xx ↔ g_ram ZP sync (partial).
+
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
