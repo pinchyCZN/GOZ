@@ -131,6 +131,19 @@ static void frame_pace_end(void)
 	}
 }
 
+static void move_console_window(int x, int y, int w, int h)
+{
+	HWND hwnd = GetConsoleWindow();
+	if(!hwnd)
+		return;
+	RECT rc;
+	GetWindowRect(hwnd, &rc);
+	int width  = (w > 0) ? w : (rc.right - rc.left);
+	int height = (h > 0) ? h : (rc.bottom - rc.top);
+	MoveWindow(hwnd, x, y, width, height, TRUE);
+}
+
+
 int window_init(void)
 {
 	if(SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -172,6 +185,8 @@ int window_init(void)
 	fprintf(stderr, "video: target %d Hz, vsync=%s\n",
 		TARGET_HZ, g_vsync ? "on" : "off");
 
+	SDL_SetWindowPosition(g_window, 1920/2+40, 200);
+	move_console_window(0, 0, 0, 800);
 	return 0;
 }
 
