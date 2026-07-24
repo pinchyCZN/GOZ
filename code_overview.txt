@@ -1181,6 +1181,11 @@ PIN (Phase 0 stress / type 20 cart load):
   Guest +Y = screen-down (Suzy). Removed draw Y invert; sy = y - C8.
   PC Up->FCB0 DOWN, PC Down->FCB0 UP (same pattern as L/R swap).
   Bombs ($2878 +Y) now fall toward bottom; stick Up moves ship up.
+2026-07 t$08 spawner wire-up:
+  FUN_165f case $6C3F -> ai_spawner_6c3f. FUN_1b34(type,x,y) real
+  (FUN_3420 + place). FUN_1fa0 PRNG. FUN_261f path VM stub (emit in place).
+  Dump has 1x t$08@$470E (+1F=$2D, +21/+22 period, +20/+23 emit cap).
+  Debug draw: magenta outline=spawner, lime=t$2D. Next: t$2D AI $7906.
 2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
   Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
   +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -

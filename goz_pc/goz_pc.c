@@ -300,6 +300,47 @@ static void draw_bomb_rects(void)
 	}
 }
 
+/* Draw t$08 spawners (magenta outline) and t$2D hostiles (lime). */
+static void draw_spawner_hostile_rects(void)
+{
+	ushort b;
+	int i, sx, sy;
+	ushort x, y;
+	SDL_Rect r;
+	byte t;
+
+	if(!g_renderer)
+		return;
+	for(i = 0; i < 192; i++) {
+		b = (ushort)(0x4450 + i * 0x27);
+		if(b + 0x27 > 0x6200)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue;
+		t = g_ram[(ushort)(b + 2)];
+		if(t != 0x08 && t != 0x2D)
+			continue;
+		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+		guest_xy_to_fb(x, y, &sx, &sy);
+		if(t == 0x08) {
+			r.x = sx - 4;
+			r.y = sy - 4;
+			r.w = 8;
+			r.h = 8;
+			SDL_SetRenderDrawColor(g_renderer, 255, 80, 255, 255);
+			SDL_RenderDrawRect(g_renderer, &r);
+		} else {
+			r.x = sx - 3;
+			r.y = sy - 3;
+			r.w = 6;
+			r.h = 6;
+			SDL_SetRenderDrawColor(g_renderer, 120, 255, 80, 255);
+			SDL_RenderFillRect(g_renderer, &r);
+		}
+	}
+}
+
 /*
  * Phase 0 draw: player as a filled rect.
  * X Suzy-like; Y = VPOS - $C8 (guest +Y = screen-down).
@@ -456,6 +497,7 @@ void main_loop(void)
 			draw_player_rect(pl, &sx, &sy);
 			draw_shot_rects();
 			draw_bomb_rects();
+			draw_spawner_hostile_rects();
 			SDL_RenderPresent(g_renderer);
 			log_player_xy(pl, sx, sy);
 		} else {

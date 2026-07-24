@@ -533,6 +533,10 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) 
 byte FUN_3058(void); /* spawn t$07 (scale/FX; not starter B-bomb) */
 void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
+byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail */
+byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
+void FUN_261f(void); /* path VM (spawner motion) — stub Phase 0 */
+void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -2304,6 +2308,9 @@ void FUN_165f(void)
 		break;
 	case 0x653F:
 		ai_bomb_653f(); /* t$07 */
+		break;
+	case 0x6C3F:
+		ai_spawner_6c3f(); /* t$08 */
 		break;
 	case 0x6CC8:
 		ai_scale_6cc8(); /* t$00 scale pulse — not bomb */
@@ -4149,16 +4156,98 @@ void FUN_1b02(byte param_1)
 
 
 /*
- * FUN_1b34 - typed spawn API: A = type/template index -> FUN_3420.
- * Guest: PHX PHY TAY JSR $3420; on CC falls into $1B4C (FUN_1bad /
- * FUN_1b19 / FUN_1b1d place child). Hostiles: spawner t$08 AI @$6C84
- * loads A from parent +$1F (=$2D) then JSR here.
+ * FUN_1b34 - typed spawn API (guest $1B34).
+ * A=type, X/Y = place deltas. JSR $3420; on CC: FUN_1bad + FUN_1b19(Y) +
+ * FUN_1b1d(X). Returns 1=SEC fail, 0=CLC ok. Spawner passes X=Y=0.
  */
 // FUN_1b34
-void FUN_1b34(byte param_1 /* A = type */)
+byte FUN_1b34(byte type, byte x_off, byte y_off)
 {
-	(void)param_1;
-	/* PHY/PHX; Y=A; FUN_3420(); place - see asm $1B34 */
+	FUN_3420(type);
+	if(DAT_00f7 == 0)
+		return 1;
+	FUN_1bad();
+	FUN_1b19(y_off);
+	FUN_1b1d(x_off);
+	return 0;
+}
+
+/*
+ * FUN_1fa0 - guest $1FA0 PRNG. LDA $1FA0,Y / EOR $15CC,Y / EOR $09 / INC $09.
+ */
+// FUN_1fa0
+byte FUN_1fa0(void)
+{
+	byte y = g_ram[0x09];
+	byte a = (byte)(g_ram[(ushort)(0x1FA0 + y)] ^ g_ram[(ushort)(0x15CC + y)] ^ y);
+	g_ram[0x09] = (byte)(y + 1);
+	return a;
+}
+
+/*
+ * FUN_261f - guest $261F path/bytecode VM (spawner walks via this).
+ * Phase 0 stub: spawners emit in place until path VM is ported.
+ */
+// FUN_261f
+void FUN_261f(void)
+{
+}
+
+/*
+ * ai_spawner_6c3f - guest t$08 spawner @$6C3F (AI from type table).
+ *   if ($0A&2) free
+ *   JSR $261F (path — stub)
+ *   if +$22 != 0: DEC +$22; RTS
+ *   else reload +$22 from +$21; optional RNG (+$24 bit7) / pri bit6;
+ *   FUN_1b34(+$1F, 0, 0); on ok maybe copy +$25 -> child[+$24&$3F];
+ *   if +$23 == +$20 free else INC +$20
+ */
+void ai_spawner_6c3f(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte flags;
+	byte slot;
+	byte child_val;
+
+	if((DAT_000a & 2) != 0) {
+		FUN_35f7();
+		return;
+	}
+	FUN_261f();
+
+	if(obj[0x22] != 0) {
+		obj[0x22] = (byte)(obj[0x22] - 1);
+		return;
+	}
+
+	obj[0x22] = obj[0x21];
+	flags = obj[0x24];
+	if((flags & 0x80) != 0) {
+		byte r = FUN_1fa0();
+		r = (byte)(r & obj[0x21]);
+		obj[0x22] = (byte)(r + obj[0x26]);
+	}
+	if((flags & 0x40) != 0)
+		DAT_35f6 = 1;
+
+	if(FUN_1b34(obj[0x1f], 0, 0) != 0) {
+		DAT_35f6 = 0;
+		goto post_emit;
+	}
+	DAT_35f6 = 0;
+
+	slot = (byte)(flags & 0x3F);
+	if(slot != 0x3F) {
+		child_val = obj[0x25];
+		_DAT_00f6[slot] = child_val;
+	}
+
+post_emit:
+	if(obj[0x23] == obj[0x20]) {
+		FUN_35f7();
+		return;
+	}
+	obj[0x20] = (byte)(obj[0x20] + 1);
 }
 
 /*
