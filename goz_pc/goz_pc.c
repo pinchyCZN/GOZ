@@ -17,6 +17,7 @@ extern byte DAT_0068; /* (FCB0^FF)&3 */
 extern byte DAT_00ae; /* shield energy */
 extern byte DAT_00be; /* shield active */
 extern char DAT_0013;
+extern char DAT_009a;
 extern char DAT_001b;
 extern char DAT_0062;
 int goz_load_dump(const char *path);
@@ -217,11 +218,12 @@ static void log_player_xy(ushort pl, int sx, int sy)
 	if((g_frame & 15) == 0) {
 		fprintf(stderr,
 			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X mode=%04X "
-			"68=%02X AE=%02X BE=%u 11=%u 12=%02X\n",
+			"68=%02X AE=%02X BE=%u 13=%02X 9A=%02X 0E=%02X 0A=%02X\n",
 			g_frame, pl, x, y, sx, sy, DAT_fcb0, g_ram[0xc8],
 			(unsigned)(g_ram[pl + 5] | (g_ram[pl + 6] << 8)),
 			DAT_0068, (unsigned)DAT_00ae, (unsigned)DAT_00be,
-			(unsigned)DAT_0011, DAT_0012);
+			(unsigned)(byte)DAT_0013, (unsigned)(byte)DAT_009a,
+			(unsigned)g_ram[0x0e], (unsigned)g_ram[0x0a]);
 	}
 }
 

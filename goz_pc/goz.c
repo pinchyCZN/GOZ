@@ -564,6 +564,8 @@ byte FUN_1a0e(void); /* bomb/hostile gate; 0=main 1=alt 2=freed */
 void FUN_1a28(void); /* mark $70,X + set +$1F=1 after hit */
 void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
 void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
+void ai_part_7376(void); /* guest t$03 exhaust AI $7376 (anti-cull) */
+void ai_part_6f3d(void); /* guest t$06 AI $6F3D (anti-cull) */
 static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
@@ -2289,7 +2291,13 @@ void update_objects(void)
 			FUN_362a();
 			DAT_003d = CONCAT11(DAT_00f7, DAT_00f6);
 		}
-		FUN_366b();
+		{
+			ushort cur = DAT_003d;
+			FUN_366b();
+			/* No advance = list end or unhealed break. Do not re-AI cur. */
+			if(DAT_003d == cur)
+				return;
+		}
 		if(g_ram[(ushort)(DAT_003d + 2)] == 0xff) {
 			return;
 		}
@@ -2330,6 +2338,12 @@ void FUN_165f(void)
 		break;
 	case 0x738A:
 		ai_weapon_738a();
+		break;
+	case 0x7376:
+		ai_part_7376(); /* t$03 exhaust — INC $65 anti-cull */
+		break;
+	case 0x6F3D:
+		ai_part_6f3d(); /* t$06 — INC $65 anti-cull */
 		break;
 	default:
 		/* Hostile / scenery AI not wired yet. */
@@ -4934,6 +4948,24 @@ static void part_shield_recharge_719a(void)
 }
 
 /*
+ * ai_part_7376 - guest t$03 @$7376. INC $65; if $1B==0 JSR $2F84; RTS.
+ * Phase 0: anti-cull only ($2F84 open). Unwired t$03 was culled and could
+ * break the list just before the player.
+ */
+void ai_part_7376(void)
+{
+	DAT_0065 = (char)(DAT_0065 + 1);
+}
+
+/*
+ * ai_part_6f3d - guest t$06 @$6F3D. INC $65 then pen blend; Phase 0: anti-cull.
+ */
+void ai_part_6f3d(void)
+{
+	DAT_0065 = (char)(DAT_0065 + 1);
+}
+
+/*
  * ai_shield_71b3 - guest t$04 part AI @$71B3 (shield ZP + part flags1).
  * Abort/recharge if $62|$13|($3F)+$1F|$67; A-only ($68==2) drains $AE.
  * Size pulse / JSR $2F84 / $1C37 still open.
@@ -5633,21 +5665,43 @@ void FUN_366b(void)
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte lo = obj[3];
 	byte hi = obj[4];
+	ushort n;
+	ushort b;
+	ushort back;
 
 	DAT_3688 = lo;
 	DAT_3689 = hi;
-	/* Guest: BEQ stop when next hi==0. Also refuse free/OOB nexts so a
-	 * stale link cannot jump to $FFxx and skip the hostile chain. */
-	if(hi == 0 || hi == 0xff)
+	/* Guest: BEQ stop when next hi==0. */
+	if(hi == 0)
 		return;
-	{
-		ushort n = (ushort)(lo | (hi << 8));
-		if(n < GOZ_POOL_BASE || n >= 0x6200)
-			return;
-		if(g_ram[(ushort)(n + 4)] == 0xff)
-			return; /* next slot already freed — stop; do not process */
-		DAT_003d = n;
+	n = (ushort)(lo | (hi << 8));
+	/*
+	 * Stale next (OOB, hi=$FF free-mark word, or slot already freed):
+	 * do NOT leave DAT_003d unchanged while update_objects keeps
+	 * iterating — that re-AIs one object up to 256×/frame (player/enemy
+	 * speed spikes) then aborts the rest of the list (player freeze,
+	 * stuck $68 laser). Heal via back-link scan, else stop.
+	 */
+	if(hi == 0xff || n < GOZ_POOL_BASE || n >= 0x6200 ||
+		g_ram[(ushort)(n + 4)] == 0xff) {
+		for(b = GOZ_POOL_BASE; (ushort)(b + GOZ_OBJ_SIZE) <= 0x6200;
+			b = (ushort)(b + GOZ_OBJ_SIZE)) {
+			if(g_ram[(ushort)(b + 4)] == 0xff)
+				continue;
+			back = (ushort)(g_ram[(ushort)(b + 0x17)] |
+				(g_ram[(ushort)(b + 0x18)] << 8));
+			if(back == DAT_003d) {
+				obj[3] = (byte)b;
+				obj[4] = (byte)(b >> 8);
+				DAT_3688 = (byte)b;
+				DAT_3689 = (byte)(b >> 8);
+				DAT_003d = b;
+				return;
+			}
+		}
+		return;
 	}
+	DAT_003d = n;
 	return;
 }
 

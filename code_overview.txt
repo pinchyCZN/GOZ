@@ -1198,6 +1198,18 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Dump +$22 phases ($3E00..$0200) ARE the sine offsets — vel damp removed
   (it froze the rainbow into a rigid slide). Fresh spawns diagonal = parent
   path Y + own $288F. White flash=$11 bomb arm (~1fr); red=$68 B-hold laser.
+2026-07 player freeze after ~4th wave (not exit gate):
+  Retail gate: scroll script FF sets $0E (stop stream); you can still move.
+  Port freeze + stuck $68 = t$01 not getting AI (orphaned off list walk, or
+  $13/$9A early-out). Do NOT resplice the player — fix insert/unlink instead
+  (FUN_3420/347d/362a/35f7 + cull + FE walk). t$03/$06 need INC $65 wiring
+  so they are not false-culled beside the ship. Log 13/9A/0E/0A for gates.
+  FUN_366b refusing a stale/freed next left DAT_003d unchanged; update
+  then re-AI'd that object up to 256×/frame (green flashes, player
+  "speed limit removed") and aborted the rest (freeze + stuck $68 laser
+  while SDL still polled). Fix: heal next via back-link scan; if still
+  stuck, end the walk instead of reprocessing. Bombs unaffected = gravity
+  AI not on the stuck node.
 2026-07 dump-chain freeze mid-screen:
   Bounce is |vel| rectifier (not LUT sine) — expected for $288F. Freeze was
   list walk: FUN_35f7 set DAT_00f6/f7 but not _DAT_00f6; after spawn
