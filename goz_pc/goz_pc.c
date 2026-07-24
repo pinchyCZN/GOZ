@@ -159,8 +159,9 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 
 	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
-	sx = (int)(short)x;
-	sy = (int)(short)y - (int)g_ram[0xc8];
+	/* Guest Left=+X / Up=+Y; SDL +X right / +Y down -- flip for display. */
+	sx = (LYNX_W - 1) - (int)(short)x;
+	sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
 	*out_sx = sx;
 	*out_sy = sy;
 
