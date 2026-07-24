@@ -1123,8 +1123,13 @@ Scenery spawn (L06 buildings + $6E column): script VM → $181C → $3420.
 
 2026-07 Phase 0 step 3 — player rect draw:
   goz_pc.c: logical 160x102 (window 3x). After each frame tick, clear and
-  fill a 12x8 rect at (HPOS, VPOS−$C8). Placeholder only — not Suzy blit.
-  Log line adds scr= and cam=. No Ghidra export needed for this step.
+  fill a 12x8 rect at mirrored (HPOS, VPOS-$C8). Placeholder only — not
+  Suzy blit. Log line adds scr= and cam=. No Ghidra export needed.
+
+2026-07 Phase 0 host pace:
+  TARGET_HZ 60 + SDL_RENDERER_PRESENTVSYNC (fallback: timer-only).
+  frame_pace_begin/end use SDL_GetPerformanceCounter; sleep/spin the
+  remainder after Present. Suzy wait still stub — this is CPU tick pace.
 
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)

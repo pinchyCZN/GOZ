@@ -32,10 +32,18 @@ ushort goz_find_player(void);
 #define LYNX_W 160
 #define LYNX_H 102
 #define WIN_SCALE 3
+/*
+ * Host tick target: 60 Hz (Gear/PC present class). Lynx LCD can be ~75;
+ * Suzy blit still stubbed -- this paces CPU logic to a handheld-like rate.
+ */
+#define TARGET_HZ 60
 
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static unsigned g_frame = 0;
+static int g_vsync = 0;
+static Uint64 g_perf_freq = 0;
+static Uint64 g_frame_start = 0;
 
 static HWND sdl_hwnd(void)
 {
@@ -88,6 +96,41 @@ static void apply_sdl_joystick(void)
 	g_ram[0xfcb1] = 0;
 }
 
+
+static void frame_pace_begin(void)
+{
+	if(g_perf_freq == 0)
+		g_perf_freq = SDL_GetPerformanceFrequency();
+	g_frame_start = SDL_GetPerformanceCounter();
+}
+
+/* Sleep/spin so one host tick ~= 1/TARGET_HZ. Vsync Present already
+ * blocks about one refresh; limiter only fills remaining time (or the
+ * full period if vsync is off).
+ */
+static void frame_pace_end(void)
+{
+	Uint64 period, now, deadline, left;
+	Uint32 ms;
+
+	if(g_perf_freq == 0)
+		g_perf_freq = SDL_GetPerformanceFrequency();
+	period = g_perf_freq / TARGET_HZ;
+	deadline = g_frame_start + period;
+	now = SDL_GetPerformanceCounter();
+	if(now >= deadline) {
+		/* Over budget -- do not accumulate debt (keeps feel stable). */
+		return;
+	}
+	left = deadline - now;
+	ms = (Uint32)((left * 1000) / g_perf_freq);
+	if(ms > 1)
+		SDL_Delay(ms - 1);
+	while(SDL_GetPerformanceCounter() < deadline) {
+		/* short spin for sub-ms accuracy */
+	}
+}
+
 int window_init(void)
 {
 	if(SDL_Init(SDL_INIT_VIDEO) != 0) {
@@ -111,7 +154,13 @@ int window_init(void)
 		return -1;
 	}
 
-	g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_ACCELERATED);
+	g_vsync = 1;
+	g_renderer = SDL_CreateRenderer(g_window, -1,
+		SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+	if(!g_renderer) {
+		g_vsync = 0;
+		g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_ACCELERATED);
+	}
 	if(!g_renderer) {
 		fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
 		SDL_DestroyWindow(g_window);
@@ -119,6 +168,9 @@ int window_init(void)
 		return -1;
 	}
 	SDL_RenderSetLogicalSize(g_renderer, LYNX_W, LYNX_H);
+	g_perf_freq = SDL_GetPerformanceFrequency();
+	fprintf(stderr, "video: target %d Hz, vsync=%s\n",
+		TARGET_HZ, g_vsync ? "on" : "off");
 
 	return 0;
 }
@@ -208,6 +260,8 @@ void main_loop(void)
 		if(!running)
 			break;
 
+		frame_pace_begin();
+
 		goz_sync_from_ram();
 		apply_sdl_joystick();
 		main_loop_frame();
@@ -227,7 +281,7 @@ void main_loop(void)
 		}
 
 		g_frame++;
-		SDL_Delay(16);
+		frame_pace_end();
 	}
 
 	if(g_renderer) {
@@ -255,7 +309,7 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"Phase0 step3: player rect draw. Arrows/WASD move, Z/J=A X/K=B, Esc quit\n");
+		"Phase0: 60 Hz pace + player rect. Arrows/WASD move, Z/J=A X/K=B, Esc quit\n");
 	main_loop();
 	return 0;
 }
