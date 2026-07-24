@@ -396,34 +396,25 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		SDL_RenderDrawRect(g_renderer, &ring);
 	}
 
-	/* Debug: laser along +X (screen-right; same as t$05 shots). */
-	{
-		int i, laser_on = 0;
-		ushort b;
-		for(i = 0; i < 192; i++) {
-			b = (ushort)(0x4450 + i * 0x27);
-			if(b + 0x27 > 0x6200)
-				break;
-			if(g_ram[(ushort)(b + 4)] == 0xff)
-				continue;
-			if(g_ram[(ushort)(b + 2)] != 0x02)
-				continue;
-			if((g_ram[(ushort)(b + 1)] & 4) == 0)
-				laser_on = 1;
-			break;
-		}
-		if(laser_on) {
-			SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
-			SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
-			SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
-		}
+	/* Debug: red = B-hold laser (same gate as ai_weapon_738a: $68==1).
+	 * White below = fire-arm $11 (bomb edge, one frame). */
+	if((DAT_0068 & 3) == 1 && DAT_0067 != 2 && DAT_0062 == 0) {
+		SDL_Rect beam;
+		SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
+		SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
+		SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
+		beam.x = sx + 8;
+		beam.y = sy - 2;
+		beam.w = 18;
+		beam.h = 4;
+		SDL_RenderDrawRect(g_renderer, &beam);
 	}
 
-	/* Debug: fire-arm flash when $11 set this frame (+X). */
+	/* Debug: white = fire-arm $11 (bomb tap), not laser. */
 	if(DAT_0011 != 0) {
 		SDL_Rect bolt;
 		bolt.x = sx + 12;
-		bolt.y = sy - 2;
+		bolt.y = sy + 3;
 		bolt.w = 10;
 		bolt.h = 4;
 		SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);

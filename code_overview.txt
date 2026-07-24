@@ -1195,6 +1195,10 @@ PIN (Phase 0 stress / type 20 cart load):
   Not double scroll — stacked deltas: update_objects X-1 PLUS guest $288F
   below-thresh X+=$F6 (-10)/frame while Y climbs to thresh (~11x frozen).
   Phase 0: omit $F6 nudge; damp dump vel hi>$08. Magenta bob = path dy.
+2026-07 chain wave + laser debug:
+  Dump +$22 phases ($3E00..$0200) ARE the sine offsets — vel damp removed
+  (it froze the rainbow into a rigid slide). Fresh spawns diagonal = parent
+  path Y + own $288F. White flash=$11 bomb arm (~1fr); red=$68 B-hold laser.
 2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
   Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
   +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -

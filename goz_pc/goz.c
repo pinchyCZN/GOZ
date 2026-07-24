@@ -4372,6 +4372,9 @@ void ai_hostile_7906(void)
  * update_objects' scroll X-1 and ejects the chain (~11px/frame) while Y is
  * still climbing to thresh. Phase 0: omit the X-10; keep Y bounce only.
  * Re-verify vs Gear before restoring.
+ *
+ * Dump chain stores per-enemy +$22 phases ($3E00..$0200) — that IS the
+ * sine offset. Do not wipe vel or the rainbow freezes into a rigid slide.
  */
 // FUN_288f
 byte FUN_288f(byte a_base)
@@ -4385,10 +4388,7 @@ byte FUN_288f(byte a_base)
 	g_ram[0xd5] = (byte)thresh;
 	g_ram[0xd6] = (byte)(thresh >> 8);
 
-	/* Dump snapshots often carry huge +$22 (e.g. $3E00); damp for climb. */
 	vel = (ushort)(obj[0x22] | (obj[0x23] << 8));
-	if(obj[0x23] > 0x08)
-		vel = 0;
 	vel = (ushort)(vel + 0x0200);
 	obj[0x22] = (byte)vel;
 	obj[0x23] = (byte)(vel >> 8);
