@@ -2185,12 +2185,18 @@ void update_objects(void)
 {
 	byte bVar1;
 	char in_C;
+	int walk;
 
 	DAT_00bd = 0;
 	DAT_0061 = 0;
 	FUN_2ff4();
 	FUN_366b();
+	walk = 0;
 	do {
+		if(++walk > 256) {
+			/* Phase 0: broken next-link — don't hang the host. */
+			return;
+		}
 		do {
 			FUN_15b5(g_ram[(ushort)(DAT_003d + 2)]);
 			/* $4C/$4D = type-table slot; word@slot = record; record+2 = AI */
@@ -2210,7 +2216,10 @@ void update_objects(void)
 			FUN_165f();
 		} while(DAT_00ba != 0);
 		FUN_1729();
-		if((DAT_0065 == 0) && (FUN_1662(), in_C != 0)) {
+		/* Guest: FUN_1662 sets C; Ghidra left bare `in_C` unassigned (MSVC
+		   debug fill 0xCC → /RTCu crash). Use the return value. */
+		in_C = (char)FUN_1662();
+		if((DAT_0065 == 0) && (in_C != 0)) {
 			if(g_ram[(ushort)(DAT_003d + 2)] == 5) {
 				bVar1 = DAT_0061 - 1;
 				do {
@@ -2222,14 +2231,18 @@ void update_objects(void)
 					bVar1 = bVar1 - 1;
 				} while(-1 < (char)bVar1);
 			}
-			DAT_00f6 = (char)DAT_003d;
+			DAT_00f6 = (byte)DAT_003d;
 			DAT_00f7 = (char)(DAT_003d >> 8);
+			_DAT_00f6 = GUEST_PTR(DAT_003d);
 			FUN_362a();
 			DAT_003d = CONCAT11(DAT_00f7, DAT_00f6);
 		}
 		FUN_366b();
-		in_C = 0xfe < g_ram[(ushort)(DAT_003d + 2)];
 		if(g_ram[(ushort)(DAT_003d + 2)] == 0xff) {
+			return;
+		}
+		in_C = 0xfe < g_ram[(ushort)(DAT_003d + 2)];
+		if(in_C) {
 			return;
 		}
 	} while(true);
@@ -3828,6 +3841,7 @@ void FUN_2203(void)
 
 {
 	byte bVar1;
+	int guard;
 
 	DAT_00e6 = DAT_0021;
 	DAT_00e7 = DAT_0022;
@@ -3842,11 +3856,23 @@ LAB_2221:
 	if(0xc8 < DAT_006b) {
 		goto LAB_221d;
 	}
+	/* Phase 0: unsynced DAT_0052/54 were 0 → compare always branched to
+	   LAB_221d forever (SDL never polled). Require live object ptrs. */
+	if(DAT_0052 < GOZ_POOL_BASE || DAT_0054 < GOZ_POOL_BASE) {
+		return;
+	}
 	g_ram[(ushort)(DAT_0054 + 7)] = DAT_006b;
-	bVar1 = DAT_006b - g_ram[(ushort)(DAT_0052 + 7)];
-	/* SBC borrow -> LAB_221d */
-	if(((g_ram[(ushort)(DAT_0052 + 7)] & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) == 0) {
-		goto LAB_221d;
+	guard = 0;
+	for(;;) {
+		bVar1 = DAT_006b - g_ram[(ushort)(DAT_0052 + 7)];
+		/* SBC borrow -> LAB_221d */
+		if(((g_ram[(ushort)(DAT_0052 + 7)] & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) != 0) {
+			break;
+		}
+		DAT_006b = 200;
+		if(++guard > 8) {
+			return;
+		}
 	}
 	g_ram[(ushort)(DAT_0052 + 0xc)] = bVar1 >> 1;
 	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] & 0xfb;
@@ -5057,6 +5083,11 @@ void goz_sync_from_ram(void)
 	DAT_003d = (ushort)(goz_rd16_lo(0x3d) | (goz_rd16_hi(0x3d) << 8));
 	DAT_0037 = (ushort)(goz_rd16_lo(0x37) | (goz_rd16_hi(0x37) << 8));
 	DAT_0041 = (ushort)(goz_rd16_lo(0x41) | (goz_rd16_hi(0x41) << 8));
+	DAT_0052 = (ushort)(goz_rd16_lo(0x52) | (goz_rd16_hi(0x52) << 8));
+	DAT_0054 = (ushort)(goz_rd16_lo(0x54) | (goz_rd16_hi(0x54) << 8));
+	DAT_0021 = (char)g_ram[0x21];
+	DAT_0022 = (char)g_ram[0x22];
+	DAT_006b = g_ram[0x6b];
 
 	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	_DAT_003f = _DAT_00f6;
@@ -5097,6 +5128,13 @@ void goz_sync_to_ram(void)
 	g_ram[0x38] = (byte)(DAT_0037 >> 8);
 	g_ram[0x41] = (byte)DAT_0041;
 	g_ram[0x42] = (byte)(DAT_0041 >> 8);
+	g_ram[0x52] = (byte)DAT_0052;
+	g_ram[0x53] = (byte)(DAT_0052 >> 8);
+	g_ram[0x54] = (byte)DAT_0054;
+	g_ram[0x55] = (byte)(DAT_0054 >> 8);
+	g_ram[0x21] = (byte)DAT_0021;
+	g_ram[0x22] = (byte)DAT_0022;
+	g_ram[0x6b] = DAT_006b;
 	g_ram[0x4c] = DAT_004c;
 	g_ram[0x4d] = (byte)DAT_004d;
 }

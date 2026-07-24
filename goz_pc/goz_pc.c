@@ -1,5 +1,6 @@
 #include <Windows.h>
 #include <SDL.h>
+#include <SDL_syswm.h>
 #include <stdio.h>
 
 typedef unsigned char byte;
@@ -17,12 +18,44 @@ static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static unsigned g_frame = 0;
 
+static HWND sdl_hwnd(void)
+{
+	SDL_SysWMinfo info;
+
+	SDL_VERSION(&info.version);
+	if(!g_window || !SDL_GetWindowWMInfo(g_window, &info))
+		return NULL;
+	return info.info.win.window;
+}
+
+/*
+ * Console+SDL same process: Alt-Tab from the console back to the game
+ * often leaves Win32 foreground on the SDL HWND but keyboard focus on
+ * the console, so SDL_KEYDOWN never fires. Reclaim focus when needed.
+ */
+static void reclaim_keyboard_focus(void)
+{
+	HWND hwnd = sdl_hwnd();
+
+	if(!hwnd || GetForegroundWindow() != hwnd)
+		return;
+	if(GetFocus() != hwnd)
+		SetFocus(hwnd);
+	if(SDL_GetKeyboardFocus() != g_window) {
+		SDL_RaiseWindow(g_window);
+		SDL_SetWindowInputFocus(g_window);
+	}
+}
+
 int window_init(void)
 {
 	if(SDL_Init(SDL_INIT_VIDEO) != 0) {
 		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
 		return -1;
 	}
+
+	/* Prefer raw keyboard messages to the game window over IME/console quirks. */
+	SDL_SetHint(SDL_HINT_IME_INTERNAL_EDITING, "0");
 
 	g_window = SDL_CreateWindow(
 		"Gates of Zendecon - PC port",
@@ -72,12 +105,34 @@ void main_loop(void)
 	SDL_Event ev;
 
 	while(running) {
+		reclaim_keyboard_focus();
+
+		/* Poll before game tick so Esc still works if a frame hangs. */
 		while(SDL_PollEvent(&ev)) {
 			if(ev.type == SDL_QUIT)
 				running = 0;
 			else if(ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE)
 				running = 0;
+			else if(ev.type == SDL_WINDOWEVENT) {
+				if(ev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED ||
+					ev.window.event == SDL_WINDOWEVENT_ENTER ||
+					ev.window.event == SDL_WINDOWEVENT_RESTORED) {
+					reclaim_keyboard_focus();
+				}
+			}
 		}
+
+		/* Fallback: Esc via Win32 when our HWND is foreground (SDL miss). */
+		{
+			HWND hwnd = sdl_hwnd();
+			if(hwnd && GetForegroundWindow() == hwnd &&
+				(GetAsyncKeyState(VK_ESCAPE) & 1)) {
+				running = 0;
+			}
+		}
+
+		if(!running)
+			break;
 
 		if(g_renderer) {
 			SDL_SetRenderDrawColor(g_renderer, 0, 0, 0, 255);
@@ -118,7 +173,7 @@ int main(int argc, char *argv[])
 	if(window_init() != 0)
 		return 1;
 
-	fprintf(stderr, "Phase0: dump loaded, entering frame loop (Esc/quit to exit)\n");
+	fprintf(stderr, "Phase0: dump loaded, entering frame loop (Esc or quit to exit)\n");
 	main_loop();
 	return 0;
 }
