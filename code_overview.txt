@@ -1101,6 +1101,31 @@ Scenery spawn (L06 buildings + $6E column): script VM → $181C → $3420.
   player xy. suzy_wait_blit no longer spins. FUN_1766 skipped in frame
   for now. Still dual-state: C DAT_00xx ↔ g_ram ZP sync (partial).
 
+2026-07 Phase 0 SDL → $FCB0:
+  Host apply_sdl_joystick after sync_from_ram: arrows/WASD →
+  UP/DN/LT/RT; Z/J/LCtrl=A; X/K/LAlt=B. OPT1/OPT2 and $FCB1 forced 0
+  (pause/menu paths). Logs joy= in player line. Ship won't move until
+  FUN_165f player AI is wired (poll_input alone does not apply dpad).
+
+2026-07 Phase 0 step 2 — player AI wired:
+  FUN_165f case 0x7402 → ai_player_7402: INC $65 (anti-cull), undo
+  update_objects −1 scroll with +1 when $62/$0A gate, then FUN_2dc1
+  ($2DC1 tilt FSM + $2FC5 steps + knock/$68/$B3/$B4). $23 saturates
+  (<$1E store; idle/skip clears). Mode word +$5/+6 still not written
+  here (lives later in $7402 overlay).
+
+2026-07 Phase 0 spawn hang fix:
+  Bad hang in FUN_190e→FUN_1935→FUN_347d→FUN_34b1 (Escape dead while
+  inside frame). Causes: FUN_345d used stale _DAT_004c; FUN_34b1 did
+  GUEST_PTR((ushort)host_ptr) for template; free-slot / template decode
+  could spin forever; spawn queue read C DAT_0340 instead of g_ram[$340].
+  Fixed + scan/decode guards. SDL Escape works again when frame returns.
+
+2026-07 Phase 0 step 3 — player rect draw:
+  goz_pc.c: logical 160x102 (window 3x). After each frame tick, clear and
+  fill a 12x8 rect at (HPOS, VPOS−$C8). Placeholder only — not Suzy blit.
+  Log line adds scr= and cam=. No Ghidra export needed for this step.
+
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
