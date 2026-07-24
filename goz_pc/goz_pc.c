@@ -221,6 +221,37 @@ static void log_player_xy(ushort pl, int sx, int sy)
 	}
 }
 
+/* Draw active t$05 laser shots (guest +X travel; mirrored like player). */
+static void draw_shot_rects(void)
+{
+	ushort b;
+	int i, sx, sy;
+	ushort x, y;
+	SDL_Rect r;
+
+	if(!g_renderer)
+		return;
+	for(i = 0; i < 192; i++) {
+		b = (ushort)(0x4450 + i * 0x27);
+		if(b + 0x27 > 0x6200)
+			break;
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue;
+		if(g_ram[(ushort)(b + 2)] != 0x05)
+			continue;
+		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+		sx = (LYNX_W - 1) - (int)(short)x;
+		sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
+		r.x = sx - 2;
+		r.y = sy - 1;
+		r.w = 6;
+		r.h = 3;
+		SDL_SetRenderDrawColor(g_renderer, 255, 240, 80, 255);
+		SDL_RenderFillRect(g_renderer, &r);
+	}
+}
+
 /*
  * Phase 0 draw: player as a filled rect.
  * Guest VPOS is world-ish; subtract $C8 (scroll/camera lo) for a rough
@@ -364,6 +395,7 @@ void main_loop(void)
 			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
 			SDL_RenderClear(g_renderer);
 			draw_player_rect(pl, &sx, &sy);
+			draw_shot_rects();
 			SDL_RenderPresent(g_renderer);
 			log_player_xy(pl, sx, sy);
 		} else {

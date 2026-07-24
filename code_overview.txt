@@ -1155,6 +1155,18 @@ Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
   Y caps (hi: Ylo max 5D; lo: Ylo min A2); floor cam 9D / ceiling FF;
   follow deadzone via CLC-SBC rel [2A,3D); dock forces C8=9D; then 21AA.
   Shot spawn 2EF2+ still open.
+2026-07 Phase 0 shot spawn:
+  After 21AA arm (and A not held): FUN_2f48(0,0E,Yoff) allocs t05 via
+  FUN_347d; FUN_1bad/1b19/1b1d place at +0E X / +06or08 Y; SFX 1CAD(3).
+  FUN_165f case 7053: +3 X when +24==0. draw_shot_rects yellow bolts.
+  Collision/bomb t07 / 2F88 bookkeeping still open.
+PIN (Phase 0 stress / type 20 cart load):
+  Shot mash is fine; crash was FUN_190e->1935 queue byte 10 -> type 20.
+  Table 4354 = 0003 (hi=0) -> FUN_1a45/1a58/4161/41fe cart template load.
+  FUN_4161 sets DAT_0000/0001=4159 but never _DAT_0000; FUN_41fe writes
+  through null host ptr. Pin: sync _DAT_0000 from ZP 00/01 (or refuse
+  hi=0 type slots on PC). fcb2 stub would still stream zeros even if fixed.
+  Confirmed: 35c9/e2=20, f6/f7=03/00, 28=06, 36=99 (pool not empty).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

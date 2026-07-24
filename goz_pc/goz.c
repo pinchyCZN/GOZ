@@ -216,6 +216,7 @@ undefined1 DAT_1577;
 byte DAT_00c8;
 char DAT_0729;
 char DAT_00c9;
+byte DAT_00c7; /* spawn param @ child +$24; 0 = laser shot path */
 char DAT_072a;
 undefined1 DAT_fdac;
 undefined1 DAT_fdbc;
@@ -522,6 +523,10 @@ void FUN_1a58(void);
 void FUN_1aaa(byte param_1);
 void FUN_1afe(byte param_1); /* add signed delta to GoObj Y */
 void FUN_1b02(byte param_1); /* add signed delta to GoObj X */
+void FUN_1bad(void); /* copy parent xy ($3D) -> child ($F6) */
+void FUN_1b19(byte delta); /* add signed delta to child Y ($F6) */
+void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
+byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 shot */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -539,6 +544,7 @@ void FUN_23ba(byte param_1);
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
+void ai_shot_7053(void); /* guest t$05 laser shot AI $7053 */
 static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
@@ -2276,6 +2282,9 @@ void FUN_165f(void)
 	case 0x7402:
 		ai_player_7402();
 		break;
+	case 0x7053:
+		ai_shot_7053();
+		break;
 	default:
 		/* Hostile / scenery AI not wired yet. */
 		break;
@@ -3712,7 +3721,101 @@ void FUN_1afe(byte param_1)
 	return;
 }
 
+/*
+ * FUN_1bad - copy parent HPOS/VPOS ($3D) onto child ($F6). Guest $1BAD.
+ */
+// FUN_1bad
+void FUN_1bad(void)
+{
+	byte *src = GUEST_PTR(DAT_003d);
+	byte *dst = _DAT_00f6;
 
+	dst[7] = src[7];
+	dst[8] = src[8];
+	dst[9] = src[9];
+	dst[10] = src[10];
+}
+
+/*
+ * FUN_1b19 - add signed 8-bit delta to child Y ($F6+9). Guest $1B19.
+ */
+// FUN_1b19
+void FUN_1b19(byte delta)
+{
+	byte *dst = _DAT_00f6;
+	byte lo;
+
+	DAT_00a8 = 0;
+	if((char)delta < 0)
+		DAT_00a8 = -1;
+	lo = dst[9];
+	dst[9] = (byte)(lo + delta);
+	dst[10] = (byte)(dst[10] + (byte)DAT_00a8 + CARRY1(delta, lo));
+}
+
+/*
+ * FUN_1b1d - add signed 8-bit delta to child X ($F6+7). Guest $1B1D.
+ */
+// FUN_1b1d
+void FUN_1b1d(byte delta)
+{
+	byte *dst = _DAT_00f6;
+	byte lo;
+
+	DAT_00a8 = 0;
+	if((char)delta < 0)
+		DAT_00a8 = -1;
+	lo = dst[7];
+	dst[7] = (byte)(lo + delta);
+	dst[8] = (byte)(dst[8] + (byte)DAT_00a8 + CARRY1(delta, lo));
+}
+
+/*
+ * FUN_2f48 - spawn typed child near parent. Guest $2F48.
+ * Fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05, place, +$24=$C7.
+ * Returns 1 if SEC (fail), 0 if CLC (ok).
+ */
+// FUN_2f48
+byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
+{
+	DAT_00c7 = a_flag;
+	if(DAT_001b != 0)
+		return 1;
+	if(a_flag != 0) {
+		if((byte)DAT_0061 >= 0x19)
+			return 1;
+	}
+	else if((byte)DAT_0061 >= 0x24) {
+		return 1;
+	}
+
+	DAT_35f6 = 1;
+	FUN_347d(5);
+	if(DAT_00f7 == 0) {
+		DAT_35f6 = 0;
+		return 1;
+	}
+	FUN_1bad();
+	FUN_1b19(y_off);
+	FUN_1b1d(x_off);
+	_DAT_00f6[0x24] = DAT_00c7;
+	DAT_35f6 = 0;
+	return 0;
+}
+
+/*
+ * ai_shot_7053 - guest t$05 laser shot @$7053 (minimal).
+ * If +$24==0: +3 X via FUN_1b02. Collision/FX ($2878/$276E/$2F88) open.
+ */
+void ai_shot_7053(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(DAT_00e5 != 0)
+		return;
+	if(obj[0x24] == 0)
+		FUN_1b02(3);
+}
 
 /*
  * FUN_1b02 - add signed 8-bit delta to GoObj X word (+7/+8).
@@ -4359,7 +4462,14 @@ cam_dock:
 	g_ram[0xc9] = (byte)DAT_00c9;
 
 	/* Guest $2EED */
-	FUN_21aa();
+	if(FUN_21aa() != 0) {
+		/* Armed: spawn unless A held (shield mutex). */
+		if((DAT_fcb0 & 1) == 0) {
+			byte yoff = (DAT_00b2 != 0) ? 8 : 6;
+			if(FUN_2f48(0, 0x0E, yoff) == 0)
+				FUN_1cad(3);
+		}
+	}
 }
 
 /*
