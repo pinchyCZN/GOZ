@@ -1198,7 +1198,65 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Dump +$22 phases ($3E00..$0200) ARE the sine offsets — vel damp removed
   (it froze the rainbow into a rigid slide). Fresh spawns diagonal = parent
   path Y + own $288F. White flash=$11 bomb arm (~1fr); red=$68 B-hold laser.
-2026-07 player freeze after ~4th wave (not exit gate):
+2026-07 FUN_366B/368A + freeze log (190e skip / bombs+player frozen):
+  Guest $366B: next hi==0 -> SEC stop; else $3D=next. Does not test free.
+  Port freeze: head.next -> freed slot, old heal only looked for back==head;
+  after bad unlink successor.back still == freed, so heal failed, walk never
+  left $4450 (player/bombs stuck; 190e "still head"). Fix: also find live
+  with back==freed next, rewire, advance. Log only for in-pool freed miss.
+  $368A matched (back==0 stop).
+2026-07 FUN_12cb + false "stuck @14F2/$4477":
+  $14F2..$1573 = score digit SCB chain (type $FF), not pool. Play-list tail
+  (e.g. $4477) next=$14F2. FUN_12cb each frame: $3D=$14F2, 10x cam stamp +
+  $366B. Over-broad stale (n<$4450) refused HUD links -> spam + broken score
+  cam. Heal only when next in $4450..$6200 and +4=$FF; otherwise guest-advance.
+2026-07 chain wave vanish under bomb spam (stable freeze; no hack):
+  Symptom: no-fire waves crawl OK; heavy B-bombs mid-screen wipe a whole
+  chain (looks like sprite-list remove); ship still moves; later spawns dry.
+  Host draw_spawner_hostile walks list and BREAKS on +4=$FF — one freed
+  slot still reachable orphans every later t$2D from the screen while
+  update_objects can heal and still tick the player.
+  Dig order:
+    1) FUN_276E / FUN_2F88 — DONE 2026-07. $276E: SPRIMAGE=type_rec+$X:Y
+       -$100. $2F88: $61>=$1F -> $35F7; else register $3D+$11A3 extents in
+       $62C8/$62EC/$63xx. ai_shot_7053 full +$24 cascade wired.
+    2) Collision consumers ~$20A0 — walk $61 entries vs current extents
+       (tables filled by $2F88). Abs refs $62C8@$1629/$20B5/$2F98.
+    3) Finish ai_hostile_7906 — port stops after $288F/scale; guest then
+       JSR $2289 (player bump), palette $32ED, JSR $1FFF (hit), on hit
+       $2269 score / $3058 FX / $1F93 death else PLA. JSR $1FFF also from
+       $6549 (t$07) and laser paths.
+    4) FUN_1FFF / FUN_1F93 / FUN_3058 death+FX path (wire, don't invent).
+    5) Re-verify FUN_35F7/$362A under bomb free pressure (census:
+       list-reachable t$2D vs pool t$2D at vanish frame).
+  Known Phase0 divergence (not this bug, do not "fix" with gates):
+    FUN_288f omits guest below-thresh FUN_1b02($F6) X-10.
+  Save-state posture: goz_load_dump(dump_level1.bin) is a full 64K RAM
+  image + goz_sync_from_ram into DAT_*; first-wave match vs emu is expected
+  if dump is mid-level. Gaps are open C tails / host draw, not "wrong dump".
+  $190E: ($0A&4) RTS; INC $0382; DEC $43; else fall into $191C ($43=$50,
+  $2FF4+$366B, $1935 with $A3=0 then 4). $1935: queue $0340,$28; type
+  (A&$3F)+$10; $35F6=2; $347D; ORA flags into (+0); XY from $1985..$199D.
+  Removed Ghidra bVar2 (always false). Guard: if $366B left $3D on head,
+  skip spawn (insert-before-head orphans / ZP poke). Log "190e: skip spawn".
+  Threshold $36 vs $35F1[$35F6]; scan $37+=$27 wrap $62C8->$4450; free
+  iff (+4)+1==0 ($FF). Template decode F0/E0/D0/bit7 word/+19 reloc DEC hi
+  rewritten from ASM (was Ghidra soup). Critical: recycling a +4=$FF slot
+  that is STILL someone's next orphans the old tail — 34b1 now skips those
+  and logs "skip still-linked free". If that spam appears, unlink ($362A)
+  is still wrong for that free.
+  $3420 insert AFTER $3D: new.next=old next; $3D.next=new; new.back=$3D;
+  if oldnext!=0 oldnext.back=new. $347D insert BEFORE: splice back word,
+  new.next=$3D, always oldback.next=new (even back=0 -> ZP). Rewrote both
+  without Ghidra CONCAT11 link noise. $345D empty hi still Phase 0 fail
+  (guest JSR $1A45 / BRA retry). Callers: script $3420 after player;
+  FUN_190e queue $347D near head (in front of t$01 — high orphan risk).
+  $35F7: $BA=1; PHA next; $F6=$3D; JSR $362A; PLA->$3D. Host must also
+  set _DAT_00f6 (dual ptr). $362A: rewire next.back / back.next; +4=$FF
+  only (leave +3); always STA ($39) even if back=0; $F6<-back always.
+  Port had cleared +3 and skipped back==0 / F6=next — reverted to guest.
+  Gear hooks optional: log $3D/$F6/back/next on $35F7 entry/exit to catch
+  callers that free with stale $F6; not needed to implement the routine.
   Retail gate: scroll script FF sets $0E (stop stream); you can still move.
   Port freeze + stuck $68 = t$01 not getting AI (orphaned off list walk, or
   $13/$9A early-out). Do NOT resplice the player — fix insert/unlink instead

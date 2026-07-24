@@ -533,6 +533,8 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) 
 byte FUN_3058(void); /* spawn t$07 (scale/FX; not starter B-bomb) */
 void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
+void FUN_276e(byte y_lo, byte x_hi); /* SPRIMAGE = type_rec + (X:Y) - $100 */
+byte FUN_2f88(void); /* register ($3D) in $62C8 hit list; 1=freed ($61>=$1F) */
 byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail */
 byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
@@ -2184,6 +2186,11 @@ void FUN_12a7(void)
 
 
 
+/*
+ * FUN_12cb - stamp camera $C8/$C9 onto score digit SCBs @$14F2..$1573.
+ * Guest: $3D=$14F2; X=10; each: (+9/+10)=$C8/$C9; JSR $366B; DEX.
+ * Chain is outside the $4450 pool (type $FF glyphs); $366B must follow it.
+ */
 void FUN_12cb(void)
 
 {
@@ -2692,77 +2699,90 @@ LAB_1821:
 
 
 
+/*
+ * FUN_190e - periodic queue spawn (guest $190E).
+ *   if ($0A&4) RTS
+ *   INC $0382; DEC $43; BNE RTS
+ *   else fall into FUN_191c ($191C):
+ *     $43=$50; $3D=$4450; FUN_366b; FUN_1935 with $A3=0 then $A3=4
+ *
+ * Spawns insert BEFORE $3D via $347D — must not leave $3D on the list head
+ * ($4450) or the new node is linked only via back and drops out of the walk.
+ */
 void FUN_190e(void)
 
 {
-	if((DAT_000a & 4) != 0) {
+	if((DAT_000a & 4) != 0)
 		return;
-	}
-	DAT_0382 = DAT_0382 + 1;
-	DAT_0043 = DAT_0043 + -1;
-	if(DAT_0043 == 0) {
-		DAT_0043 = 80;
-		FUN_2ff4();
-		FUN_366b();
-		DAT_00a3 = 0;
-		FUN_1935();
-		DAT_00a3 = 4;
-		FUN_1935();
-	}
-	return;
+	DAT_0382 = (char)(DAT_0382 + 1);
+	g_ram[0x0382] = (byte)DAT_0382;
+	DAT_0043 = (char)(DAT_0043 - 1);
+	if(DAT_0043 != 0)
+		return;
+	FUN_191c();
 }
-
-
 
 void FUN_191c(void)
 
 {
+	ushort head = GOZ_POOL_BASE;
+
 	DAT_0043 = 0x50;
-	FUN_2ff4();
+	FUN_2ff4(); /* $3D = $4450 */
 	FUN_366b();
+	/* Guest always spawns here; if next was stale and $3D never advanced,
+	 * $347D would insert before the head and orphan the new object — and
+	 * can scramble ZP via back==0. Skip this beat rather than corrupt. */
+	if(DAT_003d == head) {
+		fprintf(stderr, "goz 190e: skip spawn, $3D still head\n");
+		return;
+	}
 	DAT_00a3 = 0;
 	FUN_1935();
 	DAT_00a3 = 4;
 	FUN_1935();
-	return;
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_1935 - dequeue one $0340 entry and FUN_347d (guest $1935).
+ *   Y=$28; LDA $0340,Y; if $FF, Y=0 retry (guest BRA; we bound wraps)
+ *   INY / STY $28; type=(A&$3F)+$10; $35F6=2; JSR $347D
+ *   on CC: merge (A>>2)&$30 into (+0); place X/Y from $1985/$198D/$1995/$199D
+ *   index = ((A>>2)&$30)>>4 | $A3
+ */
 void FUN_1935(void)
 
 {
-	byte bVar1;
-	bool bVar2;
-	byte bStack0000;
+	byte q;
+	byte idx;
+	byte bits;
 	int guard;
 
-	/* Spawn queue lives at guest $0340 (dump/g_ram), not C DAT_0340. */
 	guard = 0;
-	while(bStack0000 = g_ram[(ushort)(0x0340 + DAT_0028)], bStack0000 == 0xff) {
+	for(;;) {
+		q = g_ram[(ushort)(0x0340 + DAT_0028)];
+		if(q != 0xff)
+			break;
 		DAT_0028 = 0;
 		if(++guard > 16)
-			return; /* queue empty / corrupt - don't spin */
+			return;
 	}
-	DAT_0028 = DAT_0028 + 1;
-	bVar2 = 0xef < (bStack0000 & 0x3f);
+	DAT_0028 = (byte)(DAT_0028 + 1);
+
 	DAT_35f6 = 2;
-	FUN_347d((bStack0000 & 0x3f) + 0x10);
-	/* Alloc fail leaves DAT_00f7==0 from FUN_34b1 SEC path */
+	g_ram[0x35f6] = 2;
+	FUN_347d((byte)((q & 0x3f) + 0x10));
+	/* Guest BCS -> RTS (leaves PHA on stack!); we just fail cleanly. */
 	if(DAT_00f7 == 0)
 		return;
-	if(!bVar2) {
-		bVar1 = bStack0000 >> 2 & 0x30;
-		*_DAT_00f6 = bVar1 | *_DAT_00f6;
-		bVar1 = bVar1 >> 4 | DAT_00a3;
-		_DAT_00f6[7] = g_ram[(ushort)(bVar1 + 0x1985)];
-		_DAT_00f6[8] = g_ram[(ushort)(bVar1 + 0x198d)];
-		_DAT_00f6[9] = g_ram[(ushort)(bVar1 + 0x1995)];
-		_DAT_00f6[10] = g_ram[(ushort)(bVar1 + 0x199d)];
-	}
-	return;
+
+	bits = (byte)((q >> 2) & 0x30);
+	_DAT_00f6[0] = (byte)(_DAT_00f6[0] | bits);
+	idx = (byte)((bits >> 4) | DAT_00a3);
+	_DAT_00f6[7] = g_ram[(ushort)(0x1985 + idx)];
+	_DAT_00f6[8] = g_ram[(ushort)(0x198d + idx)];
+	_DAT_00f6[9] = g_ram[(ushort)(0x1995 + idx)];
+	_DAT_00f6[10] = g_ram[(ushort)(0x199d + idx)];
 }
 
 
@@ -3878,7 +3898,7 @@ void FUN_1b1d(byte delta)
 
 /*
  * FUN_2f48 - spawn typed child near parent. Guest $2F48.
- * B-fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05 bomb, place, +$24=$C7.
+ * B-fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05, place, +$24=A (0).
  * Returns 1 if SEC (fail), 0 if CLC (ok).
  */
 // FUN_2f48
@@ -3908,6 +3928,56 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 	FUN_1b1d(x_off);
 	_DAT_00f6[0x24] = DAT_00c7;
 	DAT_35f6 = 0;
+	return 0;
+}
+
+/*
+ * FUN_276e - guest $276E. STY $48 / STX $49; (+5/+6) = ($4A)+$48:$49 - $100
+ * (ADC lo/hi then DEC A on hi). X=1,Y=$E3 => type_rec+$E3 SPRIMAGE.
+ * Sister $2785 writes ($F6) instead — not needed for $7053.
+ */
+// FUN_276e
+void FUN_276e(byte y_lo, byte x_hi)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort base = (ushort)DAT_004a;
+	ushort add = (ushort)(y_lo | ((ushort)x_hi << 8));
+	ushort r = (ushort)(base + add - 0x100);
+
+	obj[5] = (byte)r;
+	obj[6] = (byte)(r >> 8);
+}
+
+/*
+ * FUN_2f88 - guest $2F88. Register current obj in per-frame hit list.
+ *   if $61>=$1F: FUN_35f7 + strip AI return (host: return 1, caller RTS)
+ *   else INC $61; $62C8/$62EC,X = $3D; FUN_11a3; $63A0,X=$EC;
+ *   if $EC==0: store clipped extents $6310/$6358/$6334/$637C,X
+ * X is pre-INC $61 (slot index 0..30).
+ */
+// FUN_2f88
+byte FUN_2f88(void)
+{
+	byte x = (byte)DAT_0061;
+
+	if(x >= 0x1f) {
+		FUN_35f7();
+		return 1;
+	}
+	DAT_0061 = (char)(x + 1);
+	g_ram[0x61] = (byte)DAT_0061;
+
+	g_ram[(ushort)(0x62c8 + x)] = (byte)DAT_003d;
+	g_ram[(ushort)(0x62ec + x)] = (byte)(DAT_003d >> 8);
+	DAT_0041 = DAT_003d;
+	FUN_11a3();
+	g_ram[(ushort)(0x63a0 + x)] = DAT_00ec;
+	if(DAT_00ec != 0)
+		return 0;
+	g_ram[(ushort)(0x6310 + x)] = DAT_00e8;
+	g_ram[(ushort)(0x6358 + x)] = DAT_00ea;
+	g_ram[(ushort)(0x6334 + x)] = DAT_00e9;
+	g_ram[(ushort)(0x637c + x)] = DAT_00eb;
 	return 0;
 }
 
@@ -3972,24 +4042,66 @@ void FUN_2878(void)
 }
 
 /*
- * ai_shot_7053 - guest t$05 B-bomb @$7053 (starter weapon with laser).
- * LDA $E5 / BEQ; else JMP $35F7.
- * +$24==0: X+3, FUN_2878 (Y gravity), then $276E/$2F88 (hit/FX - open).
- * Laser beam is separate: t$02 hold cue (red debug), not this object.
+ * ai_shot_7053 - guest t$05 @$7053 (B-bomb + other shot stages via +$24).
+ * $E5!=0 -> FUN_35f7. Else cascade DEC +$24:
+ *   0: X+3, $2878, $276E($E3,1), $2F88   (starter bomb; fire sets +$24=0)
+ *   1: $276E($B8,1), X+7, $2F88
+ *   2: morph fields + $276E($29,2), X+7, $2F88
+ *   3+: $276E($31,2), flicker +$0E, Y-3, $2F88
+ * Laser beam is separate (t$02 hold cue), not this object.
  */
 void ai_shot_7053(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte st;
+	byte v;
 
 	if(DAT_00e5 != 0) {
 		FUN_35f7();
 		return;
 	}
-	if(obj[0x24] == 0) {
+	st = obj[0x24];
+	if(st == 0) {
 		FUN_1b02(3);
 		FUN_2878();
-		/* Guest then $276E / $2F88 — Phase 0 open */
+		FUN_276e(0xE3, 1);
+		FUN_2f88();
+		return;
 	}
+	st = (byte)(st - 1);
+	if(st == 0) {
+		FUN_276e(0xB8, 1);
+		FUN_1b02(7);
+		FUN_2f88();
+		return;
+	}
+	st = (byte)(st - 1);
+	if(st == 0) {
+		FUN_276e(0x29, 2);
+		v = (byte)(obj[0x1f] + 2);
+		if(v < 0x50)
+			obj[0x1f] = v;
+		obj[0x0e] = v;
+		obj[0x1b] = v;
+		obj[0x1d] = v;
+		obj[0x0d] = 0;
+		obj[0x1c] = 4;
+		obj[0x1e] = 4;
+		obj[0] = 0x45;
+		obj[0x0f] = 7;
+		obj[0x10] = 0xc0;
+		FUN_1b02(7);
+		FUN_2f88();
+		return;
+	}
+	/* +$24 >= 3 */
+	FUN_276e(0x31, 2);
+	obj[0x1d] = 0;
+	if((DAT_0008 & 1) == 0)
+		obj[0x0e] = (byte)(obj[0x0e] + 1);
+	obj[0x1b] = (byte)(obj[0x0e] << 2);
+	FUN_1afe(0xFD);
+	FUN_2f88();
 }
 
 /*
@@ -5363,34 +5475,45 @@ LAB_3572:
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_3420 - alloc type Y and insert AFTER current $3D (guest $3420).
+ *   JSR $345D / $34B1; BCS fail
+ *   new.next = old current.next; current.next = new
+ *   new.back = current
+ *   if oldnext!=0: oldnext.back = new
+ */
 void FUN_3420(undefined1 param_1)
 
 {
-	undefined1 uVar1;
-	byte *obj;
-	byte *dst;
+	byte *cur;
+	byte *neu;
+	ushort old_next;
 
 	FUN_345d(param_1);
 	if(DAT_00f7 == 0)
-		return;
-	/* FUN_34b1 returns C: BCS skip link on alloc fail */
-	if(FUN_34b1() == 0) {
-		obj = GUEST_PTR(DAT_003d);
-		dst = _DAT_00f6;
-		/* swap next-ptr at +3/+4 between DAT_003d object and _DAT_00f6 */
-		DAT_0039 = CONCAT11((byte)(DAT_0039 >> 8), obj[3]);
-		dst[3] = (byte)DAT_0039;
-		obj[3] = DAT_00f6;
-		uVar1 = obj[4];
-		dst[4] = uVar1;
-		DAT_0039 = CONCAT11(uVar1, (byte)DAT_0039);
-		obj[4] = DAT_00f7;
-		dst[0x17] = (byte)DAT_003d;
-		dst[0x18] = (byte)(DAT_003d >> 8);
-		if(((DAT_0039 >> 8) != 0) || ((byte)DAT_0039 != 0)) {
-			GUEST_PTR(DAT_0039)[0x17] = DAT_00f6;
-			GUEST_PTR(DAT_0039)[0x18] = DAT_00f7;
-		}
+		return; /* Phase 0: empty template (guest would $1A45 loop) */
+	if(FUN_34b1() != 0)
+		return; /* SEC — alloc fail */
+
+	cur = GUEST_PTR(DAT_003d);
+	neu = _DAT_00f6; /* $F6 = new slot from $34B1 */
+
+	/* Y=$03: splice next word */
+	old_next = (ushort)(cur[3] | (cur[4] << 8));
+	neu[3] = (byte)old_next;
+	neu[4] = (byte)(old_next >> 8);
+	DAT_0039 = old_next; /* guest $39/$3A */
+	cur[3] = DAT_00f6;
+	cur[4] = DAT_00f7;
+
+	/* new.back = current */
+	neu[0x17] = (byte)DAT_003d;
+	neu[0x18] = (byte)(DAT_003d >> 8);
+
+	/* if oldnext != 0: oldnext.back = new */
+	if(old_next != 0) {
+		GUEST_PTR(old_next)[0x17] = DAT_00f6;
+		GUEST_PTR(old_next)[0x18] = DAT_00f7;
 	}
 	return;
 }
@@ -5412,10 +5535,8 @@ void FUN_345d(undefined1 param_1)
 	DAT_00f6 = g_ram[table];
 	DAT_00f7 = g_ram[(ushort)(table + 1)];
 	/*
-	 * Guest: if hi==0, FUN_1a45 cart-loads the type template.
-	 * Phase 0 dump has no Mikey cart stream — that path null-deref'd in
-	 * FUN_41fe and would zero-stomp RAM via stub DAT_fcb2. Leave hi=0 so
-	 * FUN_3420/1b34 fail the spawn (e.g. late t$63 child).
+	 * Guest $345D: if hi==0, LDA $35C9 / JSR $1A45 / BRA retry.
+	 * Phase 0 dump has no Mikey cart stream — leave hi=0 so caller fails.
 	 */
 	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	return;
@@ -5425,86 +5546,143 @@ void FUN_345d(undefined1 param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_347d - alloc type Y and insert BEFORE current $3D (guest $347D).
+ *   JSR $345D / $34B1; BCS fail
+ *   new.back = old current.back; current.back = new
+ *   new.next = current
+ *   always: oldback.next = new  (guest STA ($39) even if back==0 -> ZP)
+ */
 void FUN_347d(undefined1 param_1)
 
 {
-	undefined1 uVar1;
-	byte *obj;
-	byte *dst;
+	byte *cur;
+	byte *neu;
+	ushort old_back;
 
-	/* Y = object-type index, same as FUN_3420 -> FUN_345d */
 	FUN_345d(param_1);
 	if(DAT_00f7 == 0)
 		return;
-	/* FUN_34b1 returns C: BCS skip link on alloc fail */
-	if(FUN_34b1() == 0) {
-		obj = GUEST_PTR(DAT_003d);
-		dst = _DAT_00f6;
-		/* swap back-link at +0x17/+0x18; write self ptr at +3/+4 */
-		DAT_0039 = CONCAT11((byte)(DAT_0039 >> 8), obj[0x17]);
-		dst[0x17] = (byte)DAT_0039;
-		obj[0x17] = DAT_00f6;
-		uVar1 = obj[0x18];
-		dst[0x18] = uVar1;
-		DAT_0039 = CONCAT11(uVar1, (byte)DAT_0039);
-		obj[0x18] = DAT_00f7;
-		dst[3] = (byte)DAT_003d;
-		GUEST_PTR(DAT_0039)[3] = DAT_00f6;
-		dst[4] = (byte)(DAT_003d >> 8);
-		GUEST_PTR(DAT_0039)[4] = DAT_00f7;
+	if(FUN_34b1() != 0)
 		return;
-	}
+
+	cur = GUEST_PTR(DAT_003d);
+	neu = _DAT_00f6;
+
+	/* Y=$17: splice back word */
+	old_back = (ushort)(cur[0x17] | (cur[0x18] << 8));
+	neu[0x17] = (byte)old_back;
+	neu[0x18] = (byte)(old_back >> 8);
+	DAT_0039 = old_back; /* guest $39/$3A */
+	cur[0x17] = DAT_00f6;
+	cur[0x18] = DAT_00f7;
+
+	/* Y=$03: new.next = current; oldback.next = new */
+	neu[3] = (byte)DAT_003d;
+	neu[4] = (byte)(DAT_003d >> 8);
+	GUEST_PTR(old_back)[3] = DAT_00f6;
+	GUEST_PTR(old_back)[4] = DAT_00f7;
 	return;
 }
 
 
 
-/* Returns 6502 C: SEC=1 pool exhausted, CLC=0 object allocated at _DAT_00f6. */
+/*
+ * FUN_34b1 - alloc free pool slot into $F6 (guest $34B1).
+ * Returns 6502 C: 1=SEC fail (STZ $F7), 0=CLC ok ($F6=slot, DEC $36).
+ *
+ *   LDA $36 / LDY $35F6 / CMP $35F1,Y / BCC -> fail
+ *   scan $37 += $27 (wrap $62C8 -> $4450); free iff (+4)==$FF
+ *     (guest: LDA (+4) / INC A / BNE scan — only $FF falls through)
+ *   fill slot from $35CA defaults; copy template ($F6) mode/type/extents
+ *   decode template bytes until $FF (F0/E0/D0 CTL blocks; bit7=word; else byte)
+ *   on word at +$19: word += $F6 then DEC hi (guest $3A)
+ */
 byte FUN_34b1(void)
 
 {
-	ushort uVar1;
 	ushort tmpl;
-	byte bVar2;
-	byte bVar3;
-	byte bVar4;
-	char cVar5;
-	byte bVar6;
-	bool bVar7;
-	int scans;
-	int decode;
+	ushort cand;
+	ushort walk;
+	byte op;
+	byte hi;
+	byte n;
+	byte y;
 	byte *obj;
 	byte *src;
+	int scans;
+	int decode;
+	int guard;
 
-	/* Guest LDA $35F1,X - threshold in g_ram, not C DAT_35f1 */
-	if(DAT_0036 < g_ram[(ushort)(0x35f1 + DAT_35f6)]) {
-		DAT_00f7 = 0; /* STZ $F7 */
+	/* Guest: CMP $35F1,Y with Y=$35F6 — need free_count >= threshold. */
+	n = g_ram[(ushort)(0x35f1 + DAT_35f6)];
+	if(DAT_0036 < n) {
+		DAT_00f7 = 0;
 		_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
-		return 1; /* SEC - LAB_35c5 */
+		return 1;
 	}
+
 	scans = 0;
-	do {
-		DAT_0037 = DAT_0037 + 0x27;
-		/* wrap scan when lo==$C8 and hi==$62 */
-		if(((byte)DAT_0037 == 0xc8) && ((DAT_0037 >> 8) == 0x62)) {
+	for(;;) {
+		DAT_0037 = (ushort)(DAT_0037 + 0x27);
+		if(((byte)DAT_0037 == 0xc8) && ((DAT_0037 >> 8) == 0x62))
 			DAT_0037 = 0x4450;
-		}
 		if(++scans > 256) {
-			/* Pool full or free-mark corrupt - don't hang the host */
 			DAT_00f7 = 0;
 			_DAT_00f6 = GUEST_PTR(0);
 			return 1;
 		}
-	} while(GUEST_PTR(DAT_0037)[4] != 0xff);
+		cand = DAT_0037;
+		/* INC A / BNE: only +4=$FF is free */
+		if((byte)(g_ram[(ushort)(cand + 4)] + 1) != 0)
+			continue;
+
+		/*
+		 * Phase 0 integrity: a still-linked "free" slot (stale next into
+		 * +4=$FF) must not be recycled — insert would overwrite +3/+4 and
+		 * orphan the old tail (player freeze). Skip and keep scanning.
+		 */
+		walk = GOZ_POOL_BASE;
+		for(guard = 0; guard < 256; guard++) {
+			byte t;
+			ushort nxt;
+
+			if(walk < GOZ_POOL_BASE || walk >= 0x6200)
+				break;
+			t = g_ram[(ushort)(walk + 2)];
+			if(t == 0xff)
+				break;
+			nxt = (ushort)(g_ram[(ushort)(walk + 3)] |
+				(g_ram[(ushort)(walk + 4)] << 8));
+			if(nxt == cand) {
+				fprintf(stderr,
+					"goz 34b1: skip still-linked free @%04X (from %04X)\n",
+					cand, walk);
+				cand = 0;
+				break;
+			}
+			if((byte)(nxt >> 8) == 0)
+				break;
+			if(nxt < GOZ_POOL_BASE || nxt >= 0x6200)
+				break;
+			walk = nxt;
+		}
+		if(cand == 0)
+			continue;
+		break;
+	}
+
 	obj = GUEST_PTR(DAT_0037);
-	/* Template at guest $F6/$F7 (set by FUN_345d) - never trunc host ptr */
 	tmpl = CONCAT11(DAT_00f7, DAT_00f6);
 	src = GUEST_PTR(tmpl);
-	bVar6 = 0x26;
+
+	/* defaults $35CA.. */
+	y = 0x26;
 	do {
-		obj[bVar6] = g_ram[(ushort)(bVar6 + 0x35ca)];
-		bVar6 = bVar6 - 1;
-	} while(-1 < (char)bVar6);
+		obj[y] = g_ram[(ushort)(0x35ca + y)];
+		y = (byte)(y - 1);
+	} while((char)y >= 0);
+
 	obj[5] = src[0];
 	obj[6] = src[1];
 	obj[2] = DAT_35c9;
@@ -5516,75 +5694,94 @@ byte FUN_34b1(void)
 		obj[0x1e] = src[7];
 		DAT_0046 = 8;
 	}
+
 	decode = 0;
-	do {
+	for(;;) {
 		if(++decode > 256) {
-			/* Missing $FF terminator in template - abort alloc */
-			GUEST_PTR(DAT_0037)[4] = 0xff;
+			obj[4] = 0xff;
 			DAT_00f7 = 0;
 			_DAT_00f6 = GUEST_PTR(0);
 			return 1;
 		}
-		while(true) {
-			bVar3 = DAT_0046;
-			bVar2 = DAT_0046 + 1;
-			DAT_0046 = bVar2;
-			bVar6 = src[bVar3];
-			if(bVar6 == 0xff) {
-				_DAT_00f6 = GUEST_PTR(DAT_0037);
-				DAT_00f6 = (byte)DAT_0037;
-				DAT_00f7 = (byte)(DAT_0037 >> 8);
-				DAT_0036 = DAT_0036 - 1;
-						return 0; /* CLC - LAB_35b9 */
-			}
-			bVar4 = bVar6 & 0xf0;
-			if(bVar4 != 0xf0) break;
-			bVar6 = bVar6 & 0xf | 0x80;
-			cVar5 = 3;
-LAB_3572_34b1:
-			obj = GUEST_PTR(DAT_0037);
-			obj[0] = bVar6;
-			bVar6 = 0xf;
+		y = DAT_0046;
+		DAT_0046 = (byte)(DAT_0046 + 1);
+		op = src[y];
+		if(op == 0xff) {
+			_DAT_00f6 = GUEST_PTR(DAT_0037);
+			DAT_00f6 = (byte)DAT_0037;
+			DAT_00f7 = (byte)(DAT_0037 >> 8);
+			DAT_0036 = (byte)(DAT_0036 - 1);
+			return 0;
+		}
+		hi = (byte)(op & 0xf0);
+		if(hi == 0xf0) {
+			/* CTL0 = (op&$0F)|$80; copy 4 bytes to +$0F.. */
+			obj[0] = (byte)((op & 0x0f) | 0x80);
+			n = 3;
+			y = 0x0f;
 			do {
-				uVar1 = (ushort)DAT_0046;
-				DAT_0046 = DAT_0046 + 1;
-				obj[bVar6] = src[uVar1];
-				bVar6 = bVar6 + 1;
-				cVar5 = cVar5 + -1;
-			} while(-1 < cVar5);
+				obj[y] = src[DAT_0046];
+				DAT_0046 = (byte)(DAT_0046 + 1);
+				y = (byte)(y + 1);
+				n = (byte)(n - 1);
+			} while((char)n >= 0);
+			continue;
 		}
-		if(bVar4 == 0xe0) {
-			bVar6 = bVar6 & 0xf | 0x40;
-			cVar5 = 1;
-			goto LAB_3572_34b1;
+		if(hi == 0xe0) {
+			obj[0] = (byte)((op & 0x0f) | 0x40);
+			n = 1;
+			y = 0x0f;
+			do {
+				obj[y] = src[DAT_0046];
+				DAT_0046 = (byte)(DAT_0046 + 1);
+				y = (byte)(y + 1);
+				n = (byte)(n - 1);
+			} while((char)n >= 0);
+			continue;
 		}
-		if(bVar4 == 0xd0) {
-			bVar6 = bVar6 & 0xf;
-			cVar5 = 0;
-			goto LAB_3572_34b1;
+		if(hi == 0xd0) {
+			obj[0] = (byte)(op & 0x0f);
+			n = 0;
+			y = 0x0f;
+			do {
+				obj[y] = src[DAT_0046];
+				DAT_0046 = (byte)(DAT_0046 + 1);
+				y = (byte)(y + 1);
+				n = (byte)(n - 1);
+			} while((char)n >= 0);
+			continue;
 		}
-		obj = GUEST_PTR(DAT_0037);
-		if((bVar6 & 0x80) == 0) {
-			DAT_0046 = bVar3 + 2;
-			obj[bVar6] = src[bVar2];
-		}
-		else {
-			bVar6 = bVar6 & 0x7f;
-			DAT_0047 = src[bVar2];
-			DAT_0046 = bVar3 + 3;
-			obj[(byte)(bVar6 + 1)] = src[(byte)(bVar3 + 2)];
-			obj[bVar6] = DAT_0047;
-			if(bVar6 == 0x19) {
-				bVar7 = CARRY1(obj[0x19], DAT_00f6);
-				obj[0x19] = obj[0x19] + DAT_00f6;
-				obj[0x1a] = (obj[0x1a] + DAT_00f7 + bVar7) - 1;
+		if((op & 0x80) != 0) {
+			/* word store at (op&$7F): lo,hi from template; +$19 reloc */
+			y = (byte)(op & 0x7f);
+			DAT_0047 = src[DAT_0046];
+			DAT_0046 = (byte)(DAT_0046 + 1);
+			obj[(byte)(y + 1)] = src[DAT_0046];
+			DAT_0046 = (byte)(DAT_0046 + 1);
+			obj[y] = DAT_0047;
+			if(y == 0x19) {
+				ushort w = (ushort)(obj[0x19] | (obj[0x1a] << 8));
+				w = (ushort)(w + tmpl);
+				w = (ushort)(w - 0x100); /* guest ADC hi; DEC A */
+				obj[0x19] = (byte)w;
+				obj[0x1a] = (byte)(w >> 8);
 			}
+			continue;
 		}
-	} while(true);
+		/* byte store: dest offset = opcode, value = next template byte */
+		obj[op] = src[DAT_0046];
+		DAT_0046 = (byte)(DAT_0046 + 1);
+	}
 }
 
 
 
+/*
+ * FUN_35f7 - free current object at $3D (guest $35F7).
+ * If $3D == $21/$22, clear that pair and $6B=$C8.
+ * STA $BA=1; PHA next(+3/+4); $F6/$F7=$3D; JSR $362A; PLA -> $3D=next.
+ * Host: also sync _DAT_00f6 (C has a separate host ptr; guest only has ZP).
+ */
 void FUN_35f7(void)
 
 {
@@ -5599,9 +5796,6 @@ void FUN_35f7(void)
 	DAT_00ba = 1;
 	uStack0000 = g_ram[(ushort)(DAT_003d + 3)];
 	uVar1 = g_ram[(ushort)(DAT_003d + 4)];
-	/* Must sync host ptr: FUN_362a unlinks *_DAT_00f6, not DAT_00f6/f7 alone.
-	 * Spawner free after FUN_1b34 left $F6 on the child — unlinking that
-	 * orphaned the dump t$2D chain (frozen mid-screen while still drawn). */
 	DAT_00f6 = (char)DAT_003d;
 	DAT_00f7 = (char)(DAT_003d >> 8);
 	_DAT_00f6 = GUEST_PTR(DAT_003d);
@@ -5614,6 +5808,14 @@ void FUN_35f7(void)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_362a - unlink object at ($F6) (guest $362A).
+ *   back=$39/$3A <- +$17/+18; next=$3B/$3C <- +3/+4
+ *   if next!=0: next[+17/+18]=back
+ *   always: back[+3/+4]=next   (guest writes ($39) even if back==0 -> ZP!)
+ *   (+4)=$FF free mark only — does NOT clear +3
+ *   INC $36; $F6/$F7 <- back (even if 0)
+ */
 void FUN_362a(void)
 
 {
@@ -5621,43 +5823,66 @@ void FUN_362a(void)
 	ushort back;
 	ushort next;
 
-	/* Guest uses ($F6) — resync host ptr from ZP in case a caller only
-	 * wrote DAT_00f6/f7 (FUN_35f7 used to forget _DAT_00f6 after spawn). */
 	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
 	obj = _DAT_00f6;
 
-	/* Guest $362A: back=+$17/+18, next=+$3/+4; rewire neighbors; +4=$FF. */
 	back = (ushort)(obj[0x17] | (obj[0x18] << 8));
 	next = (ushort)(obj[3] | (obj[4] << 8));
 	DAT_0039 = back;
 	DAT_003b = next;
 	DAT_003c = (undefined1)(next >> 8);
 
+	/* Guest: ORA next hi/lo; BEQ skips only the next.back write. */
 	if(next != 0) {
 		GUEST_PTR(next)[0x17] = (byte)back;
 		GUEST_PTR(next)[0x18] = (byte)(back >> 8);
 	}
-	if(back != 0) {
-		GUEST_PTR(back)[3] = (byte)next;
-		GUEST_PTR(back)[4] = (byte)(next >> 8);
-	}
-	obj[3] = 0;
-	obj[4] = 0xff; /* free mark; +3 cleared so walk won't follow $FFxx */
+	/* Guest always STA ($39),Y — match, including back==0 -> g_ram[3..4]. */
+	GUEST_PTR(back)[3] = (byte)next;
+	GUEST_PTR(back)[4] = (byte)(next >> 8);
+
+	/* Free mark: Y=$04 / LDA #$FF / STA ($F6),Y — +3 left intact. */
+	obj[4] = 0xff;
 	DAT_0036 = (byte)(DAT_0036 + 1);
-	/* Continue walk from back (guest); if none, from next. */
-	if(back != 0) {
-		_DAT_00f6 = GUEST_PTR(back);
-		DAT_00f6 = (byte)back;
-		DAT_00f7 = (byte)(back >> 8);
-	} else {
-		_DAT_00f6 = GUEST_PTR(next);
-		DAT_00f6 = (byte)next;
-		DAT_00f7 = (byte)(next >> 8);
-	}
+
+	_DAT_00f6 = GUEST_PTR(back);
+	DAT_00f6 = (byte)back;
+	DAT_00f7 = (byte)(back >> 8);
 	return;
 }
 
 
+
+/*
+ * FUN_366b - advance $3D to next (guest $366B).
+ *   next = (+3/+4); if hi==0: SEC RTS (no advance); else $3D=next, CLC RTS.
+ *
+ * Guest follows ANY hi!=0 next — including the score SCB chain @$14F2
+ * (play-list tail; FUN_12cb walks 10 glyphs). Do NOT treat <$4450 as
+ * stale (that spammed "stuck @14F2 next=150B" every frame).
+ *
+ * Phase 0 heal only when next is an in-pool freed slot (+4=$FF):
+ *   1) live with back==current
+ *   2) live with back==freed next
+ */
+static ushort goz_pool_live_with_back(ushort want_back)
+{
+	ushort b;
+	ushort back;
+
+	for(b = GOZ_POOL_BASE; (ushort)(b + GOZ_OBJ_SIZE) <= 0x6200;
+		b = (ushort)(b + GOZ_OBJ_SIZE)) {
+		if(g_ram[(ushort)(b + 4)] == 0xff)
+			continue; /* free mark on unused slot */
+		if(g_ram[(ushort)(b + 2)] == 0xff)
+			continue;
+		back = (ushort)(g_ram[(ushort)(b + 0x17)] |
+			(g_ram[(ushort)(b + 0x18)] << 8));
+		if(back == want_back)
+			return b;
+	}
+	return 0;
+}
 
 void FUN_366b(void)
 
@@ -5666,56 +5891,59 @@ void FUN_366b(void)
 	byte lo = obj[3];
 	byte hi = obj[4];
 	ushort n;
-	ushort b;
-	ushort back;
+	ushort fix;
 
 	DAT_3688 = lo;
 	DAT_3689 = hi;
-	/* Guest: BEQ stop when next hi==0. */
+	/* Guest: BEQ on next hi -> SEC / RTS (no advance). */
 	if(hi == 0)
 		return;
+
 	n = (ushort)(lo | (hi << 8));
-	/*
-	 * Stale next (OOB, hi=$FF free-mark word, or slot already freed):
-	 * do NOT leave DAT_003d unchanged while update_objects keeps
-	 * iterating — that re-AIs one object up to 256×/frame (player/enemy
-	 * speed spikes) then aborts the rest of the list (player freeze,
-	 * stuck $68 laser). Heal via back-link scan, else stop.
-	 */
-	if(hi == 0xff || n < GOZ_POOL_BASE || n >= 0x6200 ||
+
+	/* Freed pool slot still named as next — repair or stop (don't enter). */
+	if(n >= GOZ_POOL_BASE && n < 0x6200 &&
 		g_ram[(ushort)(n + 4)] == 0xff) {
-		for(b = GOZ_POOL_BASE; (ushort)(b + GOZ_OBJ_SIZE) <= 0x6200;
-			b = (ushort)(b + GOZ_OBJ_SIZE)) {
-			if(g_ram[(ushort)(b + 4)] == 0xff)
-				continue;
-			back = (ushort)(g_ram[(ushort)(b + 0x17)] |
-				(g_ram[(ushort)(b + 0x18)] << 8));
-			if(back == DAT_003d) {
-				obj[3] = (byte)b;
-				obj[4] = (byte)(b >> 8);
-				DAT_3688 = (byte)b;
-				DAT_3689 = (byte)(b >> 8);
-				DAT_003d = b;
-				return;
-			}
+		fix = goz_pool_live_with_back(DAT_003d);
+		if(fix == 0)
+			fix = goz_pool_live_with_back(n);
+		if(fix != 0) {
+			obj[3] = (byte)fix;
+			obj[4] = (byte)(fix >> 8);
+			GUEST_PTR(fix)[0x17] = (byte)DAT_003d;
+			GUEST_PTR(fix)[0x18] = (byte)(DAT_003d >> 8);
+			DAT_3688 = (byte)fix;
+			DAT_3689 = (byte)(fix >> 8);
+			DAT_003d = fix;
+			return;
 		}
+		fprintf(stderr,
+			"goz 366b: stuck @%04X next=%04X (freed slot)\n",
+			DAT_003d, n);
 		return;
 	}
+
 	DAT_003d = n;
 	return;
 }
 
 
 
+/*
+ * FUN_368a - advance $3D to back (guest $368A).
+ *   back=(+$17/+18); if back==0: SEC RTS; else $3D=back, CLC RTS.
+ */
 void FUN_368a(void)
 
 {
-	DAT_3688 = g_ram[(ushort)(DAT_003d + 0x17)];
-	DAT_3689 = g_ram[(ushort)(DAT_003d + 0x18)];
-	if(DAT_3689 != 0 || DAT_3688 != 0) {
-		DAT_003d = CONCAT11(DAT_3689, DAT_3688);
-		return;
-	}
+	byte lo = g_ram[(ushort)(DAT_003d + 0x17)];
+	byte hi = g_ram[(ushort)(DAT_003d + 0x18)];
+
+	DAT_3688 = lo;
+	DAT_3689 = hi;
+	if((byte)(lo | hi) == 0)
+		return; /* SEC */
+	DAT_003d = CONCAT11(hi, lo);
 	return;
 }
 
