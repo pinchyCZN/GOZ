@@ -300,44 +300,49 @@ static void draw_bomb_rects(void)
 	}
 }
 
-/* Draw t$08 spawners (magenta outline) and t$2D hostiles (lime). */
+/* Draw t$08 spawners (magenta) and t$2D hostiles (lime) via live list
+ * walk — not a linear pool scan (orphans with stale type look "frozen"). */
 static void draw_spawner_hostile_rects(void)
 {
 	ushort b;
-	int i, sx, sy;
+	int guard;
+	int sx, sy;
 	ushort x, y;
 	SDL_Rect r;
 	byte t;
 
 	if(!g_renderer)
 		return;
-	for(i = 0; i < 192; i++) {
-		b = (ushort)(0x4450 + i * 0x27);
-		if(b + 0x27 > 0x6200)
+	b = 0x4450;
+	for(guard = 0; guard < 256; guard++) {
+		if(b < 0x4450 || b >= 0x6200)
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
-			continue;
+			break;
 		t = g_ram[(ushort)(b + 2)];
-		if(t != 0x08 && t != 0x2D)
-			continue;
-		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
-		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
-		guest_xy_to_fb(x, y, &sx, &sy);
-		if(t == 0x08) {
-			r.x = sx - 4;
-			r.y = sy - 4;
-			r.w = 8;
-			r.h = 8;
-			SDL_SetRenderDrawColor(g_renderer, 255, 80, 255, 255);
-			SDL_RenderDrawRect(g_renderer, &r);
-		} else {
-			r.x = sx - 3;
-			r.y = sy - 3;
-			r.w = 6;
-			r.h = 6;
-			SDL_SetRenderDrawColor(g_renderer, 120, 255, 80, 255);
-			SDL_RenderFillRect(g_renderer, &r);
+		if(t == 0xff)
+			break;
+		if(t == 0x08 || t == 0x2D) {
+			x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+			y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+			guest_xy_to_fb(x, y, &sx, &sy);
+			if(t == 0x08) {
+				r.x = sx - 4;
+				r.y = sy - 4;
+				r.w = 8;
+				r.h = 8;
+				SDL_SetRenderDrawColor(g_renderer, 255, 80, 255, 255);
+				SDL_RenderDrawRect(g_renderer, &r);
+			} else {
+				r.x = sx - 3;
+				r.y = sy - 3;
+				r.w = 6;
+				r.h = 6;
+				SDL_SetRenderDrawColor(g_renderer, 120, 255, 80, 255);
+				SDL_RenderFillRect(g_renderer, &r);
+			}
 		}
+		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}
 }
 

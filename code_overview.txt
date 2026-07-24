@@ -1199,6 +1199,14 @@ PIN (Phase 0 stress / type 20 cart load):
   Dump +$22 phases ($3E00..$0200) ARE the sine offsets — vel damp removed
   (it froze the rainbow into a rigid slide). Fresh spawns diagonal = parent
   path Y + own $288F. White flash=$11 bomb arm (~1fr); red=$68 B-hold laser.
+2026-07 dump-chain freeze mid-screen:
+  Bounce is |vel| rectifier (not LUT sine) — expected for $288F. Freeze was
+  list walk: FUN_35f7 set DAT_00f6/f7 but not _DAT_00f6; after spawn
+  $F6 still pointed at the child so FUN_362a unlinked the wrong slot and
+  eventually wrote spawner.next=$FFxx, orphaning the dump t$2D chain
+  (pool-scan draw still showed them stuck). Fresh inserts stayed reachable
+  from the head. Fix: sync _DAT_00f6 in FUN_35f7; harden FUN_362a (clear
+  +3, safe back=0); FUN_366b reject OOB/freed next; draw via list walk.
 2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
   Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
   +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -

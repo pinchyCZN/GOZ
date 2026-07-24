@@ -2240,6 +2240,10 @@ void update_objects(void)
 			/* Phase 0: broken next-link - don't hang the host. */
 			return;
 		}
+		/* Freed slots must not run AI (type byte often still set). */
+		if(g_ram[(ushort)(DAT_003d + 4)] == 0xff) {
+			return;
+		}
 		{
 			int ba_n = 0;
 			do {
@@ -5566,8 +5570,12 @@ void FUN_35f7(void)
 	DAT_00ba = 1;
 	uStack0000 = g_ram[(ushort)(DAT_003d + 3)];
 	uVar1 = g_ram[(ushort)(DAT_003d + 4)];
+	/* Must sync host ptr: FUN_362a unlinks *_DAT_00f6, not DAT_00f6/f7 alone.
+	 * Spawner free after FUN_1b34 left $F6 on the child — unlinking that
+	 * orphaned the dump t$2D chain (frozen mid-screen while still drawn). */
 	DAT_00f6 = (char)DAT_003d;
 	DAT_00f7 = (char)(DAT_003d >> 8);
+	_DAT_00f6 = GUEST_PTR(DAT_003d);
 	FUN_362a();
 	DAT_003d = CONCAT11(uVar1, uStack0000);
 	return;
@@ -5580,21 +5588,43 @@ void FUN_35f7(void)
 void FUN_362a(void)
 
 {
-	/* Unlink _DAT_00f6 from list: next at +0x17, prev at +3 */
-	DAT_0039 = *(ushort *)(_DAT_00f6 + 0x17);
-	DAT_003b = *(ushort *)(_DAT_00f6 + 3);
-	DAT_003c = (undefined1)(DAT_003b >> 8);
-	if((DAT_003c != 0) || ((byte)DAT_003b != 0)) {
-		GUEST_PTR(DAT_003b)[0x17] = _DAT_00f6[0x17];
-		GUEST_PTR(DAT_003b)[0x18] = (byte)(DAT_0039 >> 8);
+	byte *obj;
+	ushort back;
+	ushort next;
+
+	/* Guest uses ($F6) — resync host ptr from ZP in case a caller only
+	 * wrote DAT_00f6/f7 (FUN_35f7 used to forget _DAT_00f6 after spawn). */
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
+	obj = _DAT_00f6;
+
+	/* Guest $362A: back=+$17/+18, next=+$3/+4; rewire neighbors; +4=$FF. */
+	back = (ushort)(obj[0x17] | (obj[0x18] << 8));
+	next = (ushort)(obj[3] | (obj[4] << 8));
+	DAT_0039 = back;
+	DAT_003b = next;
+	DAT_003c = (undefined1)(next >> 8);
+
+	if(next != 0) {
+		GUEST_PTR(next)[0x17] = (byte)back;
+		GUEST_PTR(next)[0x18] = (byte)(back >> 8);
 	}
-	GUEST_PTR(DAT_0039)[3] = (byte)DAT_003b;
-	GUEST_PTR(DAT_0039)[4] = DAT_003c;
-	_DAT_00f6[4] = 0xff;
-	DAT_0036 = DAT_0036 + 1;
-	_DAT_00f6 = GUEST_PTR(DAT_0039);
-	DAT_00f6 = (byte)DAT_0039;
-	DAT_00f7 = (byte)(DAT_0039 >> 8);
+	if(back != 0) {
+		GUEST_PTR(back)[3] = (byte)next;
+		GUEST_PTR(back)[4] = (byte)(next >> 8);
+	}
+	obj[3] = 0;
+	obj[4] = 0xff; /* free mark; +3 cleared so walk won't follow $FFxx */
+	DAT_0036 = (byte)(DAT_0036 + 1);
+	/* Continue walk from back (guest); if none, from next. */
+	if(back != 0) {
+		_DAT_00f6 = GUEST_PTR(back);
+		DAT_00f6 = (byte)back;
+		DAT_00f7 = (byte)(back >> 8);
+	} else {
+		_DAT_00f6 = GUEST_PTR(next);
+		DAT_00f6 = (byte)next;
+		DAT_00f7 = (byte)(next >> 8);
+	}
 	return;
 }
 
@@ -5603,11 +5633,23 @@ void FUN_362a(void)
 void FUN_366b(void)
 
 {
-	DAT_3688 = g_ram[(ushort)(DAT_003d + 3)];
-	DAT_3689 = g_ram[(ushort)(DAT_003d + 4)];
-	if(DAT_3689 != 0) {
-		DAT_003d = CONCAT11(DAT_3689, g_ram[(ushort)(DAT_003d + 3)]);
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte lo = obj[3];
+	byte hi = obj[4];
+
+	DAT_3688 = lo;
+	DAT_3689 = hi;
+	/* Guest: BEQ stop when next hi==0. Also refuse free/OOB nexts so a
+	 * stale link cannot jump to $FFxx and skip the hostile chain. */
+	if(hi == 0 || hi == 0xff)
 		return;
+	{
+		ushort n = (ushort)(lo | (hi << 8));
+		if(n < GOZ_POOL_BASE || n >= 0x6200)
+			return;
+		if(g_ram[(ushort)(n + 4)] == 0xff)
+			return; /* next slot already freed — stop; do not process */
+		DAT_003d = n;
 	}
 	return;
 }
