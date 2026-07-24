@@ -203,8 +203,9 @@ static void log_player_xy(ushort pl, int sx, int sy)
 	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
 	if((g_frame & 15) == 0) {
 		fprintf(stderr,
-			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X\n",
-			g_frame, pl, x, y, sx, sy, DAT_fcb0, g_ram[0xc8]);
+			"[frame %u] player@%04X xy=%04X,%04X scr=%d,%d joy=%02X cam=%02X mode=%04X\n",
+			g_frame, pl, x, y, sx, sy, DAT_fcb0, g_ram[0xc8],
+			(unsigned)(g_ram[pl + 5] | (g_ram[pl + 6] << 8)));
 	}
 }
 
@@ -236,7 +237,19 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 	r.y = sy - 4;
 	r.w = 12;
 	r.h = 8;
-	SDL_SetRenderDrawColor(g_renderer, 80, 220, 255, 255);
+	/* Debug: color by SPRIMAGE mode word (+5/+6). */
+	{
+		ushort mode = (ushort)(g_ram[pl + 5] | (g_ram[pl + 6] << 8));
+		Uint8 cr = 80, cg = 220, cb = 255; /* idle $294D cyan */
+		if(mode == 0x2A3A) { /* up */
+			cr = 80; cg = 255; cb = 80;
+		} else if(mode == 0x29BE) { /* down */
+			cr = 255; cg = 180; cb = 40;
+		} else if(mode != 0x294D) {
+			cr = 255; cg = 80; cb = 255; /* unexpected */
+		}
+		SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
+	}
 	SDL_RenderFillRect(g_renderer, &r);
 	SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
 	SDL_RenderDrawRect(g_renderer, &r);

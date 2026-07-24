@@ -1139,6 +1139,11 @@ Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
   level (62==0) Xlo max 8C; Xlo min 06. ai_player_7402 then
   player_dock_clamps_747c when 62!=0 (Y 8A..89, Xmin 8B, exit 8C).
   Y/camera follow 2E69+ still open.
+2026-07 Phase 0 mode word + debug color:
+  ai_player_7402 calls player_apply_tilt_mode_word after clamps.
+  B1 0/1/2 -> GoObj +5/+6 = 294D/2A3A/29BE (guest table 2D6C path).
+  draw_player_rect: cyan idle, green up, orange down, magenta other.
+  stderr log adds mode=XXXX.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

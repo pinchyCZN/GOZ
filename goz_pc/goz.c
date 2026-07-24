@@ -538,6 +538,7 @@ void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
 static void player_level_clamp_x_2e3f(void);
 static void player_dock_clamps_747c(void);
+static void player_apply_tilt_mode_word(void);
 void FUN_2ff4(void);
 void FUN_33d8(void);
 void FUN_3420(undefined1 param_1);
@@ -4142,6 +4143,23 @@ void FUN_2dc1(void)
 }
 
 /*
+ * player_apply_tilt_mode_word - SPRIMAGE +5/+6 from tilt row $B1.
+ * Guest overlay: 0->$294D idle/L/R, 1->$2A3A up, 2->$29BE down.
+ */
+static void player_apply_tilt_mode_word(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort mode = 0x294D;
+
+	if(DAT_00b1 == 1)
+		mode = 0x2A3A;
+	else if(DAT_00b1 == 2)
+		mode = 0x29BE;
+	obj[5] = (byte)mode;
+	obj[6] = (byte)(mode >> 8);
+}
+
+/*
  * player_level_clamp_x_2e3f - guest $2E3F..$2E68.
  * STZ $11; if Xhi!=0 force X=0 then min; if $62==0 clamp Xlo<=$8C;
  * always clamp Xlo>=$06. (Y/camera follow $2E69+ still open.)
@@ -4203,7 +4221,7 @@ static void player_dock_clamps_747c(void)
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
- * Fire/mode/$2E69 camera still open.
+ * Mode word +5/+6 from $B1; fire/camera $2E69+ still open.
  */
 void ai_player_7402(void)
 {
@@ -4217,6 +4235,7 @@ void ai_player_7402(void)
 		return;
 	FUN_2dc1();
 	player_dock_clamps_747c();
+	player_apply_tilt_mode_word();
 }
 
 /*
