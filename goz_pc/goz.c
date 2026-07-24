@@ -592,9 +592,7 @@ void main_loop_frame(void)
 	if(DAT_005a < 0) {
 		DAT_005a = 2;
 	}
-	/* Phase 0: skip cart_script_vm (FUN_1766) - still has guest-ptr edge cases.
-	   Re-enable once stream readers are g_ram-clean. */
-	/* FUN_1766(); */
+	FUN_1766();
 	FUN_190e();
 	update_objects();
 	FUN_12cb();
@@ -2374,6 +2372,7 @@ void FUN_1766(void)
 void cart_script_vm(void)
 
 {
+	int vm_ops = 0;
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
 	// byte *pbVar1; /* Ghidra stack pointer - used by commented BADSPACEBASE */
 	byte bVar2;
@@ -2389,6 +2388,9 @@ void cart_script_vm(void)
 	DAT_35f6 = 1;
 LAB_1794:
 	do {
+		if(++vm_ops > 4096)
+			return;
+
 		while(true) {
 			while(true) {
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
@@ -2426,7 +2428,7 @@ LAB_1794:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
-				(&DAT_0340)[bVar2] = cVar3;
+				g_ram[(ushort)(0x0340 + (ushort)(bVar2))] = (byte)(cVar3);
 				cVar5 = bVar2 + 1;
 			} while(cVar3 != -1);
 			DAT_0028 = 0;
@@ -2510,20 +2512,16 @@ LAB_1821:
 						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
-						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[7] = 200;
+						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
-						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[9] = uVar4;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
-						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
-						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
-						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
+						_DAT_00f6[10] = (byte)((bVar2 & 0x80) != 0);
+						bVar2 = _DAT_00f6[9];
+						_DAT_00f6[9] = bVar2 + 0x9d;
+						_DAT_00f6[10] = _DAT_00f6[10] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
@@ -2681,6 +2679,7 @@ undefined1 FUN_19a5(void)
 void cart_script_vm_19c2(void)
 
 {
+	int vm_ops = 0;
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
 	// byte *pbVar1; /* Ghidra stack pointer - used by commented BADSPACEBASE */
 	byte bVar2;
@@ -2694,6 +2693,9 @@ void cart_script_vm_19c2(void)
 	DAT_0007 = bStack0000;
 LAB_1794:
 	do {
+		if(++vm_ops > 4096)
+			return;
+
 		while(true) {
 			while(true) {
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
@@ -2731,7 +2733,7 @@ LAB_1794:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
-				(&DAT_0340)[bVar2] = cVar3;
+				g_ram[(ushort)(0x0340 + (ushort)(bVar2))] = (byte)(cVar3);
 				cVar5 = bVar2 + 1;
 			} while(cVar3 != -1);
 			DAT_0028 = 0;
@@ -2815,20 +2817,16 @@ LAB_1821:
 						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
-						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[7] = 200;
+						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
-						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[9] = uVar4;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
-						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
-						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
-						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
+						_DAT_00f6[10] = (byte)((bVar2 & 0x80) != 0);
+						bVar2 = _DAT_00f6[9];
+						_DAT_00f6[9] = bVar2 + 0x9d;
+						_DAT_00f6[10] = _DAT_00f6[10] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
@@ -2892,6 +2890,7 @@ LAB_1821:
 void cart_script_vm_19d1(char param_1)
 
 {
+	int vm_ops = 0;
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
 	// byte *pbVar1; /* Ghidra stack pointer - used by commented BADSPACEBASE */
 	byte bVar2;
@@ -2907,6 +2906,9 @@ void cart_script_vm_19d1(char param_1)
 	g_ram[(ushort)(byte)(cStack0000 + 0x8e)] = 1;
 LAB_1794:
 	do {
+		if(++vm_ops > 4096)
+			return;
+
 		while(true) {
 			while(true) {
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
@@ -2944,7 +2946,7 @@ LAB_1794:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
-				(&DAT_0340)[bVar2] = cVar3;
+				g_ram[(ushort)(0x0340 + (ushort)(bVar2))] = (byte)(cVar3);
 				cVar5 = bVar2 + 1;
 			} while(cVar3 != -1);
 			DAT_0028 = 0;
@@ -3028,20 +3030,16 @@ LAB_1821:
 						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
-						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[7] = 200;
+						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
-						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[9] = uVar4;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
-						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
-						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
-						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
+						_DAT_00f6[10] = (byte)((bVar2 & 0x80) != 0);
+						bVar2 = _DAT_00f6[9];
+						_DAT_00f6[9] = bVar2 + 0x9d;
+						_DAT_00f6[10] = _DAT_00f6[10] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
@@ -3105,6 +3103,7 @@ LAB_1821:
 void cart_script_vm_19e5(void)
 
 {
+	int vm_ops = 0;
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
 	// byte *pbVar1; /* Ghidra stack pointer - used by commented BADSPACEBASE */
 	char cVar2;
@@ -3129,6 +3128,9 @@ void cart_script_vm_19e5(void)
 	DAT_00a4 = 0;
 LAB_1794:
 	do {
+		if(++vm_ops > 4096)
+			return;
+
 		while(true) {
 			while(true) {
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
@@ -3166,7 +3168,7 @@ LAB_1794:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar2 = FUN_19a5();
 				bVar5 = sp_a;
-				(&DAT_0340)[bVar5] = cVar2;
+				g_ram[(ushort)(0x0340 + (ushort)(bVar5))] = (byte)(cVar2);
 				cVar4 = bVar5 + 1;
 			} while(cVar2 != -1);
 			DAT_0028 = 0;
@@ -3250,20 +3252,16 @@ LAB_1821:
 						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar5);
 						if(cVar4 != 0) goto LAB_1821;
-						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
-						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[7] = 200;
+						_DAT_00f6[8] = 0;
 						uVar3 = FUN_19a5();
-						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar3;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[9] = uVar3;
 						bVar5 = FUN_19a5();
 						sp_a = bVar5;
-						*(bool *)(_DAT_00f6 + 10) = (bVar5 & 0x80) != 0;
-						bVar5 = g_ram[(ushort)(_DAT_00f6 + 9)];
-						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar5 + 0x9d;
-						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar5);
+						_DAT_00f6[10] = (byte)((bVar5 & 0x80) != 0);
+						bVar5 = _DAT_00f6[9];
+						_DAT_00f6[9] = bVar5 + 0x9d;
+						_DAT_00f6[10] = _DAT_00f6[10] + (0x62 < bVar5);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar5 = sp_a;
 					}
@@ -3327,6 +3325,7 @@ LAB_1821:
 void cart_script_vm_1a04(void)
 
 {
+	int vm_ops = 0;
 	byte sp_a; /* Ghidra register0x22: 6502 SP PHA/PLA slot */
 	// byte *pbVar1; /* Ghidra stack pointer - used by commented BADSPACEBASE */
 	byte bVar2;
@@ -3338,6 +3337,9 @@ void cart_script_vm_1a04(void)
 	g_ram[(ushort)(byte)(DAT_0064 + 0x94)] = uVar4;
 LAB_1794:
 	do {
+		if(++vm_ops > 4096)
+			return;
+
 		while(true) {
 			while(true) {
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x97;
@@ -3375,7 +3377,7 @@ LAB_1794:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 				cVar3 = FUN_19a5();
 				bVar2 = sp_a;
-				(&DAT_0340)[bVar2] = cVar3;
+				g_ram[(ushort)(0x0340 + (ushort)(bVar2))] = (byte)(cVar3);
 				cVar5 = bVar2 + 1;
 			} while(cVar3 != -1);
 			DAT_0028 = 0;
@@ -3459,20 +3461,16 @@ LAB_1821:
 						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
 						if(cVar5 != 0) goto LAB_1821;
-						g_ram[(ushort)(_DAT_00f6 + 7)] = 200;
-						g_ram[(ushort)(_DAT_00f6 + 8)] = 0;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x37;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[7] = 200;
+						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
-						g_ram[(ushort)(_DAT_00f6 + 9)] = uVar4;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x3e;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
+						_DAT_00f6[9] = uVar4;
 						bVar2 = FUN_19a5();
 						sp_a = bVar2;
-						*(bool *)(_DAT_00f6 + 10) = (bVar2 & 0x80) != 0;
-						bVar2 = g_ram[(ushort)(_DAT_00f6 + 9)];
-						g_ram[(ushort)(_DAT_00f6 + 9)] = bVar2 + 0x9d;
-						g_ram[(ushort)(_DAT_00f6 + 10)] = g_ram[(ushort)(_DAT_00f6 + 10)] + (0x62 < bVar2);
+						_DAT_00f6[10] = (byte)((bVar2 & 0x80) != 0);
+						bVar2 = _DAT_00f6[9];
+						_DAT_00f6[9] = bVar2 + 0x9d;
+						_DAT_00f6[10] = _DAT_00f6[10] + (0x62 < bVar2);
 						DAT_0044 = CONCAT11(DAT_00f7, DAT_00f6);
 						bVar2 = sp_a;
 					}
@@ -5192,19 +5190,19 @@ int goz_load_dump(const char *path)
 
 	f = fopen(path, "rb");
 	if(!f) {
-		fprintf(stderr, "goz_load_dump: cannot open %s\n", path);
+		fprintf(stderr, "goz_load_dump: cannot open %s\r\n", path);
 		return -1;
 	}
 	memset(g_ram, 0, sizeof g_ram);
 	n = fread(g_ram, 1, sizeof g_ram, f);
 	fclose(f);
 	if(n < 0x1000) {
-		fprintf(stderr, "goz_load_dump: short read %u from %s\n",
+		fprintf(stderr, "goz_load_dump: short read %u from %s\r\n",
 			(unsigned)n, path);
 		return -1;
 	}
 	goz_sync_from_ram();
-	fprintf(stderr, "goz_load_dump: loaded %u bytes from %s\n",
+	fprintf(stderr, "goz_load_dump: loaded %u bytes from %s\r\n",
 		(unsigned)n, path);
 	return 0;
 }
@@ -5214,6 +5212,8 @@ void goz_sync_from_ram(void)
 	/* ZP bytes used by the frame tick / object walk */
 	DAT_0008 = g_ram[0x08];
 	DAT_000a = g_ram[0x0a];
+	DAT_000b = (char)g_ram[0x0b];
+	DAT_000e = (char)g_ram[0x0e];
 	DAT_0010 = g_ram[0x10];
 	DAT_0013 = g_ram[0x13];
 	DAT_0014 = g_ram[0x14];
@@ -5250,7 +5250,11 @@ void goz_sync_from_ram(void)
 	DAT_fcb0 = g_ram[0xfcb0];
 	DAT_fcb1 = g_ram[0xfcb1];
 
+	DAT_0030 = (ushort)(goz_rd16_lo(0x30) | (goz_rd16_hi(0x30) << 8));
 	DAT_0037 = (ushort)(goz_rd16_lo(0x37) | (goz_rd16_hi(0x37) << 8));
+	DAT_003f = g_ram[0x3f];
+	DAT_0040 = g_ram[0x40];
+	DAT_0044 = (ushort)(goz_rd16_lo(0x44) | (goz_rd16_hi(0x44) << 8));
 	DAT_003d = (ushort)(goz_rd16_lo(0x3d) | (goz_rd16_hi(0x3d) << 8));
 	DAT_0041 = (ushort)(goz_rd16_lo(0x41) | (goz_rd16_hi(0x41) << 8));
 	DAT_0052 = (ushort)(goz_rd16_lo(0x52) | (goz_rd16_hi(0x52) << 8));
@@ -5270,6 +5274,8 @@ void goz_sync_to_ram(void)
 {
 	g_ram[0x08] = DAT_0008;
 	g_ram[0x0a] = DAT_000a;
+	g_ram[0x0b] = (byte)DAT_000b;
+	g_ram[0x0e] = (byte)DAT_000e;
 	g_ram[0x10] = DAT_0010;
 	g_ram[0x13] = DAT_0013;
 	g_ram[0x14] = DAT_0014;
@@ -5308,8 +5314,14 @@ void goz_sync_to_ram(void)
 
 	g_ram[0x3d] = (byte)DAT_003d;
 	g_ram[0x3e] = (byte)(DAT_003d >> 8);
+	g_ram[0x30] = (byte)DAT_0030;
+	g_ram[0x31] = (byte)(DAT_0030 >> 8);
 	g_ram[0x37] = (byte)DAT_0037;
 	g_ram[0x38] = (byte)(DAT_0037 >> 8);
+	g_ram[0x3f] = (byte)DAT_003f;
+	g_ram[0x40] = (byte)DAT_0040;
+	g_ram[0x44] = (byte)DAT_0044;
+	g_ram[0x45] = (byte)(DAT_0044 >> 8);
 	g_ram[0x41] = (byte)DAT_0041;
 	g_ram[0x42] = (byte)(DAT_0041 >> 8);
 	g_ram[0x52] = (byte)DAT_0052;
