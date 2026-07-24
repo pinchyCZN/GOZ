@@ -48,7 +48,8 @@ ushort goz_find_player(void);
  * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
  *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad via FUN_1b02 family @$1B0F:
- * Left +x, Right -x, Up +y, Down -y (+/-1 per call). Clamps ~$748A/$2Exx.
+ * Left +x, Right -x, Up -y, Down +y in game feel (guest stick: Up=+y
+ * but host swaps Up/Down keys because +Y = screen-down). Clamps ~$748A/$2Exx.
  * A/B do not move x/y. +5/+6 = vertical mode word:
  * idle/L/R stay $294D; Up -> $2A3A; Down -> $29BE; release -> $294D.
  * Same in dock and level. A/B leave it unchanged. Targets are RAM data
@@ -86,11 +87,12 @@ ushort goz_find_player(void);
  * hits still AABB but parts/lives safe; knockback mostly -Y (screen-up),
  * not via $1E/$1F. $68=(FCB0^$FF)&3 ($03=none,$02=A,$01=B,$00=A+B).
  * Shield = A ($68=$02) @$71D0: $AE/$BE (-$14/-1/fr; +2 when not A).
- * Weapons = B ($68=$01) @$739A; hold -> t02f1 $90 (laser). Tap -> $12 ROF
- * arms $11 -> shot t$05 + bomb t$07. Hold laser / exhaust / projectiles
- * share death FX via FUN_1f93 (type=$0B, +$1F=3). Exhaust: cart AI JMPs
- * $1F93; laser: JSR @$1FE0. Scenery $2B kill stub $1FC9->$1FFF needs
- * $68=$01 (B held) - bombs after release cannot SEC that path.
+ * Weapons = B ($68=$01) @$739A; hold -> t02f1 $90 (laser beam). Tap/edge
+ * arms $11 -> t$05 bomb ($2F48; AI $7053 X+3 + $2878 fall). Hold laser /
+ * exhaust / projectiles share death FX via FUN_1f93 (type=$0B, +$1F=3).
+ * Exhaust: cart AI JMPs $1F93; laser: JSR @$1FE0. Scenery $2B kill stub
+ * $1FC9->$1FFF needs $68=$01 (B held) - bombs after release cannot SEC
+ * that path.
  * Staged damage ZP $67 via INC @$22CD: 0 full; 1 no shield (A noop);
  * 2 no hold-laser (t02f1 stays $94; tap fire still works). Hit at
  * $67==2 -> death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
@@ -107,7 +109,7 @@ typedef struct GoObj {
 	byte flags0;      /* +0  SPRCTL0 (Suzy); seen $4B/$C5/$61/$71 */
 	byte flags1;      /* +1  SPRCTL1; often $10; death arm |=4 */
 	byte type;        /* +2  SPRCOLL + game type: $01 player; $02-$04 parts;
-	                     $08 spawner; $2D hostile (L1); $07 bomb (AI $6CC8; also FX);
+	                     $08 spawner; $2D hostile (L1); $07 bomb (AI $653F; also FX);
 	                     $66 scroll hazard
 	                     (AI $7716; +27 when FUN_1FFF commits: B+geometry);
 	                     $0B death FX; $A9 list/camera head; $FF end.
@@ -134,7 +136,7 @@ typedef struct GoObj {
 	byte u06;         /* +6  SPRIMAGE hi; idle/L/R=$294D; Up=$2A3A; Down=$29BE */
 	byte x_lo;        /* +7  HPOS - +X = screen-right; Left stick adds */
 	byte x_hi;        /* +8 */
-	byte y_lo;        /* +9  VPOS - +Y = screen-up; Up stick adds */
+	byte y_lo;        /* +9  VPOS - +Y = screen-down; Down stick adds */
 	byte y_hi;        /* +10 */
 	/* CTL1=$10 -> reload_depth=1 + palette on: Suzy reads +$0B..+$16 */
 	byte hsiz_lo;     /* +$0B  SPRHSIZ; player $0100 (scale 1.0) */
@@ -217,7 +219,7 @@ undefined1 DAT_1577;
 byte DAT_00c8;
 char DAT_0729;
 char DAT_00c9;
-byte DAT_00c7; /* spawn param @ child +$24; 0 = laser shot path */
+byte DAT_00c7; /* spawn param @ child +$24; 0 = B-bomb path @$7053 */
 char DAT_072a;
 undefined1 DAT_fdac;
 undefined1 DAT_fdbc;
@@ -527,8 +529,10 @@ void FUN_1b02(byte param_1); /* add signed delta to GoObj X */
 void FUN_1bad(void); /* copy parent xy ($3D) -> child ($F6) */
 void FUN_1b19(byte delta); /* add signed delta to child Y ($F6) */
 void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
-byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 shot */
-byte FUN_3058(void); /* spawn t$07 bomb; +$1F=9 (guest $3058) */
+byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
+byte FUN_3058(void); /* spawn t$07 (scale/FX; not starter B-bomb) */
+void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
+void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
 void FUN_1c6f(byte param_1, byte param_2);
@@ -546,8 +550,11 @@ void FUN_23ba(byte param_1);
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
-void ai_shot_7053(void); /* guest t$05 laser shot AI $7053 */
-void ai_bomb_6cc8(void); /* guest t$07 bomb AI $6CC8 */
+void ai_shot_7053(void); /* guest t$05 B-bomb AI $7053 (X+3 + gravity) */
+void ai_bomb_653f(void); /* guest t$07 bomb AI $653F (Y gravity) */
+void ai_scale_6cc8(void); /* guest t$00 AI $6CC8 (HSIZ/VSIZ pulse) */
+byte FUN_1a0e(void); /* bomb/hostile gate; 0=main 1=alt 2=freed */
+void FUN_1a28(void); /* mark $70,X + set +$1F=1 after hit */
 void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
 void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
 static void player_level_clamp_x_2e3f(void);
@@ -2295,8 +2302,11 @@ void FUN_165f(void)
 	case 0x7053:
 		ai_shot_7053();
 		break;
+	case 0x653F:
+		ai_bomb_653f(); /* t$07 */
+		break;
 	case 0x6CC8:
-		ai_bomb_6cc8();
+		ai_scale_6cc8(); /* t$00 scale pulse — not bomb */
 		break;
 	case 0x71B3:
 		ai_shield_71b3();
@@ -3837,7 +3847,7 @@ void FUN_1b1d(byte delta)
 
 /*
  * FUN_2f48 - spawn typed child near parent. Guest $2F48.
- * Fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05, place, +$24=$C7.
+ * B-fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05 bomb, place, +$24=$C7.
  * Returns 1 if SEC (fail), 0 if CLC (ok).
  */
 // FUN_2f48
@@ -3871,10 +3881,70 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 }
 
 /*
- * ai_shot_7053 - guest t$05 laser shot @$7053.
- * LDA $E5 / BEQ; else JMP $35F7 (free on stage flag).
- * +$24==0: +3 X, then guest JSR $2878 / $276E / $2F88 (collision/FX - open).
- * Despawn on host today: off-screen cull FUN_1662 -> FUN_362a.
+ * FUN_1aba - guest $1ABA. Add 16-bit vel at +$22/+23 into frac at
+ * Y/Y+1 (usually +$20), then add (delta_hi - old_hi_nibble)/16 into
+ * position word at X (9=Y, 7=X). Used by bomb gravity $2878.
+ */
+// FUN_1aba
+void FUN_1aba(byte pos_off, byte frac_off)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte a5 = 0;
+	byte a8;
+	byte a6 = frac_off;
+	byte a7 = (byte)(frac_off + 2); /* +$22 when frac=$20 */
+	byte lo;
+	byte hi;
+	byte old_hi;
+	byte carry;
+	int i;
+
+	a8 = (byte)(obj[frac_off + 1] & 0xF0);
+
+	lo = obj[a7];
+	carry = CARRY1(lo, obj[a6]);
+	obj[a6] = (byte)(lo + obj[a6]);
+
+	hi = obj[a7 + 1];
+	old_hi = obj[a6 + 1];
+	obj[a6 + 1] = (byte)(hi + old_hi + carry);
+
+	/* SEC SBC $A8; then 4x (CMP #$80 / ROR) = signed /16 */
+	hi = (byte)(obj[a6 + 1] - a8);
+	for(i = 0; i < 4; i++) {
+		byte c = (hi >= 0x80) ? 1 : 0;
+		hi = (byte)((c << 7) | (hi >> 1));
+	}
+	if((char)hi < 0)
+		a5 = (byte)(a5 - 1); /* DEC $A5 */
+
+	lo = obj[pos_off];
+	carry = CARRY1(hi, lo);
+	obj[pos_off] = (byte)(hi + lo);
+	obj[pos_off + 1] = (byte)(obj[pos_off + 1] + a5 + carry);
+}
+
+/*
+ * FUN_2878 - guest $2878. Bomb gravity for t$05 AI:
+ *   word +$22/+23 += $0200; then FUN_1aba(pos=Y+9, frac=+$20).
+ */
+// FUN_2878
+void FUN_2878(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort vel = (ushort)(obj[0x22] | (obj[0x23] << 8));
+
+	vel = (ushort)(vel + 0x0200);
+	obj[0x22] = (byte)vel;
+	obj[0x23] = (byte)(vel >> 8);
+	FUN_1aba(9, 0x20);
+}
+
+/*
+ * ai_shot_7053 - guest t$05 B-bomb @$7053 (starter weapon with laser).
+ * LDA $E5 / BEQ; else JMP $35F7.
+ * +$24==0: X+3, FUN_2878 (Y gravity), then $276E/$2F88 (hit/FX - open).
+ * Laser beam is separate: t$02 hold cue (red debug), not this object.
  */
 void ai_shot_7053(void)
 {
@@ -3886,17 +3956,17 @@ void ai_shot_7053(void)
 	}
 	if(obj[0x24] == 0) {
 		FUN_1b02(3);
-		/* Guest continues into $2878/$276E/$2F88 - not ported yet. */
+		FUN_2878();
+		/* Guest then $276E / $2F88 — Phase 0 open */
 	}
 }
 
 /*
  * FUN_3058 - spawn t$07 bomb (guest $3058).
- * Alloc via FUN_3420(Y=7), +$1F=9 life/scale timer, place at parent xy.
- * Guest also JSR $3018 (flags scramble) + $1B59 (Suzy-space place); Phase 0
- * uses FUN_1bad + small +X/+Y like the shot path. Callers in dump: death/FX
- * ($1FD6,$5CC8,$794D,...). Fire path only does t$05 in $2EF2; probes still
- * saw t$07 with B arms - host drops one bomb per successful shot arm.
+ * Alloc via FUN_3420(Y=7), +$1F=9, place at parent xy.
+ * Guest also JSR $3018 (flags) + $1B59 (Suzy-space place); Phase 0 uses
+ * FUN_1bad + small deltas. Dump callers: death/FX ($1FD6,$5CC8,$794D) —
+ * fire path $2EF2 does NOT call this (shot only).
  */
 // FUN_3058
 byte FUN_3058(void)
@@ -3920,14 +3990,100 @@ byte FUN_3058(void)
 }
 
 /*
- * ai_bomb_6cc8 - guest t$07 bomb @$6CC8.
- * DEC +$1F; while >=0 index scale LUTs into HSIZ/VSIZ lo (+$0B/+ $0D):
- *   +$20==0 -> $2FFD,X (player bomb); ==1 -> $3003,X; else $3006/$300F.
- * On wrap $FF..$FD: clear palette slot then RTS; below $FD: FUN_35f7 free.
- * Position arc is NOT in this AI (scale pulse + scroll -1 only). Parabola
- * feel on hardware may be sprite frames / other writers - still open.
+ * FUN_1a0e - guest $1A0E. Gate used by bomb AI $653F (and kin).
+ *   X = type(+2) - $0C; zp $70,X (byte wrap: t$07 -> $6B).
+ *   $70,X==0 -> return 0 (Z set / main path).
+ *   else if +$1F!=0 -> return 1 (alt path).
+ *   else FUN_35f7 + return 2 (freed; guest also PLA PLA to skip AI RTS).
  */
-void ai_bomb_6cc8(void)
+// FUN_1a0e
+byte FUN_1a0e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte slot = (byte)(obj[2] - 0x0C);
+
+	if(g_ram[(byte)(0x70 + slot)] == 0)
+		return 0;
+	if(obj[0x1f] != 0)
+		return 1;
+	FUN_35f7();
+	return 2;
+}
+
+/*
+ * FUN_1a28 - guest $1A28 (after bomb hit SFX). If flags0 bit7 clear:
+ * set $70,X=1 and +$1F=1 for type-12 slot. BMI -> FUN_35f7 path omitted
+ * as fall-into from $1A0E free; call FUN_35f7 if flags0 negative.
+ */
+// FUN_1a28
+void FUN_1a28(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte slot;
+
+	if((obj[0] & 0x80) != 0) {
+		FUN_35f7();
+		return;
+	}
+	slot = (byte)(obj[2] - 0x0C);
+	if(g_ram[(byte)(0x70 + slot)] != 0)
+		return;
+	g_ram[(byte)(0x70 + slot)] = 1;
+	obj[0x1f] = 1;
+}
+
+/*
+ * ai_bomb_653f - guest t$07 bomb AI @$653F (real bomb; not $6CC8).
+ *
+ * Motion ("arc"): no parabola LUT.
+ *   Main ($1A0E==0): miss hit-test -> if ($08&3)==0 then FUN_1afe(+1)
+ *     (Y+1 every 4 frames). World scroll already FUN_1b02($FF) => X-1.
+ *   Hit: SFX $1CAD(4), FUN_1a28, then same as alt (INC $65…).
+ *   Alt ($655F / post-hit): INC $65; if zp $1D!=0 free; if $10 FUN_1afe($FE);
+ *   else fall into $28ED / $21AA / $2F48 — Phase 0 open.
+ */
+void ai_bomb_653f(void)
+{
+	byte gate;
+
+	gate = FUN_1a0e();
+	if(gate == 2)
+		return; /* already freed */
+	if(gate == 0) {
+		/* Main: collision then stepped gravity */
+		if(FUN_2349() != 0) {
+			FUN_1cad(4);
+			FUN_1a28();
+			/* Guest falls into $655F */
+		}
+		else {
+			/* JSR $1FFF kill/damage — not wired; then gravity pulse */
+			if((DAT_0008 & 3) == 0)
+				FUN_1afe(1);
+			return;
+		}
+	}
+
+	/* Alt / post-hit: $655F */
+	DAT_0065 = (char)(DAT_0065 + 1);
+	if((byte)DAT_001d != 0) {
+		FUN_35f7();
+		return;
+	}
+	if((byte)DAT_0010 != 0) {
+		FUN_1afe(0xFE);
+		return;
+	}
+	/* Guest $28ED / $21AA / $2F48 — Phase 0 open */
+}
+
+/*
+ * ai_scale_6cc8 - guest t$00 AI @$6CC8 (was mislabeled as bomb).
+ * DEC +$1F; while >=0 write HSIZ/VSIZ lo from LUTs $2FFD/$3003/$3006+$300F
+ * by +$20; $FF..$FD clear a pen; else FUN_35f7. Scale pulse only.
+ */
+// FUN_6cc8 (AI vector; not a Ghidra FUN_ name in dump)
+void ai_scale_6cc8(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte t;
@@ -3960,7 +4116,6 @@ void ai_bomb_6cc8(void)
 		}
 		return;
 	}
-	/* BMI path: A in $80..$FF after DEC */
 	if(t >= 0xFD) {
 		x = (byte)(t - 0xFD + 0x0F);
 		obj[x] = 0;

@@ -1177,6 +1177,10 @@ PIN (Phase 0 stress / type 20 cart load):
   Draw: sx=x (Suzy +X=right), sy=(H-1)-(y-C8) Y only for SDL Up=up.
   Keys: PC Left->FCB0 RIGHT, PC Right->FCB0 LEFT (guest Left=+X).
   Up/Down keys unchanged. Shots/laser +X = screen-right. No 180 present.
+2026-07 Phase 0 V flip fix (bombs fell "up"):
+  Guest +Y = screen-down (Suzy). Removed draw Y invert; sy = y - C8.
+  PC Up->FCB0 DOWN, PC Down->FCB0 UP (same pattern as L/R swap).
+  Bombs ($2878 +Y) now fall toward bottom; stick Up moves ship up.
 2026-07 Phase 0 bomb t$07 + sin/arc LUTs:
   Type $07 tmpl $6CB7 mode $6D1D AI $6CC8. Alloc guest $3058: FUN_3420(7),
   +$1F=9, place. Dump callers of $3058 are FX/death ($1FD6,$5CC8,$794D) -
@@ -1233,6 +1237,18 @@ PIN (Phase 0 stress / type 20 cart load):
     Plus update_objects scroll FUN_1b02($FF) => X-1 all objects
   No parabola LUT: "arc" = scroll -X + stepped +Y (and scale FX may be
   separate t$00). Spawn $3058: FUN_3420(7), +$1F=9, $3018, $1B59 place.
+2026-07 bomb AI wire-up (FUN_165f):
+  case $653F -> ai_bomb_653f (t$07 gravity); case $6CC8 -> ai_scale_6cc8
+  (t$00; was mislabeled ai_bomb_6cc8). FUN_1a0e / FUN_1a28 added.
+  Gravity still: Y+1 when ($08&3)==0 on main; scroll X-1 elsewhere.
+  Not on B-fire ($2EF2); need real $3058 callers or test spawn to see fall.
+  Tail $28ED/$21AA/$2F48 still open. Gate: dump $6B often nonzero => alt.
+2026-07 B-bomb clarification (user): starter weapons = laser beam + bombs,
+  both on B. Laser = hold beam (t$02 / red debug). Yellow t$05 from $2F48
+  IS the bomb (not a separate "laser shot"). Fall is guest $2878:
+  +$22 += $0200 then $1ABA integrate into Y — was stubbed in ai_shot_7053
+  (only X+3). Wired FUN_2878 + FUN_1aba. t$07/$3058 = other FX/type, not
+  the starter B drop.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

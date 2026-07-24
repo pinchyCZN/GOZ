@@ -85,10 +85,12 @@ static void apply_sdl_joystick(void)
 	byte joy = 0;
 
 	ks = SDL_GetKeyboardState(NULL);
+	/* PC Up/Down swapped vs FCB0: guest +Y is screen-down (Suzy/SDL).
+	 * Physical Up -> JOY_DOWN (Y--) = move toward top of screen. */
 	if(ks[SDL_SCANCODE_UP] || ks[SDL_SCANCODE_W])
-		joy |= JOY_UP;
-	if(ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S])
 		joy |= JOY_DOWN;
+	if(ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S])
+		joy |= JOY_UP;
 	/* PC Left/Right swapped vs FCB0: guest Left=+X (Suzy rightward).
 	 * So physical Left key -> JOY_RIGHT (X--) = move left on screen. */
 	if(ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A])
@@ -224,16 +226,16 @@ static void log_player_xy(ushort pl, int sx, int sy)
 }
 
 /*
- * Guest -> SDL: X as Suzy ( +X = right). Y flipped so Up(+Y) is screen-up.
- * L/R keys are swapped in apply_sdl_joystick to match.
+ * Guest -> SDL: X as Suzy (+X = right). Y unflipped: guest +Y = screen-down
+ * (matches bomb gravity and Suzy). Up/Down keys swapped in apply_sdl_joystick.
  */
 static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 {
 	*sx = (int)(short)x;
-	*sy = (LYNX_H - 1) - ((int)(short)y - (int)g_ram[0xc8]);
+	*sy = (int)(short)y - (int)g_ram[0xc8];
 }
 
-/* Draw active t$05 laser shots (+X = screen-right). */
+/* Draw active t$05 B-bombs (+X = screen-right; Y falls via $2878). */
 static void draw_shot_rects(void)
 {
 	ushort b;
@@ -300,7 +302,7 @@ static void draw_bomb_rects(void)
 
 /*
  * Phase 0 draw: player as a filled rect.
- * X Suzy-like; Y flipped for SDL; VPOS - $C8 for rough screen Y.
+ * X Suzy-like; Y = VPOS - $C8 (guest +Y = screen-down).
  */
 static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 {
