@@ -510,6 +510,7 @@ void FUN_0b7f(void);
 byte FUN_0bdb(byte param_1, undefined1 param_2);
 void FUN_0c4b(void);
 void FUN_0d6c(void);
+static void goz_host_finish_dock_exit_wait(void);
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -569,6 +570,7 @@ void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
+void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
 void ai_death_6744(void); /* guest t$0B death FX AI $6744 */
@@ -639,21 +641,22 @@ byte FUN_42c9(byte param_1);
 
 
 /*
- * main_loop_tick - shared per-frame gameplay loop.
+ * main_loop_tick / main_loop_frame - guest LAB_0515 ($0515).
  *
- * Guest: LAB_0501 / LAB_0515 ($0501). Ghidra inlined this into boot_and_run
- * (FUN_0400), FUN_0dc2, poll_input/FUN_0699 paths, and FUN_1064.
- *
- * Frame: FUN_1766, FUN_190e, update_objects, FUN_12cb, optional stage
- * transition (DAT_0013), FUN_2203, FUN_0b7f, suzy_wait_blit, poll_input.
- * Outer: DAT_0010 delay; on expire DEC DAT_0082 (lives). Returns when
- * lives go negative; caller typically jumps to FUN_0dc2 restart.
+ * Guest frame (dump_level1): INC $08 / $5A; $1766; $190E; $15CC; $12CB;
+ * $13 fade ($052B); $2203; $0B7F; $0576; poll; then $10 ($0551):
+ *   $10==0 -> next frame
+ *   else DEC $10 / BNE next
+ *   else INC $10 / JSR $0954 / STZ $10 / DEC $82 / BMI $0DC2
+ *        else $2F=$84 / $0F53 / load_stage / STZ $13
+ * Script opcode $FF (channel 4) sets $0E=1 and $10=$13 — stop stream and
+ * start that coda. Host SDL must run this inside main_loop_frame (not a
+ * Ghidra outer while); otherwise FF never ends the stage.
  */
 void main_loop_tick(void);
 
 /*
- * main_loop_frame - ONE gameplay frame (inner body of main_loop_tick).
- * Use from the host SDL loop. main_loop_tick() itself runs until lives < 0.
+ * main_loop_frame - ONE gameplay frame. Use from the host SDL loop.
  */
 void main_loop_frame(void)
 {
@@ -668,36 +671,50 @@ void main_loop_frame(void)
 	FUN_12cb();
 	/* Dock parked dump: right-edge sets $85/$1C; wake load like FUN_0f53. */
 	goz_dock_exit_to_stage();
+
+	/* Guest $052B..$0544 */
+	if(DAT_0013 != 0) {
+		if((byte)DAT_0013 == 0x10)
+			FUN_0968(0);
+		DAT_0013 = (char)(DAT_0013 - 1);
+		if(DAT_0013 == 0) {
+			FUN_0954();
+			FUN_0de7();
+			load_stage();
+		}
+	}
+
 	FUN_2203();
 	FUN_0b7f();
 	suzy_wait_blit();
 	poll_input();
+
+	/* Guest $0551..$0570 — $10 coda (death arm / script $FF) */
+	if(DAT_0010 != 0) {
+		DAT_0010 = (char)(DAT_0010 - 1);
+		if(DAT_0010 == 0) {
+			DAT_0010 = 1; /* guest INC $10 before $0954 */
+			FUN_0954();
+			DAT_0010 = 0;
+			DAT_0082 = (char)(DAT_0082 - 1);
+			if(DAT_0082 < 0) {
+				fprintf(stderr, "goz: lives exhausted ($10 path)\r\n");
+			} else {
+				DAT_002f = DAT_0084;
+				g_ram[0x2f] = (byte)DAT_002f;
+				FUN_0f53();
+				load_stage();
+				DAT_0013 = 0;
+			}
+		}
+	}
 }
 
-/* LAB_0501 / LAB_0515 */
+/* LAB_0501 — keep looping frames until lives < 0 (tools / non-SDL). */
 void main_loop_tick(void)
-
 {
-	char cVar;
-
-	cVar = DAT_0010;
-	while(true) {
-		do {
-			DAT_0010 = cVar;
-			main_loop_frame();
-			cVar = DAT_0010;
-		} while((DAT_0010 == 0) || (cVar = DAT_0010 + -1, (char)(DAT_0010 + -1) != 0));
-		FUN_0954();
-		DAT_0010 = 0;
-		DAT_0082 = DAT_0082 + -1;
-		if(DAT_0082 < 0) break;
-		DAT_002f = DAT_0084;
-		FUN_0f53();
-		load_stage();
-		DAT_0013 = 0;
-		cVar = DAT_0010;
-	}
-	return;
+	while(DAT_0082 >= 0)
+		main_loop_frame();
 }
 
 /*
@@ -1506,10 +1523,7 @@ LAB_0cde:
 	g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
-	DAT_009a = 0;
-	do {
-		FUN_0f9d();
-	} while(DAT_0085 == 0);
+	goz_host_finish_dock_exit_wait();
 	FUN_1cad(0xb);
 	FUN_0954();
 	DAT_0013 = 1;
@@ -1531,6 +1545,24 @@ void FUN_0d6c(void)
 	DAT_008a = 0xd4;
 	DAT_008b = 0x39;
 	return;
+}
+
+/*
+ * Guest: STZ $85/$9A; spin FUN_0f9d until dock clamps set $85 (Xlo>=$8C).
+ * That is player input in dock ($62!=0), NOT an IRQ/Mikey flag.
+ * Nested under SDL main_loop_frame this soft-locks: poll_input runs but
+ * apply_sdl_joystick / Present do not. Same class of hang as parked
+ * dump_dock — force the exit latch and continue.
+ */
+static void goz_host_finish_dock_exit_wait(void)
+{
+	DAT_009a = 0;
+	DAT_0085 = 1;
+	DAT_001c = 1;
+	g_ram[0x85] = 1;
+	g_ram[0x1c] = 1;
+	fprintf(stderr,
+		"goz: skip nested dock $85 wait (host; guest flies X>=$8C)\r\n");
 }
 
 
@@ -1728,10 +1760,7 @@ LAB_0e97:
 	g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
-	DAT_009a = 0;
-	do {
-		FUN_0f9d();
-	} while(DAT_0085 == 0);
+	goz_host_finish_dock_exit_wait();
 LAB_0f37:
 	FUN_1cad(0xb);
 	goto LAB_0f3c;
@@ -1764,10 +1793,7 @@ void FUN_0f53(void)
 		g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
 		DAT_001b = 0;
 		DAT_0085 = 0;
-		DAT_009a = 0;
-		do {
-			FUN_0f9d();
-		} while(DAT_0085 == 0);
+		goz_host_finish_dock_exit_wait();
 	}
 	else {
 		DAT_0067 = 0;
@@ -2405,6 +2431,10 @@ void FUN_165f(void)
 	case 0x761F:
 		ai_hostile_761f(); /* t$5F */
 		break;
+	case 0x7BC5:
+	case 0x1750:
+		ai_queue_1750(); /* t$11 queue ship — JMP $1750 */
+		break;
 	case 0x6744:
 		ai_death_6744(); /* t$0B death FX */
 		break;
@@ -2424,7 +2454,13 @@ void FUN_165f(void)
 		ai_part_6f3d(); /* t$06 — INC $65 anti-cull */
 		break;
 	default:
-		/* Hostile / scenery AI not wired yet. */
+		/*
+		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
+		 * is wrong/unrelocated (PC logs have shown $7F5C), still run the
+		 * guest crawl so queue ships are not frozen scenery.
+		 */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x11)
+			ai_queue_1750();
 		break;
 	}
 	return;
@@ -2562,6 +2598,10 @@ void FUN_1766(void)
  * Guest: FUN_1784 ($1784). Fetches bytes via FUN_19a5; opcode 0xFB and
  * siblings mutate guest RAM / spawn / timers. Ghidra cloned the shared
  * LAB_1794 loop into cart_script_vm_19c2/19d1/19e5/1a04 (different prologues).
+ *
+ * Spawn place (guest $1812..$1855): after FUN_3420, BCC writes X=$C8 and
+ * script Y (+$9D). Types $0C..$0F only get an extra FUN_368a first.
+ * Opcode $FC sets $0B then refetches; $0B path walks $10..$1D then back.
  */
 // FUN_1784
 void cart_script_vm(void)
@@ -2673,40 +2713,37 @@ LAB_1794:
 						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
-							// pbVar1 = (byte *)((short)register0x22 + -1);
-							if((bool)uVar4) goto LAB_1821;
-						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
-							;
-						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
+							/* Guest BCS after $366B: no next -> eat params */
+							if(DAT_3689 == 0)
+								goto LAB_1821;
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) &&
+							(0xf < g_ram[(ushort)(DAT_003d + 2)]));
 						FUN_368a();
 					}
 					bVar2 = sp_a;
-					// pbVar1 = (byte *)register0x22;
 					if(bVar2 == 0xb) {
 LAB_1821:
-						// register0x22 = (BADSPACEBASE *)pbVar1;
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1824;
 						FUN_19a5();
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1827;
 						bVar2 = FUN_19a5();
 					}
 					else {
-						cVar5 = 0xf < bVar2;
-						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
+						/*
+						 * Guest $1812: CPY #$10 BCS skip; CPY #$0C BCC skip;
+						 * else FUN_368a — only types $0C..$0F.
+						 * Then JSR $3420 / BCC place (CLC=ok). Ghidra wrongly
+						 * reused "type>$0F" as the BCC and skipped X=$C8/Y
+						 * placement for $66/$2D/$5F/$7C — default Y=$A2,
+						 * false $EC, missing gate t$7C at script Y.
+						 */
+						if(bVar2 < 0x10 && bVar2 >= 0x0c) {
 							sp_a = bVar2;
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != 0) goto LAB_1821;
+						if(DAT_00f7 == 0)
+							goto LAB_1821; /* SEC — alloc fail, eat Y/delay */
 						_DAT_00f6[7] = 200;
 						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
@@ -2991,40 +3028,37 @@ LAB_1794:
 						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
-							// pbVar1 = (byte *)((short)register0x22 + -1);
-							if((bool)uVar4) goto LAB_1821;
-						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
-							;
-						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
+							/* Guest BCS after $366B: no next -> eat params */
+							if(DAT_3689 == 0)
+								goto LAB_1821;
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) &&
+							(0xf < g_ram[(ushort)(DAT_003d + 2)]));
 						FUN_368a();
 					}
 					bVar2 = sp_a;
-					// pbVar1 = (byte *)register0x22;
 					if(bVar2 == 0xb) {
 LAB_1821:
-						// register0x22 = (BADSPACEBASE *)pbVar1;
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1824;
 						FUN_19a5();
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1827;
 						bVar2 = FUN_19a5();
 					}
 					else {
-						cVar5 = 0xf < bVar2;
-						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
+						/*
+						 * Guest $1812: CPY #$10 BCS skip; CPY #$0C BCC skip;
+						 * else FUN_368a — only types $0C..$0F.
+						 * Then JSR $3420 / BCC place (CLC=ok). Ghidra wrongly
+						 * reused "type>$0F" as the BCC and skipped X=$C8/Y
+						 * placement for $66/$2D/$5F/$7C — default Y=$A2,
+						 * false $EC, missing gate t$7C at script Y.
+						 */
+						if(bVar2 < 0x10 && bVar2 >= 0x0c) {
 							sp_a = bVar2;
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != 0) goto LAB_1821;
+						if(DAT_00f7 == 0)
+							goto LAB_1821; /* SEC — alloc fail, eat Y/delay */
 						_DAT_00f6[7] = 200;
 						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
@@ -3204,40 +3238,37 @@ LAB_1794:
 						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
-							// pbVar1 = (byte *)((short)register0x22 + -1);
-							if((bool)uVar4) goto LAB_1821;
-						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
-							;
-						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
+							/* Guest BCS after $366B: no next -> eat params */
+							if(DAT_3689 == 0)
+								goto LAB_1821;
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) &&
+							(0xf < g_ram[(ushort)(DAT_003d + 2)]));
 						FUN_368a();
 					}
 					bVar2 = sp_a;
-					// pbVar1 = (byte *)register0x22;
 					if(bVar2 == 0xb) {
 LAB_1821:
-						// register0x22 = (BADSPACEBASE *)pbVar1;
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1824;
 						FUN_19a5();
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1827;
 						bVar2 = FUN_19a5();
 					}
 					else {
-						cVar5 = 0xf < bVar2;
-						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
+						/*
+						 * Guest $1812: CPY #$10 BCS skip; CPY #$0C BCC skip;
+						 * else FUN_368a — only types $0C..$0F.
+						 * Then JSR $3420 / BCC place (CLC=ok). Ghidra wrongly
+						 * reused "type>$0F" as the BCC and skipped X=$C8/Y
+						 * placement for $66/$2D/$5F/$7C — default Y=$A2,
+						 * false $EC, missing gate t$7C at script Y.
+						 */
+						if(bVar2 < 0x10 && bVar2 >= 0x0c) {
 							sp_a = bVar2;
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != 0) goto LAB_1821;
+						if(DAT_00f7 == 0)
+							goto LAB_1821; /* SEC — alloc fail, eat Y/delay */
 						_DAT_00f6[7] = 200;
 						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
@@ -3426,40 +3457,33 @@ LAB_1794:
 						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
-							// pbVar1 = (byte *)((short)register0x22 + -1);
-							if((bool)uVar3) goto LAB_1821;
-						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar3 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
-							;
-						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
+							/* Guest BCS after $366B: no next -> eat params */
+							if(DAT_3689 == 0)
+								goto LAB_1821;
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) &&
+							(0xf < g_ram[(ushort)(DAT_003d + 2)]));
 						FUN_368a();
 					}
 					bVar5 = sp_a;
-					// pbVar1 = (byte *)register0x22;
 					if(bVar5 == 0xb) {
 LAB_1821:
-						// register0x22 = (BADSPACEBASE *)pbVar1;
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1824;
 						FUN_19a5();
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1827;
 						bVar5 = FUN_19a5();
 					}
 					else {
-						cVar4 = 0xf < bVar5;
-						if((!(bool)cVar4) && (cVar4 = 0xb < bVar5, (bool)cVar4)) {
+						/*
+						 * Guest $1812: types $0C..$0F get FUN_368a; then
+						 * JSR $3420 / BCC place (see cart_script_vm note).
+						 */
+						if(bVar5 < 0x10 && bVar5 >= 0x0c) {
 							sp_a = bVar5;
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar5 = sp_a;
 						}
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar5);
-						if(cVar4 != 0) goto LAB_1821;
+						if(DAT_00f7 == 0)
+							goto LAB_1821;
 						_DAT_00f6[7] = 200;
 						_DAT_00f6[8] = 0;
 						uVar3 = FUN_19a5();
@@ -3635,40 +3659,37 @@ LAB_1794:
 						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 						FUN_2ff4();
 						do {
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0xee;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
 							FUN_366b();
-							// pbVar1 = (byte *)((short)register0x22 + -1);
-							if((bool)uVar4) goto LAB_1821;
-						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) && (uVar4 = 1, 0xf < g_ram[(ushort)(DAT_003d + 2)]))
-							;
-						// g_ram[(ushort)((short)register0x22 + -2)] = 0xff;
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x17;
+							/* Guest BCS after $366B: no next -> eat params */
+							if(DAT_3689 == 0)
+								goto LAB_1821;
+						} while((g_ram[(ushort)(DAT_003d + 2)] < 0x1e) &&
+							(0xf < g_ram[(ushort)(DAT_003d + 2)]));
 						FUN_368a();
 					}
 					bVar2 = sp_a;
-					// pbVar1 = (byte *)register0x22;
 					if(bVar2 == 0xb) {
 LAB_1821:
-						// register0x22 = (BADSPACEBASE *)pbVar1;
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1824;
 						FUN_19a5();
-						// *(undefined2 *)((short)register0x22 + -1) = 0x1827;
 						bVar2 = FUN_19a5();
 					}
 					else {
-						cVar5 = 0xf < bVar2;
-						if((!(bool)cVar5) && (cVar5 = 0xb < bVar2, (bool)cVar5)) {
+						/*
+						 * Guest $1812: CPY #$10 BCS skip; CPY #$0C BCC skip;
+						 * else FUN_368a — only types $0C..$0F.
+						 * Then JSR $3420 / BCC place (CLC=ok). Ghidra wrongly
+						 * reused "type>$0F" as the BCC and skipped X=$C8/Y
+						 * placement for $66/$2D/$5F/$7C — default Y=$A2,
+						 * false $EC, missing gate t$7C at script Y.
+						 */
+						if(bVar2 < 0x10 && bVar2 >= 0x0c) {
 							sp_a = bVar2;
-							// g_ram[(ushort)((short)register0x22 + -2)] = 0x1b;
-							// g_ram[(ushort)((short)register0x22 + -1)] = 0x18;
 							FUN_368a();
 							bVar2 = sp_a;
 						}
-						// g_ram[(ushort)((short)register0x22 + -1)] = 0x1f;
-						// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 						FUN_3420(bVar2);
-						if(cVar5 != 0) goto LAB_1821;
+						if(DAT_00f7 == 0)
+							goto LAB_1821; /* SEC — alloc fail, eat Y/delay */
 						_DAT_00f6[7] = 200;
 						_DAT_00f6[8] = 0;
 						uVar4 = FUN_19a5();
@@ -4646,6 +4667,23 @@ void ai_hostile_761f(void)
 	FUN_2289();
 	FUN_1fc9(0x10);
 	obj[0x1c] = 0x30;
+}
+
+/*
+ * ai_queue_1750 - guest @$1750 (t$11 AI via template $7BC5 JMP).
+ *   if $62!=0 or ($0A&4) or ($0382&1): RTS
+ *   else LDA #1 / JMP $1B02  — cancel half of the listwalk X-1 scroll
+ *   so queue ships crawl at ~1px/2 frames (notes: dx=-1 idle crawl).
+ */
+void ai_queue_1750(void)
+{
+	if(DAT_0062 != 0)
+		return;
+	if((DAT_000a & 4) != 0)
+		return;
+	if((g_ram[0x0382] & 1) != 0)
+		return;
+	FUN_1b02(1);
 }
 
 /*
