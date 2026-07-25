@@ -365,74 +365,41 @@ static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 	*sy = (int)(short)y - (int)g_ram[0xc8];
 }
 
-/* Draw t$05 bomb drops (yellow): B-fire spawn, arcs via AI $7053 / $2878. */
-static void draw_bomb_rects(void)
+/*
+ * Debug rect from SPRHSIZ/SPRVSIZ 8.8 ($0100 = scale 1.0).
+ * ~8px per 1.0 unit; clamp so nothing exceeds 1/4 Lynx width (extents
+ * were covering the whole dock screen).
+ */
+static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
 {
-	ushort b;
-	int i, sx, sy;
-	ushort x, y;
-	SDL_Rect r;
+	int hs = (int)(g_ram[(ushort)(b + 0x0b)] | (g_ram[(ushort)(b + 0x0c)] << 8));
+	int vs = (int)(g_ram[(ushort)(b + 0x0d)] | (g_ram[(ushort)(b + 0x0e)] << 8));
+	int w = (hs + 0x80) >> 8; /* round 8.8 -> int scale */
+	int h = (vs + 0x80) >> 8;
+	int max_w = LYNX_W / 4;
 
-	if(!g_renderer)
-		return;
-	for(i = 0; i < 256; i++) {
-		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
-		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
-			break;
-		if(g_ram[(ushort)(b + 4)] == 0xff)
-			continue;
-		if(g_ram[(ushort)(b + 2)] != 0x05)
-			continue;
-		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
-		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
-		guest_xy_to_fb(x, y, &sx, &sy);
-		r.x = sx - 2;
-		r.y = sy - 1;
-		r.w = 6;
-		r.h = 3;
-		SDL_SetRenderDrawColor(g_renderer, 255, 240, 80, 255);
-		SDL_RenderFillRect(g_renderer, &r);
-	}
+	if(w < 1)
+		w = 1;
+	if(h < 1)
+		h = 1;
+	w *= 8;
+	h *= 8;
+	if(w > max_w)
+		w = max_w;
+	if(h > max_w)
+		h = max_w;
+	r->x = sx - w / 2;
+	r->y = sy - h / 2;
+	r->w = w;
+	r->h = h;
 }
 
-/* Draw t$07 explosion FX (orange): kill spawn via FUN_3058; scale pulse +$0B. */
-static void draw_explosion_rects(void)
-{
-	ushort b;
-	int i, sx, sy, rad;
-	ushort x, y;
-	SDL_Rect r;
-	byte hs;
-
-	if(!g_renderer)
-		return;
-	for(i = 0; i < 256; i++) {
-		b = (ushort)(GOZ_POOL_BASE + i * GOZ_OBJ_SIZE);
-		if(b + GOZ_OBJ_SIZE > GOZ_POOL_END)
-			break;
-		if(g_ram[(ushort)(b + 4)] == 0xff)
-			continue;
-		if(g_ram[(ushort)(b + 2)] != 0x07)
-			continue;
-		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
-		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
-		guest_xy_to_fb(x, y, &sx, &sy);
-		hs = g_ram[b + 0x0b];
-		rad = 2 + (int)(hs >> 5);
-		if(rad > 8)
-			rad = 8;
-		r.x = sx - rad;
-		r.y = sy - rad;
-		r.w = rad * 2;
-		r.h = rad * 2;
-		SDL_SetRenderDrawColor(g_renderer, 255, 120, 40, 255);
-		SDL_RenderFillRect(g_renderer, &r);
-	}
-}
-
-/* Draw t$08 spawners (magenta), t$2D hostiles (lime), t$0B death FX
- * (white) via live list walk — not a linear pool scan. */
-static void draw_spawner_hostile_rects(void)
+/*
+ * Draw every live list object (except player t$01 — draw_player_rect).
+ * Known colors; everything else blue. Size from HSIZ/VSIZ (clamped).
+ * Solo BASE ship is t$66 (was invisible before — drawer only knew 08/2D/0B).
+ */
+static void draw_live_object_rects(void)
 {
 	ushort b;
 	int guard;
@@ -440,6 +407,8 @@ static void draw_spawner_hostile_rects(void)
 	ushort x, y;
 	SDL_Rect r;
 	byte t;
+	Uint8 cr, cg, cb;
+	int outline_only;
 
 	if(!g_renderer)
 		return;
@@ -452,33 +421,39 @@ static void draw_spawner_hostile_rects(void)
 		t = g_ram[(ushort)(b + 2)];
 		if(t == 0xff)
 			break;
-		if(t == 0x08 || t == 0x2D || t == 0x0B) {
-			x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
-			y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
-			guest_xy_to_fb(x, y, &sx, &sy);
-			if(t == 0x08) {
-				r.x = sx - 4;
-				r.y = sy - 4;
-				r.w = 8;
-				r.h = 8;
-				SDL_SetRenderDrawColor(g_renderer, 255, 80, 255, 255);
-				SDL_RenderDrawRect(g_renderer, &r);
-			} else if(t == 0x0B) {
-				r.x = sx - 4;
-				r.y = sy - 4;
-				r.w = 8;
-				r.h = 8;
-				SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
-				SDL_RenderFillRect(g_renderer, &r);
-			} else {
-				r.x = sx - 3;
-				r.y = sy - 3;
-				r.w = 6;
-				r.h = 6;
-				SDL_SetRenderDrawColor(g_renderer, 120, 255, 80, 255);
-				SDL_RenderFillRect(g_renderer, &r);
-			}
+		/* Player + attached parts drawn elsewhere / skip clutter */
+		if(t == 0x01 || t == 0x02 || t == 0x03 || t == 0x04 || t == 0x06)
+			goto next;
+		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+		guest_xy_to_fb(x, y, &sx, &sy);
+		/* Cull obvious off-screen (signed guest xy after cam) */
+		if(sx < -80 || sx > 240 || sy < -80 || sy > 180)
+			goto next;
+		obj_debug_rect(b, sx, sy, &r);
+		outline_only = 0;
+		switch(t) {
+		case 0x05: /* bomb */
+			cr = 255; cg = 240; cb = 80; break;
+		case 0x07: /* explosion */
+			cr = 255; cg = 120; cb = 40; break;
+		case 0x08: /* spawner */
+			cr = 255; cg = 80; cb = 255; outline_only = 1; break;
+		case 0x0B: /* death FX */
+			cr = 255; cg = 255; cb = 255; break;
+		case 0x2D: /* BASE sine-chain */
+			cr = 120; cg = 255; cb = 80; break;
+		case 0x66: /* BASE solo ship / pipe hazard */
+			cr = 80; cg = 160; cb = 255; break;
+		default: /* unknown — blue */
+			cr = 40; cg = 90; cb = 255; break;
 		}
+		SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
+		if(outline_only)
+			SDL_RenderDrawRect(g_renderer, &r);
+		else
+			SDL_RenderFillRect(g_renderer, &r);
+	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}
 }
@@ -664,9 +639,7 @@ void main_loop(void)
 			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
 			SDL_RenderClear(g_renderer);
 			draw_player_rect(pl, &sx, &sy);
-			draw_bomb_rects();       /* t$05 yellow */
-			draw_explosion_rects();  /* t$07 orange */
-			draw_spawner_hostile_rects();
+			draw_live_object_rects();
 			SDL_RenderPresent(g_renderer);
 			if(!paused)
 				log_player_xy(pl, sx, sy);
