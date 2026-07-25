@@ -1458,6 +1458,38 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   rows for t$08/2D/5F/66/7C/05/0B (xy/mode/flags/hs/vs/ext/+1F/ai).
   $1FFF events: HIT, LASER_LOCK, EC (1/8), miss (1/40). Cap 12k lines.
   Diff vs goz_pc for movement + laser band.
+  PC mirror: goz_pc/goz_compare_log.h (GOZ_COMPARE_LOG=1) ->
+  B:\goz_pc_base_compare_log.txt same snap/$1FFF tags. Set macro 0 to
+  stub all compare fns (call sites stay; no orphans).
+
+2026-07 BASE log diff -> script spawn place bug (fixed):
+  Gear: cam floor $9D, EC=0, t$7C scrolls in twice (script `fc 7c 32 32`
+  @$753E/@$7602); hostiles Y=$C5 from stream. PC: EC~15k, no t$7C,
+  hostiles stuck at default Y=$A2 ($35CA), cam wanders.
+  Cause: Ghidra mapped guest `JSR $3420 / BCC place` to `if(type>$0F)
+  skip place` in all five LAB_1794 clones. Types >=$10 still alloc but
+  never got X=$C8 / Y=script+$9D — wrong extents -> $EC; FC gate t$7C
+  never lived at script Y. Fixed: place on DAT_00f7!=0; $0C..$0F-only
+  extra $368A; FC walk BCS via DAT_3689==0 after $366B.
+
+2026-07 stage-end $10 + t$11 AI (done):
+  Guest frame @$0551: $10 countdown after poll; on expire DEC $82 /
+  $0F53 / load_stage. Script FF sets $0E+$10=$13. PC SDL only ran
+  main_loop_frame without that coda — stream could stop but stage never
+  reloaded (endless spawners). Ported $13 fade + $10 path into
+  main_loop_frame. t$11 AI @$7BC5 JMP $1750: every-other-frame X+1 to
+  half-cancel listwalk X-1 (queue crawl). Wired case + type-$11 default
+  fallback (runtime AI word has been $7F5C in logs). $EC flood: many
+  hits are Y<$9D (guest also sets $EC there); not a fresh 11A3 bug.
+  Compare snaps now log $0E/$10.
+
+2026-07 FUN_0f53 $85 soft-lock (fixed):
+  Log showed $0E=1 $10 counting down then hang in FUN_0f53
+  `while(DAT_0085==0) FUN_0f9d()`. $85 is NOT IRQ — dock clamps
+  @$74AA set it when $62!=0 and player Xlo>=$8C (fly to tube exit).
+  FUN_0f53/0d79 loads dock then waits for that latch. Nested under SDL
+  the wait never sees fresh joy/render (same as dump_dock). Host now
+  goz_host_finish_dock_exit_wait() forces $85/$1C and continues.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
