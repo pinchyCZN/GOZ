@@ -1453,6 +1453,12 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   AABB tables. Confirm on retail before changing 1FFF. t$7C AI still
   stub (tiny $1C55 only).
 
+2026-07 Gear BASE compare probe (goz_debug.cpp):
+  Log B:\goz_base_compare_log.txt — snap ~0.5s while $2F=$04; compact
+  rows for t$08/2D/5F/66/7C/05/0B (xy/mode/flags/hs/vs/ext/+1F/ai).
+  $1FFF events: HIT, LASER_LOCK, EC (1/8), miss (1/40). Cap 12k lines.
+  Diff vs goz_pc for movement + laser band.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
