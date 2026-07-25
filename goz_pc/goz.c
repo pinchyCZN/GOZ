@@ -113,7 +113,7 @@ ushort goz_find_player(void);
  * Staged damage ZP $67 via INC @$22CD: 0 full; 1 no shield (A noop);
  * 2 no hold-laser (t02f1 stays $94; tap fire still works). Hit at
  * $67==2 -> death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
- * Main loop: DEC $10 -> DEC $82 @$0560 -> FUN_0f53 + load_stage reload
+ * Main loop: DEC $10 -> DEC $82 @$0560 -> FUN_0f53 dock stay; fly-out load
  * (BMI -> game over). Stage-up JSR $217Cx3 -> $24A8 then ADC knock tables
  * into $1E/$1F; frame @$2E11 applies via FUN_1b02/1afe. Soft bump same
  * ($1F often -4). Idle/A+B: no shield. level1/dock dumps.
@@ -571,6 +571,8 @@ void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
+void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
+void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
 void ai_death_6744(void); /* guest t$0B death FX AI $6744 */
@@ -587,7 +589,7 @@ void FUN_2269(byte param_1); /* BCD add A -> $32..$35 (combat); gated $6F.7 */
 void FUN_2326(void);
 byte FUN_2349(void); /* returns 6502 C: SEC=hit, CLC=miss */
 void FUN_2385(void);
-void FUN_23a1(void);
+byte FUN_23a1(void); /* follow ($F6)+3/+4; 0=CLC ok, 1=SEC null */
 void FUN_23b6(byte param_1);
 void FUN_23ba(byte param_1);
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
@@ -606,7 +608,9 @@ static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
 static void player_apply_tilt_mode_word(void);
+static void player_refresh_hitbox_2f20(void);
 static void part_shield_recharge_719a(void);
+static void goz_portal_enter_from_sign(byte *sign);
 byte FUN_21aa(void); /* fire ROF arm; C=1 if armed */
 void FUN_2ff4(void);
 void FUN_33d8(void);
@@ -641,6 +645,22 @@ byte FUN_42c9(byte param_1);
 
 
 /*
+ * Next password-table stage after `cur` (skip $BBBB unset slots).
+ * Host heuristic until guest next-stage write is found; BASE $04 -> ZORT $06.
+ */
+static byte goz_next_playable_stage(byte cur)
+{
+	byte i;
+
+	for(i = (byte)(cur + 1); i < 58; i++) {
+		ushort p = (ushort)(0x0fc6 + ((ushort)i << 1));
+		if(g_ram[p] != 0xbb || g_ram[(ushort)(p + 1)] != 0xbb)
+			return i;
+	}
+	return cur;
+}
+
+/*
  * main_loop_tick / main_loop_frame - guest LAB_0515 ($0515).
  *
  * Guest frame (dump_level1): INC $08 / $5A; $1766; $190E; $15CC; $12CB;
@@ -648,10 +668,11 @@ byte FUN_42c9(byte param_1);
  *   $10==0 -> next frame
  *   else DEC $10 / BNE next
  *   else INC $10 / JSR $0954 / STZ $10 / DEC $82 / BMI $0DC2
- *        else $2F=$84 / $0F53 / load_stage / STZ $13
- * Script opcode $FF (channel 4) sets $0E=1 and $10=$13 — stop stream and
- * start that coda. Host SDL must run this inside main_loop_frame (not a
- * Ghidra outer while); otherwise FF never ends the stage.
+ *        else $2F=$84 / $0F53 / $07C3 / STZ $13
+ * Guest $0F53 nests wait-for-$85 then epilogue+$07C3. Host cannot nest
+ * that under SDL — FUN_0f53 enters dock and returns with $62=1; fly-out
+ * is goz_dock_exit_to_stage() (same epilogue + load_stage($87)).
+ * Script $FF sets $0E=1 and $10=$13 — stop stream and start that coda.
  */
 void main_loop_tick(void);
 
@@ -669,18 +690,37 @@ void main_loop_frame(void)
 	FUN_190e();
 	update_objects();
 	FUN_12cb();
-	/* Dock parked dump: right-edge sets $85/$1C; wake load like FUN_0f53. */
+	/* Dock: X>=$8C sets $85/$1C; finish guest $0F53 epilogue + load. */
 	goz_dock_exit_to_stage();
 
-	/* Guest $052B..$0544 */
+	/* Guest $052B..$0544 — $13 fade (portal touch sets $13=$12, $1B=1) */
 	if(DAT_0013 != 0) {
 		if((byte)DAT_0013 == 0x10)
 			FUN_0968(0);
 		DAT_0013 = (char)(DAT_0013 - 1);
 		if(DAT_0013 == 0) {
 			FUN_0954();
-			FUN_0de7();
-			load_stage();
+			if(DAT_001b != 0) {
+				/*
+				 * Portal (t$09): guest JSR $0DE7 nests dock $85-wait.
+				 * Host: FUN_0f53 dock-stay. $2F already from sign+$20;
+				 * $0D79 copies it to $87 for fly-out.
+				 */
+				byte dest = DAT_002f;
+				FUN_0f53();
+				if(DAT_0087 == 0 && dest == 0) {
+					byte n = goz_next_playable_stage((byte)DAT_0084);
+					DAT_0087 = n;
+					DAT_0084 = (char)n;
+					g_ram[0x87] = n;
+					g_ram[0x84] = n;
+				}
+				DAT_001b = 0;
+				DAT_0013 = 0;
+			} else {
+				FUN_0de7();
+				load_stage();
+			}
 		}
 	}
 
@@ -691,20 +731,42 @@ void main_loop_frame(void)
 
 	/* Guest $0551..$0570 — $10 coda (death arm / script $FF) */
 	if(DAT_0010 != 0) {
-		DAT_0010 = (char)(DAT_0010 - 1);
-		if(DAT_0010 == 0) {
-			DAT_0010 = 1; /* guest INC $10 before $0954 */
-			FUN_0954();
+		/*
+		 * Host stays in main_loop while docked; guest is nested in $0F53
+		 * wait. Dock stream $FF must not re-enter FUN_0f53 / burn lives /
+		 * cascade $87 (seen: 04→06→07→08 with no fly-out).
+		 */
+		if(DAT_0062 != 0) {
 			DAT_0010 = 0;
-			DAT_0082 = (char)(DAT_0082 - 1);
-			if(DAT_0082 < 0) {
-				fprintf(stderr, "goz: lives exhausted ($10 path)\r\n");
-			} else {
-				DAT_002f = DAT_0084;
-				g_ram[0x2f] = (byte)DAT_002f;
-				FUN_0f53();
-				load_stage();
-				DAT_0013 = 0;
+			DAT_000e = 0;
+			g_ram[0x10] = 0;
+			g_ram[0x0e] = 0;
+		} else {
+			DAT_0010 = (char)(DAT_0010 - 1);
+			if(DAT_0010 == 0) {
+				DAT_0010 = 1; /* guest INC $10 before $0954 */
+				FUN_0954();
+				DAT_0010 = 0;
+				DAT_0082 = (char)(DAT_0082 - 1);
+				if(DAT_0082 >= 0) {
+					byte stage_clear = (byte)DAT_000e;
+
+					DAT_002f = DAT_0084;
+					g_ram[0x2f] = (byte)DAT_002f;
+					FUN_0f53();
+					/*
+					 * Script $FF ($0E!=0): fly-out loads next playable.
+					 * Death coda leaves $0E=0 so $87 stays retry stage.
+					 */
+					if(stage_clear) {
+						byte n = goz_next_playable_stage(DAT_0087);
+						DAT_0087 = n;
+						DAT_0084 = (char)n;
+						g_ram[0x87] = n;
+						g_ram[0x84] = n;
+					}
+					DAT_0013 = 0;
+				}
 			}
 		}
 	}
@@ -1144,6 +1206,15 @@ void load_stage(void)
 		g_ram[(ushort)(byte)(cVar1 + 6)] = 0;
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
+	/*
+	 * Guest STZ $06..$2C. Mirror C shadows so frame-end goz_sync_to_ram
+	 * cannot restore a stale $0E=1 (script $FF) and block a real reload.
+	 */
+	DAT_000e = 0;
+	DAT_0010 = 0;
+	DAT_0013 = 0;
+	DAT_001b = 0;
+	DAT_001c = 0;
 	DAT_00e6 = 1;
 	DAT_00e7 = 1;
 	DAT_0043 = 1;
@@ -1561,8 +1632,6 @@ static void goz_host_finish_dock_exit_wait(void)
 	DAT_001c = 1;
 	g_ram[0x85] = 1;
 	g_ram[0x1c] = 1;
-	fprintf(stderr,
-		"goz: skip nested dock $85 wait (host; guest flies X>=$8C)\r\n");
 }
 
 
@@ -1768,44 +1837,78 @@ LAB_0f37:
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_0f53 - enter dock after $10 coda (death / script $FF).
+ *
+ * Guest: $0D79, then $3D/$F6=$3F, JSR $23A1, JSR $23B6#1, $3F<-$F6,
+ * JSR $35F7 (free $3D), tube setup, wait $85. After load_stage, $3F is
+ * already the t$01 from FUN_3420(1). Guest-faithful free therefore
+ * unlinks the only player: counts 01=0, AI never runs, $68 stuck $FF,
+ * ship frozen on screen (orphan/@$481F). Host: keep player linked;
+ * bind $3F to t$01 from pool head; apply tube clamps; return $62=1.
+ */
 void FUN_0f53(void)
 
 {
+	ushort pl;
+
 	DAT_00df = 0;
 	DAT_0083 = 1;
 	DAT_008c = 1;
 	FUN_07bb();
 	FUN_0d79();
 	DAT_0015 = 1;
-	DAT_00f6 = DAT_003f;
-	DAT_00f7 = DAT_0040;
-	DAT_003d = CONCAT11(DAT_0040, DAT_003f);
-	FUN_23a1();
+
+	/* Walk from pool head (include head) — find t$01. Do not FUN_35f7. */
+	DAT_00f6 = (byte)GOZ_POOL_BASE;
+	DAT_00f7 = (char)(GOZ_POOL_BASE >> 8);
+	_DAT_00f6 = GUEST_PTR(GOZ_POOL_BASE);
 	FUN_23b6(1);
-	_DAT_003f = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
-	FUN_35f7();
-	if((DAT_00ad & 0x20) == 0) {
+	pl = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	if(pl == 0 || g_ram[(ushort)(pl + 2)] != 0x01)
+		pl = goz_find_player();
+	if(pl != 0) {
+		DAT_003f = (byte)pl;
+		DAT_0040 = (byte)(pl >> 8);
+		DAT_003d = pl;
+		g_ram[0x3f] = DAT_003f;
+		g_ram[0x40] = DAT_0040;
+		_DAT_003f = GUEST_PTR(pl);
+	}
+
+	if((DAT_00ad & 0x20) == 0 && pl != 0) {
 		FUN_0d6c();
-		g_ram[(ushort)(_DAT_003f + 9)] = g_ram[(ushort)(_DAT_003f + 9)] + -3;
+		g_ram[(ushort)(pl + 9)] = (byte)(g_ram[(ushort)(pl + 9)] - 3);
 		DAT_0067 = 0;
-		g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
+		g_ram[(ushort)(pl + 0x1f)] = 0;
 		DAT_001b = 0;
 		DAT_0085 = 0;
-		goz_host_finish_dock_exit_wait();
+		DAT_009a = 0;
+		DAT_0014 = 0; /* allow joy->tilt in FUN_2dc1 */
+		g_ram[0x85] = 0;
+		g_ram[0x14] = 0;
 	}
 	else {
 		DAT_0067 = 0;
 	}
 	FUN_1cad(0xb);
-	FUN_0954();
-	DAT_0013 = 1;
-	FUN_0f94(0x10);
-	DAT_002f = DAT_0087;
-	DAT_0084 = DAT_0087;
-	DAT_001b = 0;
-	DAT_0062 = 0;
+	/* Stay in dock — guest epilogue runs later via goz_dock_exit_to_stage. */
+	DAT_0062 = 1;
+	DAT_0085 = 0;
+	DAT_001c = 0;
+	DAT_000e = 0;
+	DAT_0010 = 0;
+	DAT_009a = 0;
+	DAT_0014 = 0;
+	/* load_stage left $68=$FF; seed so HUD/weapons paths see real joy */
+	DAT_0068 = (byte)((DAT_fcb0 ^ 0xFF) & 3);
+	g_ram[0x62] = 1;
+	g_ram[0x85] = 0;
+	g_ram[0x1c] = 0;
+	g_ram[0x0e] = 0;
+	g_ram[0x10] = 0;
+	g_ram[0x68] = DAT_0068;
+	g_ram[0x14] = 0;
 	return;
 }
 
@@ -2435,6 +2538,12 @@ void FUN_165f(void)
 	case 0x1750:
 		ai_queue_1750(); /* t$11 queue ship — JMP $1750 */
 		break;
+	case 0x7A77:
+		ai_gate_7a77(); /* t$7C portal gate — FUN_1c55(1,3) */
+		break;
+	case 0x67A3:
+		ai_sign_67a3(); /* t$09 ENTER PORTAL — $0A park + touch */
+		break;
 	case 0x6744:
 		ai_death_6744(); /* t$0B death FX */
 		break;
@@ -2461,6 +2570,10 @@ void FUN_165f(void)
 		 */
 		if(g_ram[(ushort)(DAT_003d + 2)] == 0x11)
 			ai_queue_1750();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x7c)
+			ai_gate_7a77();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x09)
+			ai_sign_67a3();
 		break;
 	}
 	return;
@@ -2841,10 +2954,8 @@ void FUN_191c(void)
 	/* Guest always spawns here; if next was stale and $3D never advanced,
 	 * $347D would insert before the head and orphan the new object — and
 	 * can scramble ZP via back==0. Skip this beat rather than corrupt. */
-	if(DAT_003d == head) {
-		fprintf(stderr, "goz 190e: skip spawn, $3D still head\n");
+	if(DAT_003d == head)
 		return;
-	}
 	DAT_00a3 = 0;
 	FUN_1935();
 	DAT_00a3 = 4;
@@ -3797,7 +3908,6 @@ void FUN_1a58(void)
 
 {
 	byte x;
-	ushort end;
 
 	x = FUN_42c9((byte)(DAT_00e2 + 1));
 	FUN_4161(DAT_4312, x, DAT_4313);
@@ -3818,7 +3928,6 @@ void FUN_1a58(void)
 	DAT_004f = (byte)DAT_0001;
 	g_ram[0x4e] = DAT_004e;
 	g_ram[0x4f] = DAT_004f;
-	end = (ushort)CONCAT11(DAT_004f, DAT_004e);
 
 	/*
 	 * CPY #$C0 / BEQ; BCC relocate; else JMP $0501.
@@ -3826,12 +3935,8 @@ void FUN_1a58(void)
 	 * => fatal if end >= $C034.
 	 */
 	if((byte)DAT_004f > 0xc0 ||
-		((byte)DAT_004f == 0xc0 && DAT_004e >= 0x34)) {
-		fprintf(stderr,
-			"FUN_1a58: type $%02X end $%04X >= $C034 (guest JMP $0501)\r\n",
-			(byte)DAT_00e2, end);
+		((byte)DAT_004f == 0xc0 && DAT_004e >= 0x34))
 		return;
-	}
 
 	/* ORA words at +0; if zero stub $14D8 then relocate +2 only */
 	if(_DAT_00f6[0] == 0 && _DAT_00f6[1] == 0) {
@@ -4670,6 +4775,75 @@ void ai_hostile_761f(void)
 }
 
 /*
+ * goz_portal_enter_from_sign - guest t$09 hit path @$686E..
+ * On player overlap: SFX $0B, $2F<-sign+$20, $AD<-+$22, $1B=1, $13=$12
+ * (fade). Main loop $13→0 runs FUN_0de7/load_stage — NOT script $FF/$10.
+ */
+static void goz_portal_enter_from_sign(byte *sign)
+{
+	byte saved_6f;
+
+	if(DAT_0013 != 0)
+		return;
+	if(sign[0x20] == 0xff)
+		return;
+	saved_6f = DAT_006f;
+	DAT_006f = 0; /* guest STZ $6F around FUN_2349 */
+	if(FUN_2349() == 0) {
+		DAT_006f = saved_6f;
+		return;
+	}
+	DAT_006f = saved_6f;
+
+	FUN_1cad(0x0b);
+	DAT_002f = sign[0x20];
+	DAT_00ad = sign[0x22];
+	DAT_001b = 1;
+	DAT_0013 = 0x12;
+	DAT_000e = 0;
+	DAT_0010 = 0;
+	g_ram[0x2f] = DAT_002f;
+	g_ram[0x1b] = 1;
+	g_ram[0x13] = 0x12;
+	g_ram[0x0e] = 0;
+	g_ram[0x10] = 0;
+	FUN_1b02(5);
+	FUN_1c55(4, 7);
+}
+
+/*
+ * ai_sign_67a3 - guest t$09 @$67A3 ("ENTER PORTAL" sign).
+ *
+ * Guest: if +$21!=0 → $0A=2, and if Xlo>=$50 → $0A=7 (bit0 stops
+ * scripts in FUN_1766, bit2 stops listwalk scroll). Do NOT force-arm
+ * +$21 — an early offscreen t$09 (X=$FFxx) with a fake +$21 parked the
+ * whole stage (last.bin: $0A=7, no spawns). Touch path only when +$1F==1.
+ */
+void ai_sign_67a3(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x21] != 0) {
+		DAT_000a = 2;
+		if(obj[7] >= 0x50)
+			DAT_000a = 7;
+		g_ram[0x0a] = DAT_000a;
+	}
+
+	if(obj[0x1f] == 1)
+		goz_portal_enter_from_sign(obj);
+}
+
+/*
+ * ai_gate_7a77 - guest t$7C @$7A77 (portal gate visual).
+ * Palette shimmer only; entry trigger is t$09 sign AI, not this.
+ */
+void ai_gate_7a77(void)
+{
+	FUN_1c55(1, 3);
+}
+
+/*
  * ai_queue_1750 - guest @$1750 (t$11 AI via template $7BC5 JMP).
  *   if $62!=0 or ($0A&4) or ($0382&1): RTS
  *   else LDA #1 / JMP $1B02  — cancel half of the listwalk X-1 scroll
@@ -4799,7 +4973,9 @@ byte FUN_1fff(void)
 		return 1;
 	}
 	/* Guest $2112: SEC if laser (or other) left $6A nonzero */
-	return (byte)(DAT_006a != 0);
+	if(DAT_006a != 0)
+		return 1;
+	return 0;
 }
 
 /*
@@ -5227,47 +5403,48 @@ void FUN_2385(void)
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
-void FUN_23a1(void)
+/*
+ * FUN_23a1 - follow next-object link ($F6)+3/+4 -> $F6/$F7.
+ * Guest: ORA next; BEQ SEC / else CLC. Return 1=SEC (null), 0=CLC.
+ */
+// FUN_23a1
+byte FUN_23a1(void)
 
 {
-	char *pcVar1;
-	char *pcVar2;
+	ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	ushort next = (ushort)(g_ram[(ushort)(cur + 3)] |
+		((ushort)g_ram[(ushort)(cur + 4)] << 8));
 
-	pcVar1 = (char *)(_DAT_00f6 + 3);
-	pcVar2 = (char *)(_DAT_00f6 + 4);
-	/* Follow next-object link at +3/+4 into ZP $F6/$F7 */
-	{
-		ushort next = (ushort)(byte)pcVar1[0] | ((ushort)(byte)pcVar1[1] << 8);
-		_DAT_00f6 = GUEST_PTR(next);
-		DAT_00f6 = (byte)next;
-		DAT_00f7 = (char)(next >> 8);
-	}
-	if(*pcVar1 != 0 || *pcVar2 != 0) {
-		return;
-	}
-	return;
+	DAT_00f6 = (byte)next;
+	DAT_00f7 = (char)(next >> 8);
+	_DAT_00f6 = GUEST_PTR(next);
+	return (byte)(next == 0); /* SEC if null */
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_23b6 - walk $F6 list until type==A (or end).
+ * Guest: CMP type / BEQ RTS; JSR $23A1 / BCS RTS; loop.
+ * Prior host used `while(!(A<=type))` which exited on the first type>A
+ * (dock: $A9) — never reached t$01, then FUN_0f53 freed the player.
+ */
+// FUN_23b6
 void FUN_23b6(byte param_1)
 
 {
-	bool bVar1;
+	ushort cur;
 
 	DAT_00bf = param_1;
-	do {
-		bVar1 = DAT_00bf <= g_ram[(ushort)(_DAT_00f6 + 2)];
-		if(g_ram[(ushort)(_DAT_00f6 + 2)] == DAT_00bf) {
+	for(;;) {
+		cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		if(cur == 0)
 			return;
-		}
-		FUN_23a1();
-	} while(!bVar1);
-	return;
+		if(g_ram[(ushort)(cur + 2)] == DAT_00bf)
+			return;
+		if(FUN_23a1() != 0)
+			return;
+	}
 }
 
 
@@ -5277,18 +5454,20 @@ void FUN_23b6(byte param_1)
 void FUN_23ba(byte param_1)
 
 {
-	bool bVar1;
+	ushort cur;
 
 	DAT_00bf = param_1;
 	FUN_2385();
 	if(DAT_00f7 != 0) {
-		do {
-			bVar1 = DAT_00bf <= g_ram[(ushort)(_DAT_00f6 + 2)];
-			if(g_ram[(ushort)(_DAT_00f6 + 2)] == DAT_00bf) {
+		for(;;) {
+			cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+			if(cur == 0)
 				return;
-			}
-			FUN_23a1();
-		} while(!bVar1);
+			if(g_ram[(ushort)(cur + 2)] == DAT_00bf)
+				return;
+			if(FUN_23a1() != 0)
+				return;
+		}
 	}
 	return;
 }
@@ -5696,6 +5875,36 @@ void ai_player_7402(void)
 	FUN_2dc1();
 	player_dock_clamps_747c();
 	player_apply_tilt_mode_word();
+	/* Guest $2F20: FUN_11a3 + $E8..$EC -> $0368..$036C (clears inhibit). */
+	player_refresh_hitbox_2f20();
+}
+
+/*
+ * player_refresh_hitbox_2f20 - guest tail of $2DC1 (@$2F20).
+ * FUN_11a3 on player ($3F), then LDX#4 copy $E8,X -> $0368,X (includes
+ * $036C <- $EC). load_stage sets $036C=1; without this copy FUN_2349
+ * always misses (= permanent godmode on PC).
+ */
+static void player_refresh_hitbox_2f20(void)
+{
+	ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		pl = goz_find_player();
+	if(pl == 0)
+		return;
+	DAT_0041 = pl;
+	FUN_11a3();
+	DAT_0368 = DAT_00e8;
+	DAT_0369 = DAT_00e9;
+	DAT_036a = DAT_00ea;
+	DAT_036b = DAT_00eb;
+	DAT_036c = DAT_00ec;
+	g_ram[0x368] = DAT_0368;
+	g_ram[0x369] = DAT_0369;
+	g_ram[0x36a] = DAT_036a;
+	g_ram[0x36b] = DAT_036b;
+	g_ram[0x36c] = DAT_036c;
 }
 
 /*
@@ -5933,8 +6142,6 @@ void FUN_345d(undefined1 param_1)
 		 */
 		table = (ushort)(0x4314 + ((ushort)DAT_35c9 << 1));
 		if(g_ram[(ushort)(table + 1)] == 0) {
-			fprintf(stderr,
-				"FUN_345d: type $%02X empty after $1A45\r\n", DAT_35c9);
 			DAT_00f6 = 0;
 			DAT_00f7 = 0;
 			g_ram[0xf6] = 0;
@@ -6059,9 +6266,6 @@ byte FUN_34b1(void)
 			nxt = (ushort)(g_ram[(ushort)(walk + 3)] |
 				(g_ram[(ushort)(walk + 4)] << 8));
 			if(nxt == cand) {
-				fprintf(stderr,
-					"goz 34b1: skip still-linked free @%04X (from %04X)\n",
-					cand, walk);
 				cand = 0;
 				break;
 			}
@@ -6322,9 +6526,6 @@ void FUN_366b(void)
 			DAT_003d = fix;
 			return;
 		}
-		fprintf(stderr,
-			"goz 366b: stuck @%04X next=%04X (freed slot)\n",
-			DAT_003d, n);
 		return;
 	}
 
@@ -7043,20 +7244,16 @@ int goz_load_rom(const char *path)
 	g_rom_pagesz = pagesz;
 	g_cart_page = 0;
 	g_cart_off = 0;
-	fprintf(stderr,
-		"goz_load_rom: %u bytes, page=%u (%u pages) from %s\r\n",
-		g_rom_size, g_rom_pagesz,
-		g_rom_pagesz ? (g_rom_size / g_rom_pagesz) : 0, path);
 	return 0;
 }
 
 
 /*
- * goz_dock_exit_to_stage - host stand-in for FUN_0f53 dock-exit wake.
+ * goz_dock_exit_to_stage - host stand-in for guest FUN_0f53 $85-wait wake.
  *
- * Parked dump_dock is mid wait-for-$85 (guest blocks in FUN_0f9d). PC runs
- * free main_loop_frame instead; when player_dock_clamps sets $85/$1C (X>=$8C),
- * finish the epilogue and load_stage($87). Skips nested FUN_0f94 settle.
+ * After portal/death, FUN_0f53 leaves $62=1 in dock (no nested wait).
+ * When player_dock_clamps sets $85/$1C (X>=$8C), run guest epilogue
+ * ($2F/$84←$87, $62=0) + load_stage. Skips nested FUN_0f94 settle.
  * Guest: $0F3C..$0F52 then caller JSR $07C3.
  */
 void goz_dock_exit_to_stage(void)
@@ -7067,11 +7264,6 @@ void goz_dock_exit_to_stage(void)
 	if(DAT_0085 == 0 && DAT_001c == 0)
 		return;
 
-	fprintf(stderr,
-		"dock exit: $85=%02X $1C=%02X $87=%02X $50/$51=%02X%02X -> load_stage\r\n",
-		(byte)DAT_0085, (byte)DAT_001c, DAT_0087,
-		(byte)DAT_0050, (byte)DAT_0051);
-
 	DAT_002f = DAT_0087;
 	DAT_0084 = (char)DAT_0087;
 	DAT_001b = 0;
@@ -7079,17 +7271,16 @@ void goz_dock_exit_to_stage(void)
 	DAT_0085 = 0;
 	DAT_001c = 0;
 	DAT_0013 = 0;
+	DAT_000e = 0;
 	g_ram[0x2f] = DAT_002f;
 	g_ram[0x84] = (byte)DAT_0084;
 	g_ram[0x62] = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
+	g_ram[0x0e] = 0;
 
 	load_stage();
 
-	fprintf(stderr,
-		"dock exit: load_stage done $2F=%02X $62=%02X $4E/$4F=%02X%02X\r\n",
-		DAT_002f, (byte)DAT_0062, DAT_004e, DAT_004f);
 	(void)goz_verify_load_stage_fill();
 }
 
@@ -7124,42 +7315,26 @@ int goz_verify_load_stage_fill(void)
 	unsigned i;
 
 	heap_end = (ushort)CONCAT11(DAT_004f, DAT_004e);
-	fprintf(stderr,
-		"verify fill: stage=$%02X $4E=$%04X $30=$%04X script@$74AF=%02X %02X %02X\r\n",
-		DAT_002f, heap_end, DAT_0030,
-		g_ram[0x74af], g_ram[0x74b0], g_ram[0x74b1]);
 
 	if(DAT_002f != 0x04)
 		return 0;
 
 	for(i = 0; i < sizeof base_script_head; i++) {
 		if(g_ram[(ushort)(0x74af + i)] != base_script_head[i]) {
-			fprintf(stderr,
-				"verify fill: FAIL script@$74AF+%u got %02X want %02X\r\n",
-				i, g_ram[(ushort)(0x74af + i)], base_script_head[i]);
 			fail = 1;
 			break;
 		}
 	}
-	if(heap_end != 0x7bbc) {
-		fprintf(stderr,
-			"verify fill: FAIL $4E=$%04X want $7BBC\r\n", heap_end);
+	if(heap_end != 0x7bbc)
 		fail = 1;
-	}
 	for(i = 0; i < sizeof base_types / sizeof base_types[0]; i++) {
 		slot = (ushort)(0x4314 + ((ushort)base_types[i].type << 1));
 		{
 			ushort got = (ushort)(g_ram[slot] | ((ushort)g_ram[(ushort)(slot + 1)] << 8));
-			fprintf(stderr, "  table[$%02X]=$%04X",
-				base_types[i].type, got);
-			if(got != base_types[i].addr) {
-				fprintf(stderr, " FAIL want $%04X", base_types[i].addr);
+			if(got != base_types[i].addr)
 				fail = 1;
-			}
-			fprintf(stderr, "\r\n");
 		}
 	}
-	fprintf(stderr, "verify fill: %s\r\n", fail ? "FAIL" : "PASS (BASE D/E)");
 	return fail;
 }
 
@@ -7190,12 +7365,6 @@ int goz_load_dump(const char *path)
 		return -1;
 	}
 	goz_sync_from_ram();
-	fprintf(stderr, "goz_load_dump: loaded %u bytes from %s\r\n",
-		(unsigned)n, path);
-	fprintf(stderr,
-		"  ZP: $2F=%02X $62=%02X $87=%02X $84=%02X $50/$51=%02X%02X $64=%02X\r\n",
-		DAT_002f, (byte)DAT_0062, DAT_0087, (byte)DAT_0084,
-		(byte)DAT_0050, (byte)DAT_0051, (byte)DAT_0064);
 	return 0;
 }
 

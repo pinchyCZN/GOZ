@@ -7,6 +7,7 @@ Gear defaults: Z=A, X=B, arrows=dpad (config.cpp KeyA/KeyB).
 Godmode: Gearlynx_src/src/goz_debug.cpp patch_game() -> $2381=$18 (CLC).
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
+PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)
 
 
 -----------------------------------------------------------------------------
