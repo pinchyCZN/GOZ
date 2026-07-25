@@ -584,6 +584,9 @@ void main_loop(void)
 {
 	int running = 1;
 	int paused = 0;
+	/* 0 = full speed; N = skip N display frames between engine ticks (max 9). */
+	int engine_skip = 10;
+	int skip_left = 0;
 	SDL_Event ev;
 
 	while(running) {
@@ -598,6 +601,22 @@ void main_loop(void)
 				else if(ev.key.keysym.sym == SDLK_SPACE) {
 					paused = !paused;
 					fprintf(stderr, "goz: %s\n", paused ? "paused" : "resumed");
+				} else if(ev.key.keysym.sym == SDLK_LEFTBRACKET) {
+					if(engine_skip < 9) {
+						engine_skip++;
+						skip_left = 0;
+						fprintf(stderr,
+							"goz: engine_skip=%d (1/%d speed)\n",
+							engine_skip, engine_skip + 1);
+					}
+				} else if(ev.key.keysym.sym == SDLK_RIGHTBRACKET) {
+					if(engine_skip > 0) {
+						engine_skip--;
+						skip_left = 0;
+						fprintf(stderr,
+							"goz: engine_skip=%d (1/%d speed)\n",
+							engine_skip, engine_skip + 1);
+					}
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -622,13 +641,19 @@ void main_loop(void)
 
 		frame_pace_begin();
 
-		/* Pause: freeze engine; keep last frame's sprites on screen. */
+		/* Pause: freeze engine; keep last frame's sprites on screen.
+		 * engine_skip: 0=every frame, N=process 1 then skip N display frames. */
 		if(!paused) {
-			goz_sync_from_ram();
-			apply_sdl_joystick();
-			main_loop_frame();
-			goz_sync_to_ram();
-			goz_debug_census();
+			if(skip_left > 0) {
+				skip_left--;
+			} else {
+				goz_sync_from_ram();
+				apply_sdl_joystick();
+				main_loop_frame();
+				goz_sync_to_ram();
+				goz_debug_census();
+				skip_left = engine_skip;
+			}
 		}
 
 		if(g_renderer) {
@@ -683,6 +708,7 @@ int main(int argc, char *argv[])
 	goz_debug_log_init();
 	fprintf(stderr,
 		"Phase0: +X=right, L/R keys swapped. Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc\n"
+		"[/]=slower/faster engine (skip 0..9), Space=pause, Esc\n"
 		"debug: census -> %s (/%d); exit dump -> %s\n",
 		GOZ_DEBUG_LOG_PATH, GOZ_CENSUS_EVERY, GOZ_LAST_BIN_PATH);
 	main_loop();
