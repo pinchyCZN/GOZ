@@ -272,6 +272,8 @@ byte DAT_00b1; /* tilt row 0/1/2 from FSM $2DC1 */
 byte DAT_00b2; /* copy of $B1 */
 undefined1 DAT_00b3;
 undefined1 DAT_00b4;
+byte DAT_00bb; /* FUN_1FC9 pending score */
+byte DAT_00bc; /* FUN_1FC9 FX path select */
 byte DAT_0023; /* tilt accel phase (+=2, wrap >=$1E) */
 byte DAT_00cc; /* apply_joy_step loop count ($23>>2) */
 byte DAT_00cd; /* joy direction index 0..7 from $2FE4 */
@@ -565,6 +567,10 @@ void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
 void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
+void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
+void ai_hostile_761f(void); /* guest t$5F AI $761F */
+void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
+void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
 void ai_death_6744(void); /* guest t$0B death FX AI $6744 */
 byte FUN_1fff(void); /* laser/projectile hit vs ($3D); 1=SEC hit */
 byte FUN_2289(void); /* hostile vs player bump; 1=SEC damaged */
@@ -2392,6 +2398,12 @@ void FUN_165f(void)
 		break;
 	case 0x7906:
 		ai_hostile_7906(); /* t$2D */
+		break;
+	case 0x7716:
+		ai_hostile_7716(); /* t$66 solo */
+		break;
+	case 0x761F:
+		ai_hostile_761f(); /* t$5F */
 		break;
 	case 0x6744:
 		ai_death_6744(); /* t$0B death FX */
@@ -4539,6 +4551,101 @@ void ai_hostile_7906(void)
 		return;
 	}
 	FUN_1f93();
+}
+
+/*
+ * FUN_2762 - guest $2762. $F6/$F7 = type record ($4A) + A.
+ */
+// FUN_2762
+void FUN_2762(byte a_off)
+{
+	ushort p = (ushort)((ushort)DAT_004a + a_off);
+
+	DAT_00f6 = (byte)p;
+	DAT_00f7 = (char)(p >> 8);
+	_DAT_00f6 = GUEST_PTR(p);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+}
+
+/*
+ * FUN_1fc9 - guest $1FC9. A = score. JSR $1FFF; on miss RTS.
+ * On hit: FX ($3058), FUN_1f93, FUN_2269(A). Tail of t$66 AI (JMP).
+ */
+// FUN_1fc9
+void FUN_1fc9(byte score)
+{
+	DAT_00bb = score;
+	DAT_00bc = 0;
+	g_ram[0xbb] = score;
+	g_ram[0xbc] = 0;
+	if(FUN_1fff() == 0)
+		return;
+	if(DAT_00bc == 0)
+		(void)FUN_3058();
+	/* Guest $3031 when $BC!=0 — not needed while $BC stays 0 */
+	FUN_1f93();
+	FUN_2269(DAT_00bb);
+}
+
+/*
+ * ai_hostile_7716 - guest t$66 @$7716 (BASE solo / shootable +27).
+ * Anim +$10, path VM tmpl+$18, optional Y nudge, bump, JMP $1FC9 #$27.
+ */
+void ai_hostile_7716(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte frame;
+	byte ylo;
+	byte yhi;
+	byte *anim;
+
+	obj[0x10] = ((DAT_0008 & 8) != 0) ? (byte)0x88 : (byte)0x58;
+
+	if((DAT_0008 & 1) == 0) {
+		FUN_2762(0x10);
+		frame = (byte)((obj[0x20] + 1) & 3);
+		obj[0x20] = frame;
+		anim = _DAT_00f6;
+		FUN_276e(anim[(ushort)(frame << 1)],
+			anim[(ushort)((frame << 1) + 1)]);
+		FUN_262f(0x18);
+	}
+
+	ylo = obj[9];
+	yhi = obj[10];
+	{
+		ushort yp = (ushort)((ylo | ((ushort)yhi << 8)) - 0x9d);
+
+		if((byte)(yp >> 8) == 0) {
+			if(obj[0x21] < (byte)yp)
+				FUN_1afe(0xFB);
+		}
+	}
+
+	FUN_2289();
+	FUN_1fc9(0x27);
+}
+
+/*
+ * ai_hostile_761f - guest t$5F @$761F (BASE stream type; was frozen blue).
+ * X step via $1B02, palette blend, bump, JSR $1FC9 #$10.
+ */
+void ai_hostile_761f(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st = obj[0x1f];
+
+	obj[0x1c] = 0x12;
+	FUN_1b02(st);
+	if((char)st >= 0) {
+		obj[0] = (byte)(obj[0] | 0x20);
+		FUN_1b02(0xFC);
+	}
+	FUN_1c55(3, 6);
+	FUN_2289();
+	FUN_1fc9(0x10);
+	obj[0x1c] = 0x30;
 }
 
 /*

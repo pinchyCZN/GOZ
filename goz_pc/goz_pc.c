@@ -443,8 +443,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 255; cb = 255; break;
 		case 0x2D: /* BASE sine-chain */
 			cr = 120; cg = 255; cb = 80; break;
-		case 0x66: /* BASE solo ship / pipe hazard */
+		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
+		case 0x5F: /* BASE stream hostile */
+			cr = 100; cg = 140; cb = 255; break;
 		default: /* unknown — blue */
 			cr = 40; cg = 90; cb = 255; break;
 		}

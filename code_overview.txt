@@ -1443,7 +1443,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   empty templates (Phase 0). Now matches ASM; one PC guard if $1A45 still
   leaves hi==0 (log + fail to caller, no soft-lock). BASE preload path
   already had hi!=0; this covers on-demand types (late script / other
-  stages). Next: C+G settle polish or I script VM as needed.
+  stages).
+
+2026-07 BASE t$66/$5F AI + laser note:
+  Frozen blue squares = types whose AI was not in FUN_165f (t$66@$7716,
+  t$5F@$761F). Wired both + FUN_1fc9/FUN_2762. Laser "fail near top" is
+  likely guest geometry: FUN_1fff compares player Y' ($Y-$9D) to enemy
+  $E8..$EA band — horizontal beam at ship height; bombs still hit via
+  AABB tables. Confirm on retail before changing 1FFF. t$7C AI still
+  stub (tiny $1C55 only).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
