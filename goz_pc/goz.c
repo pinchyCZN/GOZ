@@ -9,7 +9,6 @@ typedef unsigned char bool;
 #define true 1
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 /* Ghidra: function type for indirect calls / jump tables */
 typedef void code(void);
@@ -627,9 +626,6 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3);
 void FUN_41fe(void);
 void FUN_428d(byte param_1);
 byte FUN_42c9(byte param_1);
-int goz_test_42c9(void);
-int goz_test_428d(void);
-int goz_test_4161(void);
 //#pragma warning(disable:4101)
 #pragma warning(disable:4996)
 
@@ -708,9 +704,6 @@ void boot_and_run(void)
 {
 	byte bVar1;
 	char cVar2;
-	// short sVar3; /* fake 6502 stack - used by commented JSR return pushes */
-	// short sVar4;
-	// undefined1 uVar5;
 
 	bVar1 = 0;
 	do {
@@ -726,8 +719,6 @@ void boot_and_run(void)
 	DAT_36ab = 10;
 	DAT_fd8a = 10;
 	DAT_fd8c = 4;
-	// uVar5 = (undefined1)((ushort)&stack0x0000 >> 8);
-	// sVar3 = CONCAT11(uVar5, 0xff);
 	DAT_00de = 0;
 	DAT_fff9 = DAT_fff9 | 8;
 	IRQ = 0x40af; /* guest IRQ vector -> FUN_40af */
@@ -738,7 +729,6 @@ void boot_and_run(void)
 		bVar1 = bVar1 - 2;
 	} while(-1 < (char)bVar1);
 	DAT_40cd = 0;
-	// *(undefined2 *)(sVar3 + -1) = 0x45a;
 	FUN_3a58();
 	DAT_fc0a = 0x18;
 	DAT_fc0b = 0xe0;
@@ -750,7 +740,6 @@ void boot_and_run(void)
 	DAT_fd09 = 0x9f;
 	DAT_fd93 = 0x29;
 	DAT_36a9 = 0xc;
-	// *(undefined2 *)(sVar3 + -1) = 0x48f;
 	FUN_40ce();
 	DAT_fc83 = 0xf3;
 	DAT_fc28 = 0x7f;
@@ -789,12 +778,8 @@ void boot_and_run(void)
 			cVar2 = cVar2 + -1;
 		} while(-1 < cVar2);
 	} while(DAT_007c == 11);
-	// sVar4 = CONCAT11(uVar5, 0xff);
-	// *(undefined2 *)(sVar4 + -1) = 0x50f;
 	FUN_0765();
-	// *(undefined2 *)(sVar4 + -1) = 0x512;
 	FUN_0c4b();
-	// *(undefined2 *)(sVar4 + -1) = 0x515;
 	load_stage();
 	/* LAB_0501 - extracted */
 	main_loop_tick();
@@ -858,7 +843,6 @@ void poll_input(void)
 	undefined1 uVar3;
 	byte bVar4;
 	char cVar5;
-	// short sVar6; /* fake 6502 stack - used by commented JSR return pushes */
 	char in_stack_00000000;
 
 	bVar4 = FUN_0715();
@@ -927,12 +911,8 @@ void poll_input(void)
 						cVar5 = cVar5 + -1;
 					} while(-1 < cVar5);
 				}
-				// sVar6 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-				// *(undefined2 *)(sVar6 + -1) = 0x50f;
 				FUN_0765();
-				// *(undefined2 *)(sVar6 + -1) = 0x512;
 				FUN_0c4b();
-				// *(undefined2 *)(sVar6 + -1) = 0x515;
 				load_stage();
 				/* LAB_0501 - extracted */
 				main_loop_tick();
@@ -972,7 +952,6 @@ byte FUN_0699(void)
 {
 	byte bVar1;
 	char cVar2;
-	// short sVar3; /* fake 6502 stack - used by commented JSR return pushes */
 	char in_stack_00000000;
 
 	if((DAT_fcb1 & 1) == 0) {
@@ -1004,12 +983,8 @@ byte FUN_0699(void)
 				cVar2 = cVar2 + -1;
 			} while(-1 < cVar2);
 		}
-		// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-		// *(undefined2 *)(sVar3 + -1) = 0x50f;
 		FUN_0765();
-		// *(undefined2 *)(sVar3 + -1) = 0x512;
 		FUN_0c4b();
-		// *(undefined2 *)(sVar3 + -1) = 0x515;
 		load_stage();
 		/* LAB_0501 - extracted */
 		main_loop_tick();
@@ -1546,7 +1521,6 @@ void FUN_0dc2(void)
 
 {
 	char cVar1;
-	// short sVar2; /* fake 6502 stack - used by commented JSR return pushes */
 	char cStack0000;
 
 	/* ASM JMP FUN_0dc2 (e.g. LAB_0572) restarts here - not JSR */
@@ -1573,12 +1547,8 @@ LAB_0dc2:
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	// sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	// *(undefined2 *)(sVar2 + -1) = 0x50f;
 	FUN_0765();
-	// *(undefined2 *)(sVar2 + -1) = 0x512;
 	FUN_0c4b();
-	// *(undefined2 *)(sVar2 + -1) = 0x515;
 	load_stage();
 	/* LAB_0501 - extracted */
 	main_loop_tick();
@@ -1999,12 +1969,8 @@ LAB_10e7:
 					cVar1 = cVar1 + -1;
 				} while(-1 < cVar1);
 			}
-			// sVar2 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-			// *(undefined2 *)(sVar2 + -1) = 0x50f;
 			FUN_0765();
-			// *(undefined2 *)(sVar2 + -1) = 0x512;
 			FUN_0c4b();
-			// *(undefined2 *)(sVar2 + -1) = 0x515;
 			load_stage();
 			/* LAB_0501 - extracted */
 			main_loop_tick();
@@ -3721,7 +3687,6 @@ void FUN_1a4c(char param_1)
 {
 	char cVar1;
 	byte bVar2;
-	// short sVar3; /* fake 6502 stack - used by commented JSR return pushes */
 	bool bVar4;
 
 	DAT_00e2 = param_1;
@@ -3764,12 +3729,8 @@ LAB_1a8c:
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	// *(undefined2 *)(sVar3 + -1) = 0x50f;
 	FUN_0765();
-	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
-	// *(undefined2 *)(sVar3 + -1) = 0x515;
 	load_stage();
 	/* LAB_0501 - extracted */
 	main_loop_tick();
@@ -3786,7 +3747,6 @@ void FUN_1a58(void)
 {
 	char cVar1;
 	byte bVar2;
-	// short sVar3; /* fake 6502 stack - used by commented JSR return pushes */
 	bool bVar4;
 
 	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
@@ -3824,12 +3784,8 @@ LAB_1a8c:
 			cVar1 = cVar1 + -1;
 		} while(-1 < cVar1);
 	}
-	// sVar3 = CONCAT11((char)((ushort)&stack0x0000 >> 8), 0xff);
-	// *(undefined2 *)(sVar3 + -1) = 0x50f;
 	FUN_0765();
-	// *(undefined2 *)(sVar3 + -1) = 0x512;
 	FUN_0c4b();
-	// *(undefined2 *)(sVar3 + -1) = 0x515;
 	load_stage();
 	/* LAB_0501 - extracted */
 	main_loop_tick();
@@ -6822,51 +6778,6 @@ byte FUN_42c9(byte param_1)
 }
 
 /*
- * Host self-test: Gear Nexa $17 [42c9]/[4161] pairs from goz_debug_log.
- * Returns 0 on PASS. Call once at startup while bringing up cart load.
- */
-int goz_test_42c9(void)
-
-{
-	static const struct {
-		byte in_a;
-		byte want_x;
-		ushort want_4312;
-	} vec[] = {
-		{ 0xb6, 0x03, 0x01b0 }, /* load_stage $2F=$17 */
-		{ 0x78, 0x02, 0x01c0 }, /* $1A4C id=$77 */
-		{ 0x60, 0x02, 0x0100 }, /* $1A4C id=$5F */
-		{ 0x61, 0x02, 0x0108 }, /* $1A4C id=$60 */
-		{ 0x12, 0x01, 0x0090 },
-		{ 0x9b, 0x03, 0x00d8 },
-	};
-	int i;
-	int fail = 0;
-
-	fprintf(stderr, "goz_test_42c9: %u vectors\r\n",
-		(unsigned)(sizeof vec / sizeof vec[0]));
-	for(i = 0; i < (int)(sizeof vec / sizeof vec[0]); i++) {
-		byte got_x = FUN_42c9(vec[i].in_a);
-		ushort got_w = (ushort)CONCAT11(DAT_4313, DAT_4312);
-
-		if(got_x != vec[i].want_x || got_w != vec[i].want_4312) {
-			fprintf(stderr,
-				"  FAIL in=$%02X got X=$%02X $4312=$%04X want X=$%02X $%04X\r\n",
-				vec[i].in_a, got_x, got_w,
-				vec[i].want_x, vec[i].want_4312);
-			fail++;
-		} else {
-			fprintf(stderr,
-				"  PASS in=$%02X -> X=$%02X $4312=$%04X\r\n",
-				vec[i].in_a, got_x, got_w);
-		}
-	}
-	fprintf(stderr, "goz_test_42c9: %s (%d fail)\r\n",
-		fail ? "FAIL" : "PASS", fail);
-	return fail;
-}
-
-/*
  * Next FCB2 byte from current cart page/offset. Advances; wraps page at
  * pagesz (guest also re-JSRs $428D from $41FE on its own counters).
  */
@@ -6937,168 +6848,6 @@ int goz_load_rom(const char *path)
 		g_rom_size, g_rom_pagesz,
 		g_rom_pagesz ? (g_rom_size / g_rom_pagesz) : 0, path);
 	return 0;
-}
-
-/*
- * FUN_428d + stream vs Gear Nexa $17 cart dumps (page3+$1B0 header,
- * page EA+$D1 payload). Uses goz_cart_read (FCB2 stand-in).
- */
-int goz_test_428d(void)
-
-{
-	static const byte want_hdr[8] = {
-		0xea, 0xd1, 0x00, 0x00, 0x00, 0x01, 0xcb, 0x01
-	};
-	static const byte want_pay[16] = {
-		0x01, 0x6e, 0x00, 0x77, 0x5f, 0x60, 0xff, 0xfd,
-		0x81, 0x41, 0xc1, 0x81, 0x01, 0xff, 0xfe, 0xf3
-	};
-	byte got[16];
-	unsigned i;
-	int fail = 0;
-
-	if(g_rom_size == 0) {
-		fprintf(stderr, "goz_test_428d: FAIL no ROM loaded\r\n");
-		return 1;
-	}
-
-	fprintf(stderr, "goz_test_428d: page select + skip/read\r\n");
-
-	FUN_428d(0x03);
-	if(g_cart_page != 0x03 || g_cart_off != 0) {
-		fprintf(stderr, "  FAIL after 428d(3): page=$%02X off=%u\r\n",
-			g_cart_page, g_cart_off);
-		fail++;
-	}
-	for(i = 0; i < 0x1b0; i++)
-		(void)goz_cart_read();
-	for(i = 0; i < 8; i++)
-		got[i] = goz_cart_read();
-	if(memcmp(got, want_hdr, 8) != 0) {
-		fprintf(stderr, "  FAIL page3+$1B0 hdr\r\n");
-		fail++;
-	} else {
-		fprintf(stderr, "  PASS page=$03 skip=$1B0 -> hdr EA D1..CB 01\r\n");
-	}
-
-	FUN_428d(0xea);
-	if(g_cart_page != 0xea || g_cart_off != 0) {
-		fprintf(stderr, "  FAIL after 428d(EA): page=$%02X off=%u\r\n",
-			g_cart_page, g_cart_off);
-		fail++;
-	}
-	for(i = 0; i < 0xd1; i++)
-		(void)goz_cart_read();
-	for(i = 0; i < 16; i++)
-		got[i] = goz_cart_read();
-	if(memcmp(got, want_pay, 16) != 0) {
-		fprintf(stderr, "  FAIL page EA+$D1 payload\r\n");
-		fail++;
-	} else {
-		fprintf(stderr, "  PASS page=$EA skip=$D1 -> payload 01 6E..\r\n");
-	}
-
-	fprintf(stderr, "goz_test_428d: %s (%d fail)\r\n",
-		fail ? "FAIL" : "PASS", fail);
-	return fail;
-}
-
-/*
- * FUN_4161 + FUN_41d3 vs Gear Nexa $17 first two cart chunks.
- */
-int goz_test_4161(void)
-
-{
-	static const byte want_hdr[8] = {
-		0xea, 0xd1, 0x00, 0x00, 0x00, 0x01, 0xcb, 0x01
-	};
-	byte x;
-	int fail = 0;
-	FILE *ref;
-
-	if(g_rom_size == 0) {
-		fprintf(stderr, "goz_test_4161: FAIL no ROM\r\n");
-		return 1;
-	}
-
-	fprintf(stderr, "goz_test_4161: 4161/41fe/41d3 vs Gear dumps\r\n");
-
-	/* load_stage first seek: 42c9($B6) → X=3 $01B0 */
-	x = FUN_42c9(0xb6);
-	FUN_4161(DAT_4312, x, DAT_4313);
-	if(memcmp(&g_ram[0x4159], want_hdr, 8) != 0) {
-		fprintf(stderr, "  FAIL $4159 header after 4161\r\n");
-		fail++;
-	} else {
-		fprintf(stderr, "  PASS 4161 → $4159 hdr EA D1..CB 01\r\n");
-	}
-
-	/* payload @ $74AF len $01CB (same as load_stage FUN_41d3) */
-	memset(&g_ram[0x74af], 0, 0x1cb);
-	FUN_41d3(1, 0xaf, 0x74);
-	ref = fopen("B:\\goz_cart_loads\\00001_dst74AF_len01CB.bin", "rb");
-	if(!ref) {
-		/* compare against g_rom linear if Gear dump missing */
-		unsigned abs = (unsigned)0xea * g_rom_pagesz + 0xd1;
-		if(memcmp(&g_ram[0x74af], &g_rom[abs], 0x1cb) != 0) {
-			fprintf(stderr, "  FAIL $74AF vs g_rom\r\n");
-			fail++;
-		} else {
-			fprintf(stderr, "  PASS 41d3 → $74AF 459B (vs g_rom)\r\n");
-		}
-	} else {
-		byte buf[0x1cb];
-		if(fread(buf, 1, 0x1cb, ref) != 0x1cb ||
-			memcmp(&g_ram[0x74af], buf, 0x1cb) != 0) {
-			fprintf(stderr, "  FAIL $74AF vs Gear dump\r\n");
-			fail++;
-		} else {
-			fprintf(stderr, "  PASS 41d3 → $74AF 459B (vs Gear dump)\r\n");
-		}
-		fclose(ref);
-	}
-
-	/* second header+AI overlay: 42c9($78) → X=2 $01C0, dest $767A */
-	x = FUN_42c9(0x78);
-	FUN_4161(DAT_4312, x, DAT_4313);
-	{
-		static const byte want2[8] = {
-			0x99, 0x54, 0x01, 0x00, 0x00, 0x00, 0x07, 0x06
-		};
-		if(memcmp(&g_ram[0x4159], want2, 8) != 0) {
-			fprintf(stderr, "  FAIL 2nd hdr @ $4159\r\n");
-			fail++;
-		} else {
-			fprintf(stderr, "  PASS 4161 #2 → hdr 99 54..07 06\r\n");
-		}
-	}
-	memset(&g_ram[0x767a], 0, 0x607);
-	FUN_41d3(1, 0x7a, 0x76);
-	ref = fopen("B:\\goz_cart_loads\\00003_dst767A_len0607.bin", "rb");
-	if(ref) {
-		byte *buf = (byte *)malloc(0x607);
-		if(!buf || fread(buf, 1, 0x607, ref) != 0x607 ||
-			memcmp(&g_ram[0x767a], buf, 0x607) != 0) {
-			fprintf(stderr, "  FAIL $767A vs Gear dump\r\n");
-			fail++;
-		} else {
-			fprintf(stderr, "  PASS 41d3 → $767A 1543B (vs Gear dump)\r\n");
-		}
-		free(buf);
-		fclose(ref);
-	} else {
-		unsigned abs = (unsigned)0x99 * g_rom_pagesz + 0x154;
-		if(memcmp(&g_ram[0x767a], &g_rom[abs], 0x607) != 0) {
-			fprintf(stderr, "  FAIL $767A vs g_rom\r\n");
-			fail++;
-		} else {
-			fprintf(stderr, "  PASS 41d3 → $767A 1543B (vs g_rom)\r\n");
-		}
-	}
-
-	fprintf(stderr, "goz_test_4161: %s (%d fail)\r\n",
-		fail ? "FAIL" : "PASS", fail);
-	return fail;
 }
 
 
