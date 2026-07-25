@@ -9,6 +9,7 @@ typedef unsigned char bool;
 #define true 1
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 /* Ghidra: function type for indirect calls / jump tables */
 typedef void code(void);
@@ -628,6 +629,7 @@ void FUN_428d(byte param_1);
 byte FUN_42c9(byte param_1);
 int goz_test_42c9(void);
 int goz_test_428d(void);
+int goz_test_4161(void);
 //#pragma warning(disable:4101)
 #pragma warning(disable:4996)
 
@@ -6570,157 +6572,165 @@ void FUN_40ce(void)
 
 
 
+/*
+ * FUN_4161 - cart seek + load 8-byte chunk header @ $4159 (guest $4161).
+ * Entry A/X/Y from FUN_42c9 (seek lo / page / seek hi). After header load,
+ * falls into FUN_4182 with page/seek from hdr[0..2] (payload primed).
+ */
 void FUN_4161(byte param_1, undefined1 param_2, byte param_3)
 
 {
-	byte bVar1;
-	byte bVar2;
-
-	/* entry A/X/Y from FUN_42c9 */
 	FUN_4182(param_1, param_2, param_3);
-	DAT_4157 = 0xf7;
-	DAT_4158 = 0xff;
+	/* ones' complement of 8 → read exactly 8 FCB2 bytes into $4159 */
+	DAT_4157 = (char)0xf7;
+	DAT_4158 = (char)0xff;
+	g_ram[0x4157] = 0xf7;
+	g_ram[0x4158] = 0xff;
 	DAT_0000 = 0x59;
 	DAT_0001 = 0x41;
-	/* Guest ($00) dest; host ptr must track ZP or FUN_41fe null-derefs. */
-	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
 	FUN_41fe();
-	/* fall into FUN_4182 with X/A/Y = DAT_4159/415a/415b */
-	DAT_4156 = DAT_4159;
-	DAT_4154 = DAT_415a;
-	DAT_4155 = DAT_415b;
-	FUN_428d(DAT_4156);
-	bVar1 = DAT_4155 ^ 0xff;
-	bVar2 = DAT_4154 ^ 0xff;
-	do {
-		do {
-			bVar2 = bVar2 + 1;
-		} while(bVar2 != 0);
-		bVar1 = bVar1 + 1;
-	} while(bVar1 != 0);
-	DAT_36aa = DAT_36aa & 0xfd | 0x12;
-	DAT_fd8b = DAT_36aa;
-	DAT_36ab = DAT_36ab | 0x12;
-	DAT_fd8a = DAT_36ab;
-	return;
+	DAT_4159 = g_ram[0x4159];
+	DAT_415a = g_ram[0x415a];
+	DAT_415b = g_ram[0x415b];
+	/* fall into $4182: X=page A=seeklo Y=seekhi from header */
+	FUN_4182(DAT_415a, DAT_4159, DAT_415b);
 }
 
 
 
+/*
+ * FUN_4182 - select cart page + skip A/Y bytes via $FCB2 (guest $4182).
+ * Entry: A=seek lo, X=page, Y=seek hi. Ghidra missed LDX $FCB2 discard.
+ */
 void FUN_4182(byte param_1, undefined1 param_2, byte param_3)
 
 {
-	byte bVar1;
-	byte bVar2;
+	ushort skip;
+	ushort i;
 
 	DAT_4154 = param_1;
 	DAT_4155 = param_3;
-	DAT_4156 = param_2;
+	DAT_4156 = (char)param_2;
+	g_ram[0x4154] = DAT_4154;
+	g_ram[0x4155] = DAT_4155;
+	g_ram[0x4156] = (byte)DAT_4156;
+
 	FUN_428d(param_2);
-	bVar1 = DAT_4155 ^ 0xff;
-	bVar2 = DAT_4154 ^ 0xff;
-	do {
-		do {
-			bVar2 = bVar2 + 1;
-		} while(bVar2 != 0);
-		bVar1 = bVar1 + 1;
-	} while(bVar1 != 0);
-	DAT_36aa = DAT_36aa & 0xfd | 0x12;
+
+	/* cart OE / AUDIN read mode */
+	DAT_36aa = (byte)((DAT_36aa | 0x10) & 0xfd);
 	DAT_fd8b = DAT_36aa;
-	DAT_36ab = DAT_36ab | 0x12;
+	DAT_36ab = (byte)(DAT_36ab | 0x12);
+	DAT_fd8a = DAT_36ab;
+
+	skip = (ushort)CONCAT11(DAT_4155, DAT_4154);
+	for(i = 0; i < skip; i++)
+		(void)goz_cart_read();
+
+	DAT_36aa = (byte)(DAT_36aa | 2);
+	DAT_fd8b = DAT_36aa;
+	DAT_36ab = (byte)(DAT_36ab | 2);
 	DAT_fd8a = DAT_36ab;
 	return;
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_41d3 - fill dest from cart using length in hdr@$4159+6 (guest $41D3).
+ * A!=0: dest = X/Y. A==0: dest = hdr[+4/+5]. Falls into FUN_41fe.
+ */
 void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 
 {
-	byte bVar1;
-	char cStack0000;
+	byte v;
 
-	_DAT_0000 = &DAT_4159;
-	bVar1 = 7;
-	do {
-		(&DAT_4151)[bVar1] = _DAT_0000[bVar1] ^ 0xff;
-		bVar1 = bVar1 - 1;
-	} while(5 < bVar1);
+	/* Invert hdr[+6/+7] (length) into $4157/$4158 as INC counters */
+	v = (byte)(g_ram[0x4160] ^ 0xff); /* +7 */
+	g_ram[0x4158] = v;
+	DAT_4158 = (char)v;
+	v = (byte)(g_ram[0x415f] ^ 0xff); /* +6 */
+	g_ram[0x4157] = v;
+	DAT_4157 = (char)v;
+
 	if(param_1 == 0) {
-		param_2 = _DAT_0000[4];
-		param_3 = _DAT_0000[5];
+		param_2 = g_ram[0x415d];
+		param_3 = g_ram[0x415e];
 	}
-	DAT_0000 = (undefined1)param_2;
-	DAT_0001 = (undefined1)param_3;
-	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
-	DAT_36aa = DAT_36aa & 0xfd | 0x10;
-	DAT_36ab = DAT_36ab | 0x12;
-	DAT_428b = -DAT_4154 - 1 ^ 0xff;
-	DAT_428c = (1 - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
-	DAT_fd8a = DAT_36ab;
-	DAT_fd8b = DAT_36aa;
-	cStack0000 = param_1;
-	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
-		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
-		*_DAT_0000 = DAT_fcb2;
-		DAT_0000 = (byte)(DAT_0000 + 1);
-		if(DAT_0000 == 0)
-			DAT_0001 = (byte)(DAT_0001 + 1);
-		_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
-		DAT_428b = DAT_428b + 1;
-		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
-			DAT_4156 = DAT_4156 + 1;
-			FUN_428d(DAT_4156);
-			DAT_428b = 0;
-			DAT_428c = 0xfe;
-		}
-	}
-	DAT_4154 = DAT_428b;
-	DAT_4155 = DAT_428c + 2;
-	DAT_36aa = DAT_36aa | 2;
-	DAT_fd8b = DAT_36aa;
-	DAT_36ab = DAT_36ab | 2;
-	DAT_fd8a = DAT_36ab;
+	DAT_0000 = (char)param_2;
+	DAT_0001 = (char)param_3;
+	FUN_41fe();
 	return;
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_41fe - stream $FCB2 → ($00) until $4157/$4158 INC-wrap (guest $41FE).
+ * $428B/$428C track bytes left in page; on wrap INC page + FUN_428d.
+ * Count: ones' complement length in $4157/$4158 (set by $4161 or $41D3).
+ */
 void FUN_41fe(void)
 
 {
-	DAT_36aa = DAT_36aa & 0xfd | 0x10;
-	DAT_36ab = DAT_36ab | 0x12;
-	DAT_428b = -DAT_4154 - 1 ^ 0xff;
-	DAT_428c = (1 - DAT_4155) - ((DAT_4154 & -DAT_4154 - 1 & 0x80) == 0) ^ 0xff;
-	DAT_fd8a = DAT_36ab;
+	byte t;
+
+	DAT_36aa = (byte)((DAT_36aa | 0x10) & 0xfd);
 	DAT_fd8b = DAT_36aa;
-	/* Keep host ptr in sync with ZP $00/$01 (guest ($00)). */
-	_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
-	while((DAT_4157 = DAT_4157 + 1, DAT_4157 != 0 ||
-		(DAT_4158 = DAT_4158 + 1, DAT_4158 != 0))) {
-		*_DAT_0000 = DAT_fcb2;
-		DAT_0000 = (byte)(DAT_0000 + 1);
-		if(DAT_0000 == 0)
-			DAT_0001 = (byte)(DAT_0001 + 1);
-		_DAT_0000 = GUEST_PTR(CONCAT11(DAT_0001, DAT_0000));
-		DAT_428b = DAT_428b + 1;
-		if((DAT_428b == 0) && (DAT_428c = DAT_428c + 1, DAT_428c == 0)) {
-			DAT_4156 = DAT_4156 + 1;
-			FUN_428d(DAT_4156);
-			DAT_428b = 0;
-			DAT_428c = 0xfe;
+	DAT_36ab = (byte)(DAT_36ab | 0x12);
+	DAT_fd8a = DAT_36ab;
+
+	/*
+	 * LDA #$FF / SEC / SBC $4154 / EOR #$FF → $428B = $4154
+	 * LDA #$01 / SBC $4155 / EOR #$FF → page-remainder INC seed
+	 * (after seek off into page: $10000-(seed) = bytes left in 512B page)
+	 */
+	DAT_428b = DAT_4154;
+	t = (byte)(0x01 - DAT_4155); /* prior C=1 from SBC $4154<=$FF */
+	DAT_428c = (byte)(t ^ 0xff);
+	g_ram[0x428b] = DAT_428b;
+	g_ram[0x428c] = DAT_428c;
+
+	for(;;) {
+		DAT_4157 = (char)((byte)DAT_4157 + 1);
+		g_ram[0x4157] = (byte)DAT_4157;
+		if((byte)DAT_4157 != 0)
+			goto do_read;
+		DAT_4158 = (char)((byte)DAT_4158 + 1);
+		g_ram[0x4158] = (byte)DAT_4158;
+		if((byte)DAT_4158 != 0)
+			goto do_read;
+		break;
+	do_read:
+		{
+			ushort dst = (ushort)CONCAT11(DAT_0001, DAT_0000);
+			g_ram[dst] = goz_cart_read();
+			DAT_0000 = (char)((byte)DAT_0000 + 1);
+			if((byte)DAT_0000 == 0)
+				DAT_0001 = (char)((byte)DAT_0001 + 1);
+			DAT_428b = (byte)(DAT_428b + 1);
+			if(DAT_428b == 0) {
+				DAT_428c = (byte)(DAT_428c + 1);
+				if(DAT_428c == 0) {
+					DAT_4156 = (char)((byte)DAT_4156 + 1);
+					g_ram[0x4156] = (byte)DAT_4156;
+					FUN_428d((byte)DAT_4156);
+					DAT_428b = 0;
+					DAT_428c = 0xfe;
+				}
+			}
+			g_ram[0x428b] = DAT_428b;
+			g_ram[0x428c] = DAT_428c;
 		}
 	}
+
 	DAT_4154 = DAT_428b;
-	DAT_4155 = DAT_428c + 2;
-	DAT_36aa = DAT_36aa | 2;
+	DAT_4155 = (byte)(DAT_428c + 2);
+	g_ram[0x4154] = DAT_4154;
+	g_ram[0x4155] = DAT_4155;
+	DAT_36aa = (byte)(DAT_36aa | 2);
 	DAT_fd8b = DAT_36aa;
-	DAT_36ab = DAT_36ab | 2;
+	DAT_36ab = (byte)(DAT_36ab | 2);
 	DAT_fd8a = DAT_36ab;
 	return;
 }
@@ -6989,6 +6999,104 @@ int goz_test_428d(void)
 	}
 
 	fprintf(stderr, "goz_test_428d: %s (%d fail)\r\n",
+		fail ? "FAIL" : "PASS", fail);
+	return fail;
+}
+
+/*
+ * FUN_4161 + FUN_41d3 vs Gear Nexa $17 first two cart chunks.
+ */
+int goz_test_4161(void)
+
+{
+	static const byte want_hdr[8] = {
+		0xea, 0xd1, 0x00, 0x00, 0x00, 0x01, 0xcb, 0x01
+	};
+	byte x;
+	int fail = 0;
+	FILE *ref;
+
+	if(g_rom_size == 0) {
+		fprintf(stderr, "goz_test_4161: FAIL no ROM\r\n");
+		return 1;
+	}
+
+	fprintf(stderr, "goz_test_4161: 4161/41fe/41d3 vs Gear dumps\r\n");
+
+	/* load_stage first seek: 42c9($B6) → X=3 $01B0 */
+	x = FUN_42c9(0xb6);
+	FUN_4161(DAT_4312, x, DAT_4313);
+	if(memcmp(&g_ram[0x4159], want_hdr, 8) != 0) {
+		fprintf(stderr, "  FAIL $4159 header after 4161\r\n");
+		fail++;
+	} else {
+		fprintf(stderr, "  PASS 4161 → $4159 hdr EA D1..CB 01\r\n");
+	}
+
+	/* payload @ $74AF len $01CB (same as load_stage FUN_41d3) */
+	memset(&g_ram[0x74af], 0, 0x1cb);
+	FUN_41d3(1, 0xaf, 0x74);
+	ref = fopen("B:\\goz_cart_loads\\00001_dst74AF_len01CB.bin", "rb");
+	if(!ref) {
+		/* compare against g_rom linear if Gear dump missing */
+		unsigned abs = (unsigned)0xea * g_rom_pagesz + 0xd1;
+		if(memcmp(&g_ram[0x74af], &g_rom[abs], 0x1cb) != 0) {
+			fprintf(stderr, "  FAIL $74AF vs g_rom\r\n");
+			fail++;
+		} else {
+			fprintf(stderr, "  PASS 41d3 → $74AF 459B (vs g_rom)\r\n");
+		}
+	} else {
+		byte buf[0x1cb];
+		if(fread(buf, 1, 0x1cb, ref) != 0x1cb ||
+			memcmp(&g_ram[0x74af], buf, 0x1cb) != 0) {
+			fprintf(stderr, "  FAIL $74AF vs Gear dump\r\n");
+			fail++;
+		} else {
+			fprintf(stderr, "  PASS 41d3 → $74AF 459B (vs Gear dump)\r\n");
+		}
+		fclose(ref);
+	}
+
+	/* second header+AI overlay: 42c9($78) → X=2 $01C0, dest $767A */
+	x = FUN_42c9(0x78);
+	FUN_4161(DAT_4312, x, DAT_4313);
+	{
+		static const byte want2[8] = {
+			0x99, 0x54, 0x01, 0x00, 0x00, 0x00, 0x07, 0x06
+		};
+		if(memcmp(&g_ram[0x4159], want2, 8) != 0) {
+			fprintf(stderr, "  FAIL 2nd hdr @ $4159\r\n");
+			fail++;
+		} else {
+			fprintf(stderr, "  PASS 4161 #2 → hdr 99 54..07 06\r\n");
+		}
+	}
+	memset(&g_ram[0x767a], 0, 0x607);
+	FUN_41d3(1, 0x7a, 0x76);
+	ref = fopen("B:\\goz_cart_loads\\00003_dst767A_len0607.bin", "rb");
+	if(ref) {
+		byte *buf = (byte *)malloc(0x607);
+		if(!buf || fread(buf, 1, 0x607, ref) != 0x607 ||
+			memcmp(&g_ram[0x767a], buf, 0x607) != 0) {
+			fprintf(stderr, "  FAIL $767A vs Gear dump\r\n");
+			fail++;
+		} else {
+			fprintf(stderr, "  PASS 41d3 → $767A 1543B (vs Gear dump)\r\n");
+		}
+		free(buf);
+		fclose(ref);
+	} else {
+		unsigned abs = (unsigned)0x99 * g_rom_pagesz + 0x154;
+		if(memcmp(&g_ram[0x767a], &g_rom[abs], 0x607) != 0) {
+			fprintf(stderr, "  FAIL $767A vs g_rom\r\n");
+			fail++;
+		} else {
+			fprintf(stderr, "  PASS 41d3 → $767A 1543B (vs g_rom)\r\n");
+		}
+	}
+
+	fprintf(stderr, "goz_test_4161: %s (%d fail)\r\n",
 		fail ? "FAIL" : "PASS", fail);
 	return fail;
 }

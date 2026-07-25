@@ -28,6 +28,7 @@ void main_loop_frame(void);
 ushort goz_find_player(void);
 int goz_test_42c9(void);
 int goz_test_428d(void);
+int goz_test_4161(void);
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
@@ -710,10 +711,12 @@ int main(int argc, char *argv[])
 	if(goz_load_dump(dump) != 0)
 		return 1;
 
-	/* Cart bring-up: $42C9 math, then $428D page + g_rom stream. */
+	/* Cart bring-up: $42C9, $428D, then $4161/$4182/$41FE/$41D3. */
 	if(goz_test_42c9() != 0)
 		return 1;
 	if(goz_test_428d() != 0)
+		return 1;
+	if(goz_test_4161() != 0)
 		return 1;
 
 	if(window_init() != 0)
