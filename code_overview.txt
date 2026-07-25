@@ -1346,6 +1346,51 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   (only X+3). Wired FUN_2878 + FUN_1aba. t$07/$3058 = other FX/type, not
   the starter B drop.
 
+2026-07 Nexa box multi-hit (Gear health probe):
+  Stage $17 Nexa crate t=$77 mode $76EF: GoObj +$1F counts UP as HP
+  (00..$5A ≈ 90 laser hits). Each hit: $1FFF -> $3058 boom -> $2269 (+1).
+  At $5A: $3031 bonus score then $1F93 death. +$20..+$26 stayed 0.
+  Missiles t=$60 one-shot. +$1F overloaded: multi-hit HP; death timer after
+  $1F93; spawner child type on t$08.
+
+2026-07 cart load probe (Gear goz_debug; dock->$17 Nexa, godmode, sit/scroll):
+  Log B:\goz_debug_log.txt; dumps B:\goz_cart_loads\*.bin.
+  Hooks: $07C3 load_stage, $1A4C chunk, $42C9 page, $4161, $41D3 fill,
+  $41FE byte loop, $4260 end, sparse $1784/$2E21.
+  Verdict: stage open is a finite cart burst; scroll does NOT keep DMA'ing
+  cart — $1784 walks the already-loaded script in RAM ($30 advances).
+
+  Stage open ($2F 00->17): one [load_stage], then **12** transfers =
+  6× 8-byte hdr @ $4159 + 6× payload via $41D3/$41FE.
+
+  $4159 header (8B, loaded from cart before each fill) — confirmed vs lens:
+    +0     cart page (matches next [41fe] page=EA/99/85/85/2F/D5)
+    +1..+5 cart address / flags (not fully decoded; e.g. D1 00 00 00 01)
+    +6..+7 LE payload length (01CB/0607/00B9/011C/02BF/02A6 = exact lens)
+  Probe hint~ from $4157/$4158 is often garbage; use measured dst..end len.
+
+  Nexa $17 payload map (dst, len, role):
+    $74AF  459 ($01CB)  level/script stream — ids $77/$5F/$60, FB opcodes
+    $767A 1543 ($0607)  6502 AI overlay (LDA ($3D),Y / JSR $2289/$1FFF…)
+    $7C81  185 ($00B9)  AI/tmpl (after [1a4c] id=$5F)
+    $7D3A  284 ($011C)  AI/tmpl (after [1a4c] id=$60 missile family)
+    $7E56  703 ($02BF)  denser data (repeating 04 78 F1… / path-ish)
+    $8115  678 ($02A6)  mixed; trampoline A9 0D A0 40 4C 86 32 early
+
+  [1a4c] during load (type class pull into next $4E dest):
+    id=$77 -> fill @$767A; id=$5F -> @$7C81; id=$60 -> @$7D3A.
+  Stream ptr $30 starts ~$74B3 right after script header load.
+
+  Post-load (sit + scroll godmode): chunks stay 12 — **zero** further
+  cart fills. [1784] + $30 walk $74B3..$7562; live objs ~19–39 (spawn/cull
+  from RAM templates/spawners only). $C8 camera moves; not cart-driven.
+
+  Cart path (not Suzy DMA): $42C9 page math -> $428D bit-bang $FD8x ->
+  $41FE/$41D3 read $FCB2 into RAM. Suzy $0576 = display blit only.
+  Port: implement this page/header/fill + $1A4C type load; then $1784 VM
+  on the $74xx stream. dump_level_nexa.bin = 64K snap at $2F=$17 after
+  this bank-in — not a Mario-style level file.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
