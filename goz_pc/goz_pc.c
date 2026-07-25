@@ -364,8 +364,8 @@ static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 	*sy = (int)(short)y - (int)g_ram[0xc8];
 }
 
-/* Draw active t$05 B-bombs (+X = screen-right; Y falls via $2878). */
-static void draw_shot_rects(void)
+/* Draw t$05 bomb drops (yellow): B-fire spawn, arcs via AI $7053 / $2878. */
+static void draw_bomb_rects(void)
 {
 	ushort b;
 	int i, sx, sy;
@@ -394,8 +394,8 @@ static void draw_shot_rects(void)
 	}
 }
 
-/* Draw active t$07 bombs (scale pulse in AI; orange blobs). */
-static void draw_bomb_rects(void)
+/* Draw t$07 explosion FX (orange): kill spawn via FUN_3058; scale pulse +$0B. */
+static void draw_explosion_rects(void)
 {
 	ushort b;
 	int i, sx, sy, rad;
@@ -663,8 +663,8 @@ void main_loop(void)
 			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
 			SDL_RenderClear(g_renderer);
 			draw_player_rect(pl, &sx, &sy);
-			draw_shot_rects();
-			draw_bomb_rects();
+			draw_bomb_rects();       /* t$05 yellow */
+			draw_explosion_rects();  /* t$07 orange */
 			draw_spawner_hostile_rects();
 			SDL_RenderPresent(g_renderer);
 			if(!paused)
