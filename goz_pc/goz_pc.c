@@ -65,10 +65,10 @@ ushort goz_find_player(void);
 #define GOZ_OBJ_SIZE   0x27
 #define GOZ_POOL_END   0x62C8
 
-/* Lynx framebuffer size; window is 3x for visibility. */
+/* Lynx framebuffer size; window scaled up so 2-digit type IDs stay readable. */
 #define LYNX_W 160
 #define LYNX_H 102
-#define WIN_SCALE 3
+#define WIN_SCALE 5
 /*
  * Host tick target: 60 Hz (Gear/PC present class). Lynx LCD can be ~75;
  * Suzy blit still stubbed -- this paces CPU logic to a handheld-like rate.
@@ -81,6 +81,13 @@ static unsigned g_frame = 0;
 static int g_vsync = 0;
 static Uint64 g_perf_freq = 0;
 static Uint64 g_frame_start = 0;
+/*
+ * Debug draw filter (H cycles):
+ *   0 combat — hide queue/spawner/marker clutter; portal props as dim outline
+ *   1 props  — same but show clutter as dim outlines too
+ *   2 all    — filled rects for everything (old dense view)
+ */
+static int g_draw_filter = 0;
 
 #define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
 #pragma warning(disable:4996)
@@ -289,9 +296,79 @@ static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
 }
 
 /*
+ * Tiny 3x5 hex nibbles (bit2=left). Drawn in logical Lynx pixels so
+ * WIN_SCALE enlarges them with the rest of the debug view.
+ */
+static const byte s_hex3x5[16][5] = {
+	{0x7, 0x5, 0x5, 0x5, 0x7}, /* 0 */
+	{0x2, 0x6, 0x2, 0x2, 0x7}, /* 1 */
+	{0x7, 0x1, 0x7, 0x4, 0x7}, /* 2 */
+	{0x7, 0x1, 0x7, 0x1, 0x7}, /* 3 */
+	{0x5, 0x5, 0x7, 0x1, 0x1}, /* 4 */
+	{0x7, 0x4, 0x7, 0x1, 0x7}, /* 5 */
+	{0x7, 0x4, 0x7, 0x5, 0x7}, /* 6 */
+	{0x7, 0x1, 0x2, 0x2, 0x2}, /* 7 */
+	{0x7, 0x5, 0x7, 0x5, 0x7}, /* 8 */
+	{0x7, 0x5, 0x7, 0x1, 0x7}, /* 9 */
+	{0x7, 0x5, 0x7, 0x5, 0x5}, /* A */
+	{0x6, 0x5, 0x6, 0x5, 0x6}, /* B */
+	{0x7, 0x4, 0x4, 0x4, 0x7}, /* C */
+	{0x6, 0x5, 0x5, 0x5, 0x6}, /* D */
+	{0x7, 0x4, 0x7, 0x4, 0x7}, /* E */
+	{0x7, 0x4, 0x7, 0x4, 0x4}, /* F */
+};
+
+static void draw_hex_nibble(int x, int y, byte nib, Uint8 cr, Uint8 cg, Uint8 cb)
+{
+	int row, col;
+	SDL_Rect p;
+
+	nib &= 0x0f;
+	SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
+	p.w = 1;
+	p.h = 1;
+	for(row = 0; row < 5; row++) {
+		byte bits = s_hex3x5[nib][row];
+		for(col = 0; col < 3; col++) {
+			if(bits & (4 >> col)) {
+				p.x = x + col;
+				p.y = y + row;
+				SDL_RenderFillRect(g_renderer, &p);
+			}
+		}
+	}
+}
+
+/* Two-digit hex type id (no prefix), e.g. 2D / 09 / A9. */
+static void draw_type_id(int cx, int cy, byte t, int dim)
+{
+	int x = cx - 3; /* 3+1+3 wide, centered on cx */
+	int y = cy - 6; /* sit just above the sprite center / rect top */
+	Uint8 fg = dim ? 160 : 255;
+
+	if(y < 0)
+		y = 0;
+	/* Dark underlay then digits for contrast on any fill color. */
+	draw_hex_nibble(x + 1, y + 1, (byte)(t >> 4), 0, 0, 0);
+	draw_hex_nibble(x + 5, y + 1, (byte)(t & 0x0f), 0, 0, 0);
+	draw_hex_nibble(x, y, (byte)(t >> 4), fg, fg, fg);
+	draw_hex_nibble(x + 4, y, (byte)(t & 0x0f), fg, fg, fg);
+}
+
+/* Non-combat props that crowd BASE before the portal. */
+static int draw_is_clutter(byte t)
+{
+	return t == 0x08 || t == 0x11 || t == 0xa9;
+}
+
+static int draw_is_portal_prop(byte t)
+{
+	return t == 0x09 || t == 0x7c;
+}
+
+/*
  * Draw every live list object (except player t$01 — draw_player_rect).
- * Known colors; everything else blue. Size from HSIZ/VSIZ (clamped).
- * Solo BASE ship is t$66 (was invisible before — drawer only knew 08/2D/0B).
+ * Filter (H): hide/dim queue+spawner clutter; portal props stay as outlines.
  */
 static void draw_live_object_rects(void)
 {
@@ -303,6 +380,7 @@ static void draw_live_object_rects(void)
 	byte t;
 	Uint8 cr, cg, cb;
 	int outline_only;
+	int dim_label;
 
 	if(!g_renderer)
 		return;
@@ -318,6 +396,9 @@ static void draw_live_object_rects(void)
 		/* Player + attached parts drawn elsewhere / skip clutter */
 		if(t == 0x01 || t == 0x02 || t == 0x03 || t == 0x04 || t == 0x06)
 			goto next;
+		/* Combat focus: drop queue / spawner / list-head marker */
+		if(g_draw_filter == 0 && draw_is_clutter(t))
+			goto next;
 		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
 		guest_xy_to_fb(x, y, &sx, &sy);
@@ -326,29 +407,63 @@ static void draw_live_object_rects(void)
 			goto next;
 		obj_debug_rect(b, sx, sy, &r);
 		outline_only = 0;
+		dim_label = 0;
 		switch(t) {
 		case 0x05: /* bomb */
 			cr = 255; cg = 240; cb = 80; break;
 		case 0x07: /* explosion */
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x08: /* spawner */
-			cr = 255; cg = 80; cb = 255; outline_only = 1; break;
+			cr = 180; cg = 60; cb = 180;
+			outline_only = 1;
+			dim_label = 1;
+			break;
+		case 0x09: /* ENTER PORTAL sign */
+			cr = 255; cg = 220; cb = 80;
+			outline_only = (g_draw_filter != 2);
+			dim_label = (g_draw_filter != 2);
+			break;
 		case 0x0B: /* death FX */
 			cr = 255; cg = 255; cb = 255; break;
+		case 0x11: /* queue ship (non-combat crawl) */
+			cr = 70; cg = 70; cb = 100;
+			outline_only = 1;
+			dim_label = 1;
+			break;
 		case 0x2D: /* BASE sine-chain */
 			cr = 120; cg = 255; cb = 80; break;
-		case 0x66: /* BASE solo ship */
-			cr = 80; cg = 160; cb = 255; break;
 		case 0x5F: /* BASE stream hostile */
 			cr = 100; cg = 140; cb = 255; break;
-		default: /* unknown — blue */
-			cr = 40; cg = 90; cb = 255; break;
+		case 0x66: /* BASE solo ship */
+			cr = 80; cg = 160; cb = 255; break;
+		case 0x7C: /* portal gate visual */
+			cr = 200; cg = 160; cb = 255;
+			outline_only = (g_draw_filter != 2);
+			dim_label = (g_draw_filter != 2);
+			break;
+		case 0xA9: /* list/cam marker */
+			cr = 60; cg = 60; cb = 80;
+			outline_only = 1;
+			dim_label = 1;
+			break;
+		default: /* unknown — blue fill (or outline in filtered modes) */
+			cr = 40; cg = 90; cb = 255;
+			if(g_draw_filter != 2 && !draw_is_portal_prop(t)) {
+				outline_only = 1;
+				dim_label = 1;
+			}
+			break;
 		}
+		/* Filtered modes: never fill clutter/portal props */
+		if(g_draw_filter != 2 &&
+			(draw_is_clutter(t) || draw_is_portal_prop(t)))
+			outline_only = 1;
 		SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
 		if(outline_only)
 			SDL_RenderDrawRect(g_renderer, &r);
 		else
 			SDL_RenderFillRect(g_renderer, &r);
+		draw_type_id(r.x + r.w / 2, r.y, t, dim_label);
 	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}
@@ -395,6 +510,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 	SDL_RenderFillRect(g_renderer, &r);
 	SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
 	SDL_RenderDrawRect(g_renderer, &r);
+	draw_type_id(sx, r.y, 0x01, 0);
 
 	/* Debug: shield ring when $BE==1. */
 	if(DAT_00be != 0) {
@@ -489,6 +605,15 @@ void main_loop(void)
 							"goz: engine_skip=%d (1/%d speed)\n",
 							engine_skip, engine_skip + 1);
 					}
+				} else if(ev.key.keysym.sym == SDLK_h) {
+					static const char *names[] = {
+						"combat (hide 08/11/A9)",
+						"props (dim outlines)",
+						"all filled"
+					};
+					g_draw_filter = (g_draw_filter + 1) % 3;
+					fprintf(stderr, "goz: draw filter=%d %s\n",
+						g_draw_filter, names[g_draw_filter]);
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -576,7 +701,7 @@ int main(int argc, char *argv[])
 
 	fprintf(stderr,
 		"Dock harness: move RIGHT to X>=$8C to exit -> load_stage($87).\n"
-		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=engine speed\n");
+		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed, H=draw filter\n");
 	main_loop();
 	return 0;
 }
