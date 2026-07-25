@@ -585,6 +585,9 @@ Next: enemy spawn / hostile $2D - probe FUN_3420 + morph @$6430/$64F4.
   FUN_1265: $63==0 -> 2 blank glyphs + bind $35..$32 via $14DC/$14E7.
   Host bug (fixed): FUN_129d/12a7 advanced DAT_0039 via *(ptr)(DAT_0039+3)
   (AV @0x14F5 on first kill->score); must read next LE word from g_ram[].
+  Host bug (fixed): FUN_11a3 Ghidra Y'-hi ($Y-$9D) stretched $EA to $C7 /
+  false $EC — laser killed enemies above ship. Rewrote from $11A3 ASM.
+  FUN_1FFF laser X now ($52)+7 / $6B / $E6 (was fake player+$50 beam).
   FUN_2269 @$2269: combat SED add A->$32..$35, JMP FUN_1265; gate $6F.7.
   FUN_225e @$225e: stage add A->$33..$35 (not hit this run); same gate.
   Kill->score: stash points $BB -> FUN_1f93 -> LDA $BB / JSR FUN_2269 @$1FE5.
@@ -1227,7 +1230,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 combat kill pipeline (7906 / 1FFF / death FX):
   ai_hostile_7906: path+$288F, $2289 bump, pal $32ED[+24], score $32F1[+24],
   FUN_1FFF; hit -> FUN_2269 + FUN_3058 + FUN_1f93 (or $35F7 if FX fail).
-  FUN_1FFF: $11A3; laser if $67!=2 && ($68&3)==1 + Y band/X beam vs player;
+  FUN_1FFF: $11A3; laser if $67!=2 && ($68&3)==1 + Y band/X via ($52)/$6B/$E6;
   also AABB vs $2F88 tables ($62C8/$63xx). ai_death_6744 ($6744) DEC +$1F
   free. FUN_2269 real BCD add $32..$35. Host draw t$0B white flash.
   FUN_2289 contact damage partial ($217C knock open). Hold-B or bomb

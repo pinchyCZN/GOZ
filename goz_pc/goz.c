@@ -2010,98 +2010,105 @@ byte FUN_1156(void)
 
 /*
  * FUN_11a3 - load object extents from ($41) into $E8..$EB and clip to
- * screen space (sets DAT_00ec if off-screen). Guest $11a3.
- * Called by FUN_2349 after copying $3D/$3E -> $41/$42.
+ * screen space (sets DAT_00ec if off-screen). Guest $11A3.
+ * Y' = Y - $9D (16-bit); X absolute. Flip extents via SPRCTL0 $10/$20.
  */
 // FUN_11a3
 void FUN_11a3(void)
 {
-	byte bVar1;
-	char cVar2;
-	bool bVar3;
 	byte *obj;
+	byte ext_t, ext_r, ext_b, ext_l;
+	byte tmp;
+	ushort y;
+	ushort x;
+	ushort t;
+	char thi;
 
 	obj = GUEST_PTR(DAT_0041);
 	DAT_00ec = 0;
-	DAT_00e9 = obj[0x1c];
-	DAT_00eb = obj[0x1e];
+	ext_t = obj[0x1b];
+	ext_r = obj[0x1c];
+	ext_b = obj[0x1d];
+	ext_l = obj[0x1e];
 	if((obj[0] & 0x20) != 0) {
-		DAT_00e9 = obj[0x1e];
-		DAT_00eb = obj[0x1c];
+		tmp = ext_r;
+		ext_r = ext_l;
+		ext_l = tmp;
 	}
-	DAT_00e8 = obj[0x1b];
-	DAT_00ea = obj[0x1d];
 	if((obj[0] & 0x10) != 0) {
-		DAT_00e8 = obj[0x1d];
-		DAT_00ea = obj[0x1b];
+		tmp = ext_t;
+		ext_t = ext_b;
+		ext_b = tmp;
 	}
-	DAT_0046 = obj[9] + 99;
-	bVar1 = ~obj[9];
-	DAT_0047 = obj[10] - (((bVar1 & 0x9d | DAT_0046 & 0x9d | DAT_0046 & bVar1) & 0x80) == 0);
-	bVar1 = DAT_0046 - DAT_00e8;
-	bVar3 = ((DAT_00e8 & (~DAT_0046 | bVar1) | bVar1 & ~DAT_0046) & 0x80) == 0;
-	if((bool)DAT_0047 == bVar3) {
-		DAT_00e8 = bVar1;
-		if(199 < bVar1) {
+
+	/* Y' = Y - $9D */
+	y = (ushort)(obj[9] | ((ushort)obj[10] << 8));
+	y = (ushort)(y - 0x9d);
+	DAT_0046 = (byte)y;
+	DAT_0047 = (byte)(y >> 8);
+
+	/* top: Y' - ext_t -> $E8; hi==0 && >=$C8 or hi>0 -> EC; hi<0 -> 0 */
+	t = (ushort)(y - ext_t);
+	thi = (char)(t >> 8);
+	if(thi == 0) {
+		DAT_00e8 = (byte)t;
+		if(DAT_00e8 >= 0xc8) {
 			DAT_00ec = 1;
 			return;
 		}
-	}
-	else {
-		if(-1 < (char)(DAT_0047 - bVar3)) {
-			DAT_00e8 = bVar1;
-			DAT_00ec = 1;
-			return;
-		}
+	} else if(thi > 0) {
+		DAT_00ec = 1;
+		return;
+	} else {
 		DAT_00e8 = 0;
 	}
-	bVar3 = CARRY1(DAT_0046, DAT_00ea);
-	DAT_00ea = DAT_0046 + DAT_00ea;
-	cVar2 = DAT_0047 + bVar3;
-	if(cVar2 == '\0') {
-		if(DAT_00ea < 200) goto LAB_121e;
-	}
-	else if(cVar2 < '\0') {
+
+	/* bot: Y' + ext_b -> $EA; clamp $C7; hi<0 -> EC */
+	t = (ushort)(y + ext_b);
+	thi = (char)(t >> 8);
+	if(thi == 0) {
+		DAT_00ea = (byte)t;
+		if(DAT_00ea >= 0xc8)
+			DAT_00ea = 0xc7;
+	} else if(thi < 0) {
 		DAT_00ec = 1;
 		return;
+	} else {
+		DAT_00ea = 0xc7;
 	}
-	DAT_00ea = 199;
-LAB_121e:
-	DAT_0046 = obj[7];
-	DAT_0047 = obj[8];
-	bVar1 = DAT_0046 - DAT_00eb;
-	bVar3 = ((DAT_00eb & (~DAT_0046 | bVar1) | bVar1 & ~DAT_0046) & 0x80) == 0;
-	if((bool)DAT_0047 == bVar3) {
-		DAT_00eb = bVar1;
-		if(0x9f < bVar1) {
+
+	/* X left: X - ext_l -> $EB; hi==0 && >=$A0 or hi>0 -> EC; hi<0 -> 0 */
+	x = (ushort)(obj[7] | ((ushort)obj[8] << 8));
+	DAT_0046 = (byte)x;
+	DAT_0047 = (byte)(x >> 8);
+	t = (ushort)(x - ext_l);
+	thi = (char)(t >> 8);
+	if(thi == 0) {
+		DAT_00eb = (byte)t;
+		if(DAT_00eb >= 0xa0) {
 			DAT_00ec = 1;
 			return;
 		}
-	}
-	else {
-		if(-1 < (char)(DAT_0047 - bVar3)) {
-			DAT_00eb = bVar1;
-			DAT_00ec = 1;
-			return;
-		}
+	} else if(thi > 0) {
+		DAT_00ec = 1;
+		return;
+	} else {
 		DAT_00eb = 0;
 	}
-	bVar1 = DAT_0046 + DAT_00e9;
-	cVar2 = DAT_0047 + CARRY1(DAT_0046, DAT_00e9);
-	if(cVar2 == '\0') {
-		if(bVar1 < 0xa0) {
-			DAT_00e9 = bVar1;
-			DAT_00ec = 0;
-			return;
-		}
-	}
-	else if(cVar2 < '\0') {
-		DAT_00e9 = bVar1;
+
+	/* X right: X + ext_r -> $E9; clamp $9F; hi<0 -> EC */
+	t = (ushort)(x + ext_r);
+	thi = (char)(t >> 8);
+	if(thi == 0) {
+		DAT_00e9 = (byte)t;
+		if(DAT_00e9 >= 0xa0)
+			DAT_00e9 = 0x9f;
+	} else if(thi < 0) {
 		DAT_00ec = 1;
 		return;
+	} else {
+		DAT_00e9 = 0x9f;
 	}
-	DAT_00e9 = 0x9f;
-	return;
 }
 
 
@@ -4547,16 +4554,21 @@ void ai_death_6744(void)
  * FUN_1fff - guest $1FFF. Hit-test current ($3D) for laser / registered shots.
  * Returns 1=SEC hit, 0=CLC miss.
  *   FUN_11a3; $EC!=0 -> miss
- *   Laser: $67!=2 && ($68&3)==1 + Y band / X overlap vs player ($3F)
- *   Else/also: walk $61 entries from FUN_2f88 ($62C8/$63xx AABB)
+ *   Laser: $67!=2 && ($68&3)==1; Y band vs ($3F); X via ($52)+7 / $6B / $E6
+ *     (candidate update; $6A=2 when $3D==$E6/$E7 from FUN_2203)
+ *   Then walk $61 shot AABBs; final C from $6A!=0 if no shot SEC
  */
 // FUN_1fff
 byte FUN_1fff(void)
 {
 	ushort player;
+	ushort beam;
+	ushort e6;
 	byte *pl;
 	byte *hos;
 	byte py;
+	byte beam_x;
+	byte a46;
 	byte x;
 	byte shot_lo;
 	byte shot_hi;
@@ -4568,21 +4580,42 @@ byte FUN_1fff(void)
 		return 0;
 
 	hos = GUEST_PTR(DAT_003d);
-	player = (ushort)CONCAT11(DAT_0040, DAT_003f);
-	if(player < GOZ_POOL_BASE || player >= GOZ_POOL_END)
-		player = goz_find_player();
 
-	/* Laser path (hold-B): guest needs $67!=2 and ($68&3)==1 */
-	if(player != 0 && DAT_0067 != 2 && (DAT_0068 & 3) == 1) {
-		pl = GUEST_PTR(player);
-		py = (byte)(pl[9] - 0x9d);
-		if(py <= DAT_00ea && py >= DAT_00e8 && hos[8] == 0) {
-			/* Forward beam: player X .. X+$50 vs hostile $EB..$E9 */
-			if(DAT_00eb <= (byte)(pl[7] + 0x50) && DAT_00e9 >= pl[7]) {
-				DAT_006a = 2;
-				DAT_0021 = (char)DAT_003d;
-				DAT_0022 = (char)(DAT_003d >> 8);
-				return 1;
+	/* Laser path (hold-B): guest $2012..$2083 then falls into shot walk */
+	if(DAT_0067 != 2 && (DAT_0068 & 3) == 1) {
+		player = (ushort)CONCAT11(DAT_0040, DAT_003f);
+		if(player < GOZ_POOL_BASE || player >= GOZ_POOL_END)
+			player = goz_find_player();
+		beam = DAT_0052;
+		if(beam < GOZ_POOL_BASE || beam >= GOZ_POOL_END)
+			beam = player;
+		if(player != 0 && beam != 0) {
+			pl = GUEST_PTR(player);
+			py = (byte)(pl[9] - 0x9d);
+			if(py <= DAT_00ea && py >= DAT_00e8 && hos[8] == 0) {
+				beam_x = g_ram[(ushort)(beam + 7)];
+				/* hostile right edge must reach beam X */
+				if(DAT_00e9 >= beam_x) {
+					e6 = (ushort)CONCAT11((byte)DAT_00e7, (byte)DAT_00e6);
+					if(DAT_003d == e6) {
+						/* $46 = EB if EB>=beam_X else beam_X+2 */
+						if(DAT_00eb >= beam_x)
+							a46 = DAT_00eb;
+						else
+							a46 = (byte)(beam_x + 2);
+						if(a46 <= DAT_006b) {
+							DAT_0021 = (char)DAT_003d;
+							DAT_0022 = (char)(DAT_003d >> 8);
+							DAT_006b = a46;
+						}
+						DAT_006a = 2;
+					} else if(DAT_00eb <= DAT_006b) {
+						/* nearer-left candidate for FUN_2203 -> $E6 next frame */
+						DAT_0021 = (char)DAT_003d;
+						DAT_0022 = (char)(DAT_003d >> 8);
+						DAT_006b = DAT_00eb;
+					}
+				}
 			}
 		}
 	}
@@ -4613,7 +4646,8 @@ byte FUN_1fff(void)
 		DAT_0022 = (char)(DAT_003d >> 8);
 		return 1;
 	}
-	return 0;
+	/* Guest $2112: SEC if laser (or other) left $6A nonzero */
+	return (byte)(DAT_006a != 0);
 }
 
 /*
