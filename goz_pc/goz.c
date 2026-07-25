@@ -42,6 +42,7 @@ int goz_load_dump(const char *path);
 int goz_load_rom(const char *path);
 byte goz_cart_read(void);
 void goz_dock_exit_to_stage(void);
+int goz_verify_load_stage_fill(void);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
@@ -1137,25 +1138,52 @@ void load_stage(void)
 	FUN_33d8();
 	DAT_004e = DAT_0050;
 	DAT_004f = DAT_0051;
-	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
+	g_ram[0x4e] = DAT_004e;
+	g_ram[0x4f] = (byte)DAT_004f;
+	/* Guest: CLC ADC #$9F == byte ($2F-$61). FUN_42c9 -> $4161. */
 	{
 		byte x_42c9 = FUN_42c9((byte)(DAT_002f - 0x61));
 		FUN_4161(DAT_4312, x_42c9, DAT_4313);
 	}
-	/* STX/STY DAT_0030 / DAT_0030+1 from DAT_004e/DAT_004f */
+	/* STX/STY $30/$31 = script start (= $4E before fill) */
 	DAT_0030 = CONCAT11(DAT_004f, DAT_004e);
-	/* A=1, X/Y = DAT_004e/DAT_004f */
+	g_ram[0x30] = (byte)DAT_0030;
+	g_ram[0x31] = (byte)(DAT_0030 >> 8);
+	/* A=1, X/Y = dest; fill stage stream */
 	FUN_41d3(1, DAT_004e, DAT_004f);
+	/*
+	 * Guest after $41D3: STX $4E / STY $4F (end ptr from $41FE $00/$01).
+	 * Without this, $1A4C type fills restart at the script base and smash
+	 * unread stream bytes ($30 still inside the payload).
+	 */
+	DAT_004e = (byte)DAT_0000;
+	DAT_004f = (byte)DAT_0001;
+	g_ram[0x4e] = DAT_004e;
+	g_ram[0x4f] = (byte)DAT_004f;
+	/*
+	 * Clear type-table HI for slots $9D..$10 (keep $00..$0F boot templates).
+	 * Guest: $15B5($9D); LDY#1; LDX#$9D; STA ($4C),Y; $4C-=2; DEX; CPX#$0F.
+	 */
 	FUN_15b5(0x9d);
-	cVar1 = -99;
-	do {
-		g_ram[(ushort)(_DAT_004c + 1)] = 0;
-		if((DAT_004c - 2 & ~DAT_004c & 0x80) == 0) {
-			DAT_004d = DAT_004d + -1;
-		}
-		_DAT_004c = &g_ram[(ushort)CONCAT11(DAT_004d, DAT_004c - 2)];
-		cVar1 = cVar1 + -1;
-	} while(cVar1 != 15);
+	{
+		byte x_clr = 0x9d;
+		ushort slot;
+
+		do {
+			slot = (ushort)CONCAT11(DAT_004d, DAT_004c);
+			g_ram[(ushort)(slot + 1)] = 0;
+			{
+				byte old_lo = DAT_004c;
+				DAT_004c = (byte)(DAT_004c - 2);
+				if(old_lo < 2)
+					DAT_004d = (char)((byte)DAT_004d - 1);
+			}
+			_DAT_004c = GUEST_PTR(CONCAT11(DAT_004d, DAT_004c));
+			g_ram[0x4c] = DAT_004c;
+			g_ram[0x4d] = (byte)DAT_004d;
+			x_clr--;
+		} while(x_clr != 0x0f);
+	}
 	DAT_0006 = FUN_19a5();
 	DAT_0098 = FUN_19a5();
 	DAT_0099 = FUN_19a5();
@@ -5697,7 +5725,7 @@ void FUN_3420(undefined1 param_1)
 
 	FUN_345d(param_1);
 	if(DAT_00f7 == 0)
-		return; /* Phase 0: empty template (guest would $1A45 loop) */
+		return; /* template missing after $345D/$1A45 */
 	if(FUN_34b1() != 0)
 		return; /* SEC — alloc fail */
 
@@ -5728,24 +5756,49 @@ void FUN_3420(undefined1 param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_345d - resolve type Y template ptr into $F6/$F7 (guest $345D).
+ * STY $35C9 / JSR $15B5 / LDA ($4C) -> $F6/$F7. If hi==0: JSR $1A45
+ * (force cart load) / LDY $35C9 / BRA retry. Callers treat $F7==0 as fail.
+ */
+// FUN_345d
 void FUN_345d(undefined1 param_1)
 
 {
 	ushort table;
 
-	DAT_35c9 = param_1;
-	FUN_15b5(DAT_35c9);
-	/* FUN_15b5 only sets $4C/$4D - refresh host ptr + read word via g_ram */
-	table = CONCAT11(DAT_004d, DAT_004c);
-	_DAT_004c = GUEST_PTR(table);
-	DAT_00f6 = g_ram[table];
-	DAT_00f7 = g_ram[(ushort)(table + 1)];
-	/*
-	 * Guest $345D: if hi==0, LDA $35C9 / JSR $1A45 / BRA retry.
-	 * Phase 0 dump has no Mikey cart stream — leave hi=0 so caller fails.
-	 */
-	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
-	return;
+	for(;;) {
+		DAT_35c9 = param_1;
+		FUN_15b5(DAT_35c9);
+		table = (ushort)CONCAT11(DAT_004d, DAT_004c);
+		_DAT_004c = GUEST_PTR(table);
+		DAT_00f6 = g_ram[table];
+		DAT_00f7 = g_ram[(ushort)(table + 1)];
+		if(DAT_00f7 != 0) {
+			g_ram[0xf6] = DAT_00f6;
+			g_ram[0xf7] = (byte)DAT_00f7;
+			_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
+			return;
+		}
+		/* Guest $3470: LDA $35C9 / JSR $1A45 / LDY $35C9 / BRA $345D */
+		FUN_1a45(DAT_35c9);
+		/*
+		 * Guest retries forever. PC: if cart load still left hi==0, fail
+		 * out so FUN_3420/347d can BCS-style return instead of soft-lock.
+		 */
+		table = (ushort)(0x4314 + ((ushort)DAT_35c9 << 1));
+		if(g_ram[(ushort)(table + 1)] == 0) {
+			fprintf(stderr,
+				"FUN_345d: type $%02X empty after $1A45\r\n", DAT_35c9);
+			DAT_00f6 = 0;
+			DAT_00f7 = 0;
+			g_ram[0xf6] = 0;
+			g_ram[0xf7] = 0;
+			_DAT_00f6 = GUEST_PTR(0);
+			return;
+		}
+		param_1 = DAT_35c9;
+	}
 }
 
 
@@ -5768,7 +5821,7 @@ void FUN_347d(undefined1 param_1)
 
 	FUN_345d(param_1);
 	if(DAT_00f7 == 0)
-		return;
+		return; /* template missing after $345D/$1A45 */
 	if(FUN_34b1() != 0)
 		return;
 
@@ -6892,8 +6945,78 @@ void goz_dock_exit_to_stage(void)
 	fprintf(stderr,
 		"dock exit: load_stage done $2F=%02X $62=%02X $4E/$4F=%02X%02X\r\n",
 		DAT_002f, (byte)DAT_0062, DAT_004e, DAT_004f);
+	(void)goz_verify_load_stage_fill();
 }
 
+
+/*
+ * goz_verify_load_stage_fill - D/E check after load_stage cart half.
+ *
+ * BASE ($2F=$04) golden from cart+dump_level1:
+ *   script @$74AF len $0163 end $7612 head 01 64 00 5F...
+ *   $1A4C types $5F@$7612 $66@$76CB $2D@$78EE $7C@$7A6C; $4E=$7BBC
+ * Other stages: log $4E + table slots for stream ids only (no hard fail).
+ */
+int goz_verify_load_stage_fill(void)
+
+{
+	ushort heap_end;
+	ushort slot;
+	int fail = 0;
+	static const byte base_script_head[16] = {
+		0x01, 0x64, 0x00, 0x5f, 0x66, 0x2d, 0x7c, 0xff,
+		0xfd, 0x81, 0x41, 0xc1, 0x81, 0x01, 0xff, 0xfe
+	};
+	static const struct {
+		byte type;
+		ushort addr;
+	} base_types[] = {
+		{ 0x5f, 0x7612 },
+		{ 0x66, 0x76cb },
+		{ 0x2d, 0x78ee },
+		{ 0x7c, 0x7a6c },
+	};
+	unsigned i;
+
+	heap_end = (ushort)CONCAT11(DAT_004f, DAT_004e);
+	fprintf(stderr,
+		"verify fill: stage=$%02X $4E=$%04X $30=$%04X script@$74AF=%02X %02X %02X\r\n",
+		DAT_002f, heap_end, DAT_0030,
+		g_ram[0x74af], g_ram[0x74b0], g_ram[0x74b1]);
+
+	if(DAT_002f != 0x04)
+		return 0;
+
+	for(i = 0; i < sizeof base_script_head; i++) {
+		if(g_ram[(ushort)(0x74af + i)] != base_script_head[i]) {
+			fprintf(stderr,
+				"verify fill: FAIL script@$74AF+%u got %02X want %02X\r\n",
+				i, g_ram[(ushort)(0x74af + i)], base_script_head[i]);
+			fail = 1;
+			break;
+		}
+	}
+	if(heap_end != 0x7bbc) {
+		fprintf(stderr,
+			"verify fill: FAIL $4E=$%04X want $7BBC\r\n", heap_end);
+		fail = 1;
+	}
+	for(i = 0; i < sizeof base_types / sizeof base_types[0]; i++) {
+		slot = (ushort)(0x4314 + ((ushort)base_types[i].type << 1));
+		{
+			ushort got = (ushort)(g_ram[slot] | ((ushort)g_ram[(ushort)(slot + 1)] << 8));
+			fprintf(stderr, "  table[$%02X]=$%04X",
+				base_types[i].type, got);
+			if(got != base_types[i].addr) {
+				fprintf(stderr, " FAIL want $%04X", base_types[i].addr);
+				fail = 1;
+			}
+			fprintf(stderr, "\r\n");
+		}
+	}
+	fprintf(stderr, "verify fill: %s\r\n", fail ? "FAIL" : "PASS (BASE D/E)");
+	return fail;
+}
 
 /*
  * Phase 0: dump-backed guest RAM helpers.

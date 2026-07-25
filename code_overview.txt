@@ -1249,8 +1249,8 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   $3420 insert AFTER $3D: new.next=old next; $3D.next=new; new.back=$3D;
   if oldnext!=0 oldnext.back=new. $347D insert BEFORE: splice back word,
   new.next=$3D, always oldback.next=new (even back=0 -> ZP). Rewrote both
-  without Ghidra CONCAT11 link noise. $345D empty hi still Phase 0 fail
-  (guest JSR $1A45 / BRA retry). Callers: script $3420 after player;
+  without Ghidra CONCAT11 link noise. $345D empty hi -> $1A45 retry (Step F).
+  Callers: script $3420 after player;
   FUN_190e queue $347D near head (in front of t$01 — high orphan risk).
   $35F7: $BA=1; PHA next; $F6=$3D; JSR $362A; PLA->$3D. Host must also
   set _DAT_00f6 (dual ptr). $362A: rewire next.back / back.next; +4=$FF
@@ -1426,10 +1426,24 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Sync $87/$4E/$4F/$50/$51. goz_dock_exit_to_stage(): when dock clamps set
   $85/$1C (X>=$8C), set $2F=$87 $62=0 and call load_stage. Guest wait was
   inside FUN_0f53; PC free-runs main_loop so this stand-in wakes exit.
-  Redump dump_dock.bin if parked state drifts. Next: D/E verify cart fill,
-  then F FUN_345d.
+  Redump dump_dock.bin if parked state drifts. D/E+F done (see below).
   FUN_0926 hang fixed: guest clears $300/$320, waits ($36B4&$20), copies
   $0320->$FDA0, $9C=1. Ghidra left `while(true)`; PC skips the flip wait.
+
+2026-07 load_stage D+E -- cart fill verify (BASE $04):
+  Bug: after $41D3 script fill, guest STX/STY $4E/$4F (end); port omitted
+  it so $1A4C restarted at $74AF and smashed the unread stream. Also type-
+  table clear wrote via (ushort)(host_ptr+1) instead of guest slot+1.
+  Fixed both. BASE golden: script @$74AF len $0163 end $7612; types
+  $5F@$7612 $66@$76CB $2D@$78EE $7C@$7A6C; final $4E=$7BBC. Verify helper
+  goz_verify_load_stage_fill() runs after dock exit (PASS/FAIL on stderr).
+
+2026-07 load_stage F -- FUN_345d $1A45 retry (done):
+  Guest $345D: table hi==0 -> JSR $1A45 / BRA retry. Port had refused
+  empty templates (Phase 0). Now matches ASM; one PC guard if $1A45 still
+  leaves hi==0 (log + fail to caller, no soft-lock). BASE preload path
+  already had hi!=0; this covers on-demand types (late script / other
+  stages). Next: C+G settle polish or I script VM as needed.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
