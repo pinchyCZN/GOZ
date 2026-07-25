@@ -8,7 +8,8 @@ alwaysApply: true
 ## Primary: `goz_pc/goz.c`
 
 When a routine or field meaning is known ("this is input", "this is X"):
-- Rename the function (keep `// FUN_XXXX` / guest addr in a comment).
+- Rename the function; **keep** `// FUN_XXXX` and/or guest `$XXXX` in a
+  comment at the definition (see `ghidra-rename-tracking` rule).
 - Add/update a short block comment at the definition.
 - Update `GoObj` field names/comments for frozen layout.
 
