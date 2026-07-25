@@ -1405,13 +1405,20 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   $4182 “delay” is actually skip via LDX $FCB2 (65C02 INC A @$41B1) —
   wire next in $4182/$41FE.
 
-2026-07 cart bring-up step 3 — FUN_4182/41FE/41D3/4161 (done):
+2026-07 cart bring-up step 3 -- FUN_4182/41FE/41D3/4161 (done):
   $4182: 428d + skip A/Y bytes via goz_cart_read. $41FE: INC $4157/$4158
   count (ones'-comp len), STA ($00) from FCB2; $428B/$428C page-remainder
-  then 428d on wrap (reset $00FE). $41D3: invert hdr[+6/+7]→$4157/8, dest
-  X/Y (or hdr+4), fall into 41FE. $4161: 4182 seek, 41FE 8B→$4159, fall
+  then 428d on wrap (reset $00FE). $41D3: invert hdr[+6/+7]->$4157/8, dest
+  X/Y (or hdr+4), fall into 41FE. $4161: 4182 seek, 41FE 8B->$4159, fall
   4182 with hdr page/seek. Self-tests stripped after PASS; startup loads
-  gates.lnx → g_rom only.
+  gates.lnx -> g_rom only.
+
+2026-07 cart bring-up step 4 -- FUN_1a4c / 1a58 / 15b5 / 1aaa (done):
+  $15B5: type*2+$4314 -> $4C (table slot). $1A4C: skip if slot hi!=0;
+  else $1A58. $1A45: force via $1A58. $1A58: 42c9(type+1)/4161, publish
+  $4E dest into ($4C)+$F6, 41d3 fill, $4E<-end; relocate +0/+2 via $1AAA
+  (ADC $F6/$F7 + DEC hi), or stub $14D8 if +0 word zero. Guest JMP $0501
+  when end>=$C034 -> port logs + RTS (no load_stage re-entry).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

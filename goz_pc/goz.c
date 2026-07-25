@@ -2213,11 +2213,21 @@ void FUN_12cb(void)
 
 
 
+/*
+ * FUN_15b5 - type id -> template table slot ptr in $4C/$4D (guest $15B5).
+ * slot = type*2 + $4314. Sets _DAT_004c into g_ram.
+ */
 void FUN_15b5(char param_1)
 
 {
-	DAT_004c = param_1 * 2 + 0x14;
-	DAT_004d = (67 - (param_1 >> 7)) + (0xeb < (byte)(param_1 * 2));
+	ushort p;
+
+	p = (ushort)(((ushort)(byte)param_1 << 1) + 0x4314);
+	DAT_004c = (byte)p;
+	DAT_004d = (char)(p >> 8);
+	_DAT_004c = GUEST_PTR(p);
+	g_ram[0x4c] = DAT_004c;
+	g_ram[0x4d] = (byte)DAT_004d;
 	return;
 }
 
@@ -3668,144 +3678,122 @@ LAB_1821:
 
 
 
+/*
+ * FUN_1a45 - force-load type template from cart (guest $1A45).
+ * STA $E2 / JSR $15B5 / BRA $1A58 (no "already loaded" check).
+ */
 void FUN_1a45(undefined1 param_1)
 
 {
-	DAT_00e2 = param_1;
-	/* A still holds param_1 */
-	FUN_15b5(param_1);
+	DAT_00e2 = (char)param_1;
+	FUN_15b5((char)param_1);
 	FUN_1a58();
 	return;
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_1a4c - load type template from cart if slot empty (guest $1A4C).
+ * A = type id. Table slot ($4C) hi!=0 => already loaded, RTS.
+ * Else fall into FUN_1a58.
+ */
 void FUN_1a4c(char param_1)
 
 {
-	char cVar1;
-	byte bVar2;
-	bool bVar4;
-
 	DAT_00e2 = param_1;
 	FUN_15b5(param_1);
-	if(_DAT_004c[1] != 0) {
+	/* LDY #1 / LDA ($4C),Y / BEQ $1A58 / RTS */
+	if(_DAT_004c[1] != 0)
 		return;
-	}
-	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
-	bVar2 = FUN_42c9((byte)(DAT_00e2 + 1));
-	FUN_4161(DAT_4312, bVar2, DAT_4313);
-	DAT_00f6 = DAT_004e;
-	*_DAT_004c = DAT_004e;
-	bVar2 = DAT_004f;
-	_DAT_004c[1] = DAT_004f;
-	_DAT_00f6 = &g_ram[(ushort)CONCAT11(bVar2, DAT_00f6)];
-	/* A=1, X/Y = DAT_004e/DAT_004f */
-	FUN_41d3(1, DAT_004e, bVar2);
-	DAT_004f = bVar2;
-	if(bVar2 == 0xc0) {
-		if(DAT_004e < 0x34) goto LAB_1a8c;
-	}
-	else if(bVar2 < 0xc0) {
-LAB_1a8c:
-		if(*_DAT_00f6 == 0 && _DAT_00f6[1] == 0) {
-			_DAT_00f6[1] = 20;
-			*_DAT_00f6 = -0x28;
-			bVar4 = CARRY1(_DAT_00f6[2], DAT_00f6);
-			_DAT_00f6[2] = _DAT_00f6[2] + DAT_00f6;
-			_DAT_00f6[3] = _DAT_00f6[3] + DAT_00f7 + bVar4 + -1;
-			return;
-		}
-		FUN_1aaa(0);
-		FUN_1aaa(2);
-		return;
-	}
-	while(DAT_007c == 11) {
-		cVar1 = 3;
-		do {
-			g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
-			cVar1 = cVar1 + -1;
-		} while(-1 < cVar1);
-	}
-	FUN_0765();
-	FUN_0c4b();
-	load_stage();
-	/* LAB_0501 - extracted */
-	main_loop_tick();
-	FUN_0dc2();
+	FUN_1a58();
 	return;
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_1a58 - cart-load type body into $4E/$4F and relocate (guest $1A58).
+ * 42c9(type+1) / 4161 seek / store dest into ($4C) + $F6 / 41d3 fill.
+ * Then relocate words at +0/+2 via FUN_1aaa (or stub $14D8 if +0 is 0).
+ * Guest JMP $0501 if fill end >= $C034 -- port logs and returns.
+ */
 void FUN_1a58(void)
 
 {
-	char cVar1;
-	byte bVar2;
-	bool bVar4;
+	byte x;
+	ushort end;
 
-	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
-	bVar2 = FUN_42c9((byte)(DAT_00e2 + 1));
-	FUN_4161(DAT_4312, bVar2, DAT_4313);
-	DAT_00f6 = DAT_004e;
-	*_DAT_004c = DAT_004e;
-	bVar2 = DAT_004f;
+	x = FUN_42c9((byte)(DAT_00e2 + 1));
+	FUN_4161(DAT_4312, x, DAT_4313);
+
+	/* Publish current $4E/$4F dest into type slot and $F6/$F7 */
+	_DAT_004c[0] = DAT_004e;
 	_DAT_004c[1] = DAT_004f;
-	_DAT_00f6 = &g_ram[(ushort)CONCAT11(bVar2, DAT_00f6)];
-	/* A=1, X/Y = DAT_004e/DAT_004f */
-	FUN_41d3(1, DAT_004e, bVar2);
-	DAT_004f = bVar2;
-	if(bVar2 == 0xc0) {
-		if(DAT_004e < 0x34) goto LAB_1a8c;
+	DAT_00f6 = DAT_004e;
+	DAT_00f7 = (char)DAT_004f;
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_004f, DAT_004e));
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+
+	FUN_41d3(1, DAT_004e, DAT_004f);
+
+	/* 41FE leaves end ptr in $00/$01; guest STX $4E / STY $4F */
+	DAT_004e = (byte)DAT_0000;
+	DAT_004f = (byte)DAT_0001;
+	g_ram[0x4e] = DAT_004e;
+	g_ram[0x4f] = DAT_004f;
+	end = (ushort)CONCAT11(DAT_004f, DAT_004e);
+
+	/*
+	 * CPY #$C0 / BEQ; BCC relocate; else JMP $0501.
+	 * Y==$C0: CPX #$34 / BCS $0501.
+	 * => fatal if end >= $C034.
+	 */
+	if((byte)DAT_004f > 0xc0 ||
+		((byte)DAT_004f == 0xc0 && DAT_004e >= 0x34)) {
+		fprintf(stderr,
+			"FUN_1a58: type $%02X end $%04X >= $C034 (guest JMP $0501)\r\n",
+			(byte)DAT_00e2, end);
+		return;
 	}
-	else if(bVar2 < 0xc0) {
-LAB_1a8c:
-		if(*_DAT_00f6 == 0 && _DAT_00f6[1] == 0) {
-			_DAT_00f6[1] = 20;
-			*_DAT_00f6 = -0x28;
-			bVar4 = CARRY1(_DAT_00f6[2], DAT_00f6);
-			_DAT_00f6[2] = _DAT_00f6[2] + DAT_00f6;
-			_DAT_00f6[3] = _DAT_00f6[3] + DAT_00f7 + bVar4 + -1;
-			return;
-		}
-		FUN_1aaa(0);
+
+	/* ORA words at +0; if zero stub $14D8 then relocate +2 only */
+	if(_DAT_00f6[0] == 0 && _DAT_00f6[1] == 0) {
+		_DAT_00f6[0] = 0xd8;
+		_DAT_00f6[1] = 0x14;
 		FUN_1aaa(2);
 		return;
 	}
-	while(DAT_007c == 11) {
-		cVar1 = 3;
-		do {
-			g_ram[(ushort)(byte)(cVar1 + 0x7c)] = 0;
-			cVar1 = cVar1 + -1;
-		} while(-1 < cVar1);
-	}
-	FUN_0765();
-	FUN_0c4b();
-	load_stage();
-	/* LAB_0501 - extracted */
-	main_loop_tick();
-	FUN_0dc2();
+	FUN_1aaa(0);
+	FUN_1aaa(2);
 	return;
 }
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_1aaa - add $F6/$F7 to word at ($F6),Y then DEC hi (guest $1AAA).
+ * Relocates a pointer stored relative to the load base. Y = 0 or 2.
+ */
 void FUN_1aaa(byte param_1)
 
 {
-	bool bVar1;
+	ushort base;
+	byte lo;
+	byte hi;
+	byte nlo;
+	byte carry;
 
-	bVar1 = CARRY1(g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)], DAT_00f6);
-	g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)] = g_ram[(ushort)(_DAT_00f6 + (ushort)param_1)] + DAT_00f6;
-	g_ram[(ushort)(_DAT_00f6 + (ushort)(byte)(param_1 + 1))] =
-		g_ram[(ushort)(_DAT_00f6 + (ushort)(byte)(param_1 + 1))] + DAT_00f7 + bVar1 + -1;
+	base = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	lo = g_ram[(ushort)(base + param_1)];
+	hi = g_ram[(ushort)(base + param_1 + 1)];
+	carry = CARRY1(lo, DAT_00f6);
+	nlo = (byte)(lo + DAT_00f6);
+	/* ADC $F7 then DEC A */
+	hi = (byte)(hi + (byte)DAT_00f7 + carry - 1);
+	g_ram[(ushort)(base + param_1)] = nlo;
+	g_ram[(ushort)(base + param_1 + 1)] = hi;
 	return;
 }
 
