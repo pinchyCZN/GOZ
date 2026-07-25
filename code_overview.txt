@@ -1391,6 +1391,20 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   on the $74xx stream. dump_level_nexa.bin = 64K snap at $2F=$17 after
   this bank-in — not a Mario-style level file.
 
+2026-07 cart bring-up step 1 — FUN_42c9 (done):
+  Rewrote from dump ASM @$42C9; syncs g_ram[$4312/$4313]. Pure index→
+  (X page, $4312 word) math; no FCB2. goz_test_42c9() at goz_pc startup
+  checks 6 Gear Nexa vectors (B6→01B0/X3, 78→01C0/X2, …). Next: $428D
+  page bit-bang + cart image, then $41FE/$41D3/$4161/$1A4C.
+
+2026-07 cart bring-up step 2 — FUN_428d + g_rom (done):
+  goz_load_rom(gates.lnx): skip 64B LNX hdr, cart→g_rom[], pagesz from
+  hdr+4 (512), size 128KB. FUN_428d(page): AUDIN mirrors + g_cart_page /
+  g_cart_off=0. goz_cart_read() = FCB2 stand-in (page*512+off). Verified:
+  page3+$1B0 = 8B hdr EA D1..CB 01; page EA+$D1 = $74AF payload. Ghidra
+  $4182 “delay” is actually skip via LDX $FCB2 (65C02 INC A @$41B1) —
+  wire next in $4182/$41FE.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

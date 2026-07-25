@@ -24,8 +24,23 @@ byte g_ram[0x10000];
 #define GUEST_LO(p) ((byte)GUEST_ADDR(p))
 #define GUEST_HI(p) ((byte)(GUEST_ADDR(p) >> 8))
 
+/*
+ * Cart ROM image (host). Distinct from g_ram (64K guest workspace).
+ * LNX: 64-byte Handy header + raw cart bytes. We keep cart bytes only.
+ * gates.lnx = 128KB, page size 512 (header LE @+4).
+ */
+#define GOZ_LNX_HDR     64
+#define GOZ_ROM_MAX     0x80000 /* 512KB enough for stock + homebrew */
+byte g_rom[GOZ_ROM_MAX];
+unsigned g_rom_size;       /* bytes in g_rom[] */
+unsigned g_rom_pagesz;     /* bytes/page from LNX (gates: 512) */
+byte g_cart_page;          /* current cart page (FUN_428d) */
+unsigned g_cart_off;       /* byte offset within page (FCB2 stream) */
+
 /* Phase 0 host API (defined near end of this file). */
 int goz_load_dump(const char *path);
+int goz_load_rom(const char *path);
+byte goz_cart_read(void);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
@@ -610,7 +625,9 @@ void FUN_4182(byte param_1, undefined1 param_2, byte param_3);
 void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3);
 void FUN_41fe(void);
 void FUN_428d(byte param_1);
-byte FUN_42c9(char param_1);
+byte FUN_42c9(byte param_1);
+int goz_test_42c9(void);
+int goz_test_428d(void);
 //#pragma warning(disable:4101)
 #pragma warning(disable:4996)
 
@@ -1143,7 +1160,7 @@ void load_stage(void)
 	DAT_004f = DAT_0051;
 	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
 	{
-		byte x_42c9 = FUN_42c9(DAT_002f + -0x61);
+		byte x_42c9 = FUN_42c9((byte)(DAT_002f - 0x61));
 		FUN_4161(DAT_4312, x_42c9, DAT_4313);
 	}
 	/* STX/STY DAT_0030 / DAT_0030+1 from DAT_004e/DAT_004f */
@@ -3711,7 +3728,7 @@ void FUN_1a4c(char param_1)
 		return;
 	}
 	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
-	bVar2 = FUN_42c9(DAT_00e2 + 1);
+	bVar2 = FUN_42c9((byte)(DAT_00e2 + 1));
 	FUN_4161(DAT_4312, bVar2, DAT_4313);
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
@@ -3771,7 +3788,7 @@ void FUN_1a58(void)
 	bool bVar4;
 
 	/* FUN_42c9 returns X; A/Y left in DAT_4312/DAT_4313 */
-	bVar2 = FUN_42c9(DAT_00e2 + 1);
+	bVar2 = FUN_42c9((byte)(DAT_00e2 + 1));
 	FUN_4161(DAT_4312, bVar2, DAT_4313);
 	DAT_00f6 = DAT_004e;
 	*_DAT_004c = DAT_004e;
@@ -6710,56 +6727,270 @@ void FUN_41fe(void)
 
 
 
+/*
+ * FUN_428d - select cart page via Mikey AUDIN bit-bang (guest $428D).
+ *
+ * Guest: page in X; shift page bits out on $FD8B bit1 with $FD87 clocks.
+ * Host: set g_cart_page / g_cart_off=0 so goz_cart_read() streams that page.
+ * MMIO mirrors updated for dump parity; no real shift delay on PC.
+ *
+ * Page size from LNX (gates: 512). Absolute byte = page * pagesz + off.
+ */
 void FUN_428d(byte param_1)
 
 {
-	byte bVar1;
-	byte bVar2;
+	byte a;
+	byte c;
 
+	DAT_fd87 = 2;
 	DAT_fd8a = DAT_36ab | 2;
 	DAT_42c7 = DAT_36aa | 2;
 	DAT_42c8 = DAT_36aa & 0xfd;
-	bVar1 = param_1 << 1 | 1;
-	do {
-		bVar2 = bVar1;
-		DAT_fd8b = DAT_36aa & 0xfd;
-		if((char)param_1 < 0) {
-			DAT_fd8b = DAT_36aa | 2;
-		}
-		DAT_fd87 = 2;
-		bVar1 = bVar2 << 1;
-		param_1 = bVar2;
-	} while(bVar1 != 0);
+
+	/* SEC / ROL A: A=(page<<1)|1, C=page bit7; then ASL until A=0 */
+	a = (byte)((param_1 << 1) | 1);
+	c = (byte)(param_1 >> 7);
+	for(;;) {
+		DAT_fd8b = c ? DAT_42c7 : DAT_42c8;
+		DAT_fd87 = 3;
+		DAT_fd87 = 2; /* pulse */
+		c = (byte)(a >> 7);
+		a = (byte)(a << 1);
+		if(a == 0)
+			break;
+	}
+
+	g_cart_page = param_1;
+	g_cart_off = 0;
+	DAT_4156 = (char)param_1;
+	g_ram[0x4156] = param_1;
+	g_ram[0x42c7] = DAT_42c7;
+	g_ram[0x42c8] = DAT_42c8;
 	return;
 }
 
 
 
+/*
+ * FUN_42c9 - cart page-table index math (guest $42C9).
+ *
+ * Input A = index (load_stage: $2F-$61; $1A4C: type_id+1).
+ * Output: X = cart page bank count start (1..); A/Y = $4312/$4313 =
+ *   (index * 8) folded into $0000..$01FF by subtracting $0200 per wrap,
+ *   INX each wrap. Callers pass A/X/Y into FUN_4161 as cart seek seed.
+ *
+ * Pure math — no MMIO. Verified vs Gear Nexa $17 load vectors.
+ */
 /* returns X; A/Y left in DAT_4312 / DAT_4313 for FUN_4161 */
-byte FUN_42c9(char param_1)
+byte FUN_42c9(byte param_1)
 
 {
+	byte y;
 	byte x;
-	ushort sum;
-	ushort v;
+	ushort w;
 
-	param_1 = param_1 + 1;
+	/* TAY / INY — loop count = A+1, first DEY leaves A iterations */
+	y = (byte)(param_1 + 1);
 	x = 1;
-	DAT_4312 = 0;
-	DAT_4313 = 0;
-	while(param_1 = param_1 + -1, param_1 != 0) {
-		sum = (ushort)DAT_4312 + 8;
-		DAT_4312 = (byte)sum;
-		DAT_4313 = DAT_4313 + (byte)(sum >> 8);
-		/* wrap when value > $01FF */
-		if(CONCAT11(DAT_4313, DAT_4312) > 0x01ff) {
-			v = CONCAT11(DAT_4313, DAT_4312) - 0x200;
-			DAT_4312 = (byte)v;
-			DAT_4313 = (byte)(v >> 8);
-			x = x + 1;
+	w = 0;
+	for(;;) {
+		y--;
+		if(y == 0)
+			break;
+		w = (ushort)(w + 8);
+		/* CMP $4312 / SBC $4313 vs $01FF: BCS keep, else SBC #$0200 / INX */
+		if(w > 0x01ff) {
+			w = (ushort)(w - 0x200);
+			x++;
 		}
 	}
+	DAT_4312 = (byte)w;
+	DAT_4313 = (byte)(w >> 8);
+	g_ram[0x4312] = DAT_4312;
+	g_ram[0x4313] = DAT_4313;
 	return x;
+}
+
+/*
+ * Host self-test: Gear Nexa $17 [42c9]/[4161] pairs from goz_debug_log.
+ * Returns 0 on PASS. Call once at startup while bringing up cart load.
+ */
+int goz_test_42c9(void)
+
+{
+	static const struct {
+		byte in_a;
+		byte want_x;
+		ushort want_4312;
+	} vec[] = {
+		{ 0xb6, 0x03, 0x01b0 }, /* load_stage $2F=$17 */
+		{ 0x78, 0x02, 0x01c0 }, /* $1A4C id=$77 */
+		{ 0x60, 0x02, 0x0100 }, /* $1A4C id=$5F */
+		{ 0x61, 0x02, 0x0108 }, /* $1A4C id=$60 */
+		{ 0x12, 0x01, 0x0090 },
+		{ 0x9b, 0x03, 0x00d8 },
+	};
+	int i;
+	int fail = 0;
+
+	fprintf(stderr, "goz_test_42c9: %u vectors\r\n",
+		(unsigned)(sizeof vec / sizeof vec[0]));
+	for(i = 0; i < (int)(sizeof vec / sizeof vec[0]); i++) {
+		byte got_x = FUN_42c9(vec[i].in_a);
+		ushort got_w = (ushort)CONCAT11(DAT_4313, DAT_4312);
+
+		if(got_x != vec[i].want_x || got_w != vec[i].want_4312) {
+			fprintf(stderr,
+				"  FAIL in=$%02X got X=$%02X $4312=$%04X want X=$%02X $%04X\r\n",
+				vec[i].in_a, got_x, got_w,
+				vec[i].want_x, vec[i].want_4312);
+			fail++;
+		} else {
+			fprintf(stderr,
+				"  PASS in=$%02X -> X=$%02X $4312=$%04X\r\n",
+				vec[i].in_a, got_x, got_w);
+		}
+	}
+	fprintf(stderr, "goz_test_42c9: %s (%d fail)\r\n",
+		fail ? "FAIL" : "PASS", fail);
+	return fail;
+}
+
+/*
+ * Next FCB2 byte from current cart page/offset. Advances; wraps page at
+ * pagesz (guest also re-JSRs $428D from $41FE on its own counters).
+ */
+byte goz_cart_read(void)
+
+{
+	unsigned abs_off;
+	byte v;
+
+	if(g_rom_size == 0 || g_rom_pagesz == 0) {
+		DAT_fcb2 = 0xff;
+		return 0xff;
+	}
+	abs_off = (unsigned)g_cart_page * g_rom_pagesz + g_cart_off;
+	v = (abs_off < g_rom_size) ? g_rom[abs_off] : (byte)0xff;
+	g_cart_off++;
+	if(g_cart_off >= g_rom_pagesz) {
+		g_cart_off = 0;
+		g_cart_page++;
+	}
+	DAT_fcb2 = v;
+	return v;
+}
+
+/*
+ * Load Handy .LNX into g_rom (cart bytes only). gates.lnx: 512B pages, 128KB.
+ */
+int goz_load_rom(const char *path)
+
+{
+	FILE *f;
+	byte hdr[GOZ_LNX_HDR];
+	size_t n;
+	unsigned pagesz;
+
+	f = fopen(path, "rb");
+	if(!f) {
+		fprintf(stderr, "goz_load_rom: cannot open %s\r\n", path);
+		return -1;
+	}
+	n = fread(hdr, 1, GOZ_LNX_HDR, f);
+	if(n != GOZ_LNX_HDR ||
+		hdr[0] != 'L' || hdr[1] != 'Y' || hdr[2] != 'N' || hdr[3] != 'X') {
+		fclose(f);
+		fprintf(stderr, "goz_load_rom: bad LNX header in %s\r\n", path);
+		return -1;
+	}
+	pagesz = (unsigned)hdr[4] | ((unsigned)hdr[5] << 8);
+	if(pagesz == 0 || pagesz > 0x1000) {
+		fclose(f);
+		fprintf(stderr, "goz_load_rom: bad page size %u\r\n", pagesz);
+		return -1;
+	}
+	memset(g_rom, 0, sizeof g_rom);
+	n = fread(g_rom, 1, GOZ_ROM_MAX, f);
+	fclose(f);
+	if(n < pagesz) {
+		fprintf(stderr, "goz_load_rom: short cart %u from %s\r\n",
+			(unsigned)n, path);
+		return -1;
+	}
+	g_rom_size = (unsigned)n;
+	g_rom_pagesz = pagesz;
+	g_cart_page = 0;
+	g_cart_off = 0;
+	fprintf(stderr,
+		"goz_load_rom: %u bytes, page=%u (%u pages) from %s\r\n",
+		g_rom_size, g_rom_pagesz,
+		g_rom_pagesz ? (g_rom_size / g_rom_pagesz) : 0, path);
+	return 0;
+}
+
+/*
+ * FUN_428d + stream vs Gear Nexa $17 cart dumps (page3+$1B0 header,
+ * page EA+$D1 payload). Uses goz_cart_read (FCB2 stand-in).
+ */
+int goz_test_428d(void)
+
+{
+	static const byte want_hdr[8] = {
+		0xea, 0xd1, 0x00, 0x00, 0x00, 0x01, 0xcb, 0x01
+	};
+	static const byte want_pay[16] = {
+		0x01, 0x6e, 0x00, 0x77, 0x5f, 0x60, 0xff, 0xfd,
+		0x81, 0x41, 0xc1, 0x81, 0x01, 0xff, 0xfe, 0xf3
+	};
+	byte got[16];
+	unsigned i;
+	int fail = 0;
+
+	if(g_rom_size == 0) {
+		fprintf(stderr, "goz_test_428d: FAIL no ROM loaded\r\n");
+		return 1;
+	}
+
+	fprintf(stderr, "goz_test_428d: page select + skip/read\r\n");
+
+	FUN_428d(0x03);
+	if(g_cart_page != 0x03 || g_cart_off != 0) {
+		fprintf(stderr, "  FAIL after 428d(3): page=$%02X off=%u\r\n",
+			g_cart_page, g_cart_off);
+		fail++;
+	}
+	for(i = 0; i < 0x1b0; i++)
+		(void)goz_cart_read();
+	for(i = 0; i < 8; i++)
+		got[i] = goz_cart_read();
+	if(memcmp(got, want_hdr, 8) != 0) {
+		fprintf(stderr, "  FAIL page3+$1B0 hdr\r\n");
+		fail++;
+	} else {
+		fprintf(stderr, "  PASS page=$03 skip=$1B0 -> hdr EA D1..CB 01\r\n");
+	}
+
+	FUN_428d(0xea);
+	if(g_cart_page != 0xea || g_cart_off != 0) {
+		fprintf(stderr, "  FAIL after 428d(EA): page=$%02X off=%u\r\n",
+			g_cart_page, g_cart_off);
+		fail++;
+	}
+	for(i = 0; i < 0xd1; i++)
+		(void)goz_cart_read();
+	for(i = 0; i < 16; i++)
+		got[i] = goz_cart_read();
+	if(memcmp(got, want_pay, 16) != 0) {
+		fprintf(stderr, "  FAIL page EA+$D1 payload\r\n");
+		fail++;
+	} else {
+		fprintf(stderr, "  PASS page=$EA skip=$D1 -> payload 01 6E..\r\n");
+	}
+
+	fprintf(stderr, "goz_test_428d: %s (%d fail)\r\n",
+		fail ? "FAIL" : "PASS", fail);
+	return fail;
 }
 
 

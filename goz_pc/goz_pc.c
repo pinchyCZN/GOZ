@@ -21,10 +21,13 @@ extern char DAT_009a;
 extern char DAT_001b;
 extern char DAT_0062;
 int goz_load_dump(const char *path);
+int goz_load_rom(const char *path);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
+int goz_test_42c9(void);
+int goz_test_428d(void);
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
@@ -695,11 +698,22 @@ void main_loop(void)
 int main(int argc, char *argv[])
 {
 	const char *dump = "n:\\DEV\\GOZ\\dump_level1.bin";
+	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
 		dump = argv[1];
+	if(argc >= 3)
+		rom = argv[2];
 
+	if(goz_load_rom(rom) != 0)
+		return 1;
 	if(goz_load_dump(dump) != 0)
+		return 1;
+
+	/* Cart bring-up: $42C9 math, then $428D page + g_rom stream. */
+	if(goz_test_42c9() != 0)
+		return 1;
+	if(goz_test_428d() != 0)
 		return 1;
 
 	if(window_init() != 0)
