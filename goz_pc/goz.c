@@ -41,6 +41,7 @@ unsigned g_cart_off;       /* byte offset within page (FCB2 stream) */
 int goz_load_dump(const char *path);
 int goz_load_rom(const char *path);
 byte goz_cart_read(void);
+void goz_dock_exit_to_stage(void);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
@@ -658,7 +659,8 @@ void main_loop_frame(void)
 	FUN_190e();
 	update_objects();
 	FUN_12cb();
-	/* Phase 0: do not run stage reload / load_stage from dump. */
+	/* Dock parked dump: right-edge sets $85/$1C; wake load like FUN_0f53. */
+	goz_dock_exit_to_stage();
 	FUN_2203();
 	FUN_0b7f();
 	suzy_wait_blit();
@@ -1236,10 +1238,14 @@ void FUN_0906(char param_1)
 
 
 
-// WARNING: Removing unreachable block (RAM,0x093d)
-// WARNING: Removing unreachable block (RAM,0x0947)
-// WARNING: Removing unreachable block (RAM,0x094f)
-
+/*
+ * FUN_0926 - clear HUD color banks and push palette to Mikey.
+ * Guest $0926. Zeros $300..$31F and $320..$33F, TRB #$20 @$36B4, then spins
+ * until ($36B4 & $20) is set again (display/Suzy handoff). Ghidra turned that
+ * wait into `while(true)` and dropped the $0320->$FDA0 copy. PC: skip the
+ * hardware wait (same pattern as suzy_wait_blit), keep the copy + $9C=1.
+ */
+// FUN_0926
 void FUN_0926(void)
 
 {
@@ -1248,11 +1254,19 @@ void FUN_0926(void)
 	bVar1 = 0x1f;
 	do {
 		g_ram[(ushort)(bVar1 + 0x300)] = 0;
-		g_ram[(ushort)(bVar1 + 800)] = 0;
+		g_ram[(ushort)(bVar1 + 0x320)] = 0;
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
+
+	DAT_36b4 = (byte)(DAT_36b4 & (byte)~0x20);
+	/* Guest: do { LDA $36B4; AND #$20; BEQ } while bit5 clear. No flip IRQ. */
+
+	bVar1 = 0x1f;
 	do {
-	} while(true);
+		g_ram[(ushort)(0xfda0 + bVar1)] = g_ram[(ushort)(0x320 + bVar1)];
+		bVar1 = bVar1 - 1;
+	} while(-1 < (char)bVar1);
+	DAT_009c = 1;
 }
 
 
@@ -6840,6 +6854,48 @@ int goz_load_rom(const char *path)
 
 
 /*
+ * goz_dock_exit_to_stage - host stand-in for FUN_0f53 dock-exit wake.
+ *
+ * Parked dump_dock is mid wait-for-$85 (guest blocks in FUN_0f9d). PC runs
+ * free main_loop_frame instead; when player_dock_clamps sets $85/$1C (X>=$8C),
+ * finish the epilogue and load_stage($87). Skips nested FUN_0f94 settle.
+ * Guest: $0F3C..$0F52 then caller JSR $07C3.
+ */
+void goz_dock_exit_to_stage(void)
+
+{
+	if(DAT_0062 == 0)
+		return;
+	if(DAT_0085 == 0 && DAT_001c == 0)
+		return;
+
+	fprintf(stderr,
+		"dock exit: $85=%02X $1C=%02X $87=%02X $50/$51=%02X%02X -> load_stage\r\n",
+		(byte)DAT_0085, (byte)DAT_001c, DAT_0087,
+		(byte)DAT_0050, (byte)DAT_0051);
+
+	DAT_002f = DAT_0087;
+	DAT_0084 = (char)DAT_0087;
+	DAT_001b = 0;
+	DAT_0062 = 0;
+	DAT_0085 = 0;
+	DAT_001c = 0;
+	DAT_0013 = 0;
+	g_ram[0x2f] = DAT_002f;
+	g_ram[0x84] = (byte)DAT_0084;
+	g_ram[0x62] = 0;
+	g_ram[0x85] = 0;
+	g_ram[0x1c] = 0;
+
+	load_stage();
+
+	fprintf(stderr,
+		"dock exit: load_stage done $2F=%02X $62=%02X $4E/$4F=%02X%02X\r\n",
+		DAT_002f, (byte)DAT_0062, DAT_004e, DAT_004f);
+}
+
+
+/*
  * Phase 0: dump-backed guest RAM helpers.
  * C DAT_00xx globals are still separate from g_ram[]; sync around frames.
  */
@@ -6868,6 +6924,10 @@ int goz_load_dump(const char *path)
 	goz_sync_from_ram();
 	fprintf(stderr, "goz_load_dump: loaded %u bytes from %s\r\n",
 		(unsigned)n, path);
+	fprintf(stderr,
+		"  ZP: $2F=%02X $62=%02X $87=%02X $84=%02X $50/$51=%02X%02X $64=%02X\r\n",
+		DAT_002f, (byte)DAT_0062, DAT_0087, (byte)DAT_0084,
+		(byte)DAT_0050, (byte)DAT_0051, (byte)DAT_0064);
 	return 0;
 }
 
@@ -6903,6 +6963,7 @@ void goz_sync_from_ram(void)
 	DAT_0082 = (char)g_ram[0x82];
 	DAT_0084 = (char)g_ram[0x84];
 	DAT_0085 = (char)g_ram[0x85];
+	DAT_0087 = g_ram[0x87];
 	DAT_0089 = g_ram[0x89];
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
@@ -6922,6 +6983,11 @@ void goz_sync_from_ram(void)
 	DAT_fc92 = g_ram[0xfc92];
 	DAT_fcb0 = g_ram[0xfcb0];
 	DAT_fcb1 = g_ram[0xfcb1];
+
+	DAT_004e = g_ram[0x4e];
+	DAT_004f = g_ram[0x4f];
+	DAT_0050 = g_ram[0x50];
+	DAT_0051 = g_ram[0x51];
 
 	DAT_0030 = (ushort)(goz_rd16_lo(0x30) | (goz_rd16_hi(0x30) << 8));
 	DAT_0037 = (ushort)(goz_rd16_lo(0x37) | (goz_rd16_hi(0x37) << 8));
@@ -6973,6 +7039,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x82] = (byte)DAT_0082;
 	g_ram[0x84] = (byte)DAT_0084;
 	g_ram[0x85] = (byte)DAT_0085;
+	g_ram[0x87] = DAT_0087;
 	g_ram[0x89] = (byte)DAT_0089;
 	g_ram[0x8a] = (byte)DAT_008a;
 	g_ram[0x8b] = (byte)DAT_008b;
@@ -6990,6 +7057,10 @@ void goz_sync_to_ram(void)
 	g_ram[0xc9] = (byte)DAT_00c9;
 	g_ram[0xf6] = DAT_00f6;
 	g_ram[0xf7] = (byte)DAT_00f7;
+	g_ram[0x4e] = DAT_004e;
+	g_ram[0x4f] = DAT_004f;
+	g_ram[0x50] = DAT_0050;
+	g_ram[0x51] = DAT_0051;
 	g_ram[0xfc92] = DAT_fc92;
 	g_ram[0xfcb0] = DAT_fcb0;
 	g_ram[0xfcb1] = DAT_fcb1;

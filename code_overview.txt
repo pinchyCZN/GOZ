@@ -1420,6 +1420,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   (ADC $F6/$F7 + DEC hi), or stub $14D8 if +0 word zero. Guest JMP $0501
   when end>=$C034 -> port logs + RTS (no load_stage re-entry).
 
+2026-07 load_stage A+B -- dock harness (in progress):
+  Default dump = dump_dock.bin (parked after death; $62=1 $2F=0 $87=stage).
+  Dump already has $50/$51=$74AF (heap watermark; no FUN_0765 needed).
+  Sync $87/$4E/$4F/$50/$51. goz_dock_exit_to_stage(): when dock clamps set
+  $85/$1C (X>=$8C), set $2F=$87 $62=0 and call load_stage. Guest wait was
+  inside FUN_0f53; PC free-runs main_loop so this stand-in wakes exit.
+  Redump dump_dock.bin if parked state drifts. Next: D/E verify cart fill,
+  then F FUN_345d.
+  FUN_0926 hang fixed: guest clears $300/$320, waits ($36B4&$20), copies
+  $0320->$FDA0, $9C=1. Ghidra left `while(true)`; PC skips the flip wait.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

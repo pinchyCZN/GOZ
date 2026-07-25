@@ -695,7 +695,7 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	const char *dump = "n:\\DEV\\GOZ\\dump_level1.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
@@ -713,6 +713,7 @@ int main(int argc, char *argv[])
 
 	goz_debug_log_init();
 	fprintf(stderr,
+		"Dock harness: move RIGHT to X>=$8C to exit -> load_stage($87).\n"
 		"Phase0: +X=right, L/R keys swapped. Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc\n"
 		"[/]=slower/faster engine (skip 0..9), Space=pause, Esc\n"
 		"debug: census -> %s (/%d); exit dump -> %s\n",
