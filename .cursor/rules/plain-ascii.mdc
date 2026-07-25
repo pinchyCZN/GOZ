@@ -1,0 +1,37 @@
+---
+description: Plain ASCII only in source, comments, and docs we edit
+alwaysApply: true
+---
+
+# Plain ASCII only (bytes 0x00-0x7F)
+
+All code and comments the agent writes or edits must be **plain ASCII**. No Unicode and no bytes above `0x7F`.
+
+## Applies to
+
+- Source (`.c`, `.h`, `.cpp`, `.asm`, etc.)
+- Comments and string literals in those files
+- Project notes we edit (`code_overview.txt`, rules, etc.) unless the user pastes non-ASCII and asks to keep it
+
+## Use instead
+
+| Avoid | Use |
+|-------|-----|
+| em/en dash, arrow, ellipsis | `--`, `->`, `...` |
+| smart quotes | `'` / `"` |
+| bullet glyphs, fancy spaces | `-`, normal space |
+| non-English letters in identifiers/comments | ASCII transliteration |
+
+## Examples
+
+```c
+/* BAD: pulse - not bomb  (em dash / Unicode) */
+/* GOOD: pulse -- not bomb */
+/* GOOD: stream FCB2 -> ($00) */
+```
+
+## When editing
+
+- Do not introduce UTF-8 punctuation into existing ASCII files.
+- If a file already has mojibake or Unicode, replace with ASCII equivalents when touching that region.
+- Keep identifiers, paths, and guest address notation ASCII (`$4159`, `FUN_41fe`).
