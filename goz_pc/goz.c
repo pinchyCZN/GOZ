@@ -616,6 +616,7 @@ void ai_turret_7c30(void); /* guest t$4B STAR aim turret AI $7C30 */
 void ai_shot_7e16(void); /* guest t$45 STAR turret shot AI $7E16 */
 void ai_gun_8e6f(void); /* guest t$42 STAR manned gun base AI $8E6F */
 void ai_gunner_9148(void); /* guest t$43 STAR gun operator AI $9148 */
+void ai_wasp_3d(void); /* guest t$3D STAR wasp (cart file $3E) */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
@@ -2617,6 +2618,9 @@ void FUN_165f(void)
 	case 0x9148:
 		ai_gunner_9148(); /* t$43 STAR gun operator */
 		break;
+	case 0x931E:
+		ai_wasp_3d(); /* t$3D dump_ingame2_star load addr */
+		break;
 	case 0x7716:
 		ai_hostile_7716(); /* t$66 solo */
 		break;
@@ -2758,6 +2762,8 @@ void FUN_165f(void)
 			ai_gun_8e6f();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x43)
 			ai_gunner_9148();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3d)
+			ai_wasp_3d();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3a)
 			ai_star_86a5();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x39)
@@ -5477,6 +5483,43 @@ void ai_gunner_9148(void)
 		_DAT_00f6[0x20] = 5;
 	(void)FUN_3058();
 	FUN_1f93();
+}
+
+/*
+ * ai_wasp_3d - guest t$3D (cart file $3E; dump_ingame2_star AI@$931E).
+ * No shots. If $0A!=0: X-2. Anim frame +$20 via tmpl+$0B → $276E.
+ * Bump; laser: +$1F HP (tmpl=5) chip score #$05, or kill #$60+$3031+$1F93.
+ * Miss: X-2, palette $1C55(9,$0C). Flies left through the stage.
+ */
+void ai_wasp_3d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte frame;
+	byte *anim;
+
+	if(DAT_000a != 0)
+		FUN_1b02(0xFE);
+	FUN_2762(0x0B);
+	frame = (byte)((obj[0x20] + 1) & 3);
+	obj[0x20] = frame;
+	anim = _DAT_00f6;
+	FUN_276e(anim[(ushort)(frame << 1)],
+		anim[(ushort)((frame << 1) + 1)]);
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		if(obj[0x1f] != 0) {
+			obj[0x1f] = (byte)(obj[0x1f] - 1);
+			(void)FUN_3058();
+			FUN_2269(5);
+			return;
+		}
+		FUN_2269(0x60);
+		(void)FUN_3031();
+		FUN_1f93();
+		return;
+	}
+	FUN_1b02(0xFE);
+	FUN_1c55(9, 0x0C);
 }
 
 /*

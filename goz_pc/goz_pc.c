@@ -475,6 +475,8 @@ static void draw_live_object_rects(void)
 			cr = 180; cg = 140; cb = 255; break;
 		case 0x43: /* STAR gun operator */
 			cr = 255; cg = 80; cb = 160; break;
+		case 0x3D: /* STAR wasp */
+			cr = 255; cg = 200; cb = 40; break;
 		case 0x0C: /* STAR eye-twin / pickup weapon */
 			cr = 255; cg = 220; cb = 80; break;
 		case 0x21: /* STAR eyeball host */

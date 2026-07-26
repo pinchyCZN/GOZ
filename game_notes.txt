@@ -256,6 +256,9 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
   t$35  also gun shots       same AI $7F99 as twin spit (X-16).
   t$4B  aim turret           AI $7C30 — different enemy; aims, spawns t$45.
   t$45  aim-turret shot      AI $7E16 — bump, X+=+$1F, $288F(#$C8) then free.
+  t$3D  wasp                 cart file $3E. dump_ingame2 AI@$931E. No shots;
+                             X-2/frame (+extra if $0A), anim tmpl+$0B, bump,
+                             HP +$1F(=5) then kill #$60. Flies L through stage.
   t$3A  8-way star turret    AI $86A5 — $1FC9 #$50, bump, spawn t$39/frame;
                              rotate +$1F through 0..7 into child (8 barrels).
   t$39  turret shot          cart file $3A. Path+$0E, $25DD 8-dir step
