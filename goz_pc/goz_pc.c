@@ -461,6 +461,20 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 100; cb = 180; break;
 		case 0x3E: /* STAR long R→L missile */
 			cr = 255; cg = 220; cb = 60; break;
+		case 0x3A: /* STAR 8-way star turret */
+			cr = 255; cg = 200; cb = 80; break;
+		case 0x39: /* STAR turret shot */
+			cr = 255; cg = 160; cb = 40; break;
+		case 0x32: /* STAR late-level ship (cart $33) */
+			cr = 120; cg = 220; cb = 255; break;
+		case 0x4B: /* STAR aim turret (different from $42) */
+			cr = 200; cg = 120; cb = 255; break;
+		case 0x45: /* STAR aim-turret shot */
+			cr = 255; cg = 100; cb = 255; break;
+		case 0x42: /* STAR manned gun base */
+			cr = 180; cg = 140; cb = 255; break;
+		case 0x43: /* STAR gun operator */
+			cr = 255; cg = 80; cb = 160; break;
 		case 0x0C: /* STAR eye-twin / pickup weapon */
 			cr = 255; cg = 220; cb = 80; break;
 		case 0x21: /* STAR eyeball host */

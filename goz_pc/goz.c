@@ -609,6 +609,13 @@ void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
 void ai_city_7756(void); /* guest t$37 STAR city solid AI $7756 */
 void ai_tentacle_7fea(void); /* guest t$41 STAR eye/tentacle AI $7FEA */
 void ai_missile_3e(void); /* guest t$3E long R→L missile (cart-loaded) */
+void ai_star_86a5(void); /* guest t$3A STAR 8-way turret AI $86A5 */
+void ai_shot_39(void); /* guest t$39 STAR turret shot (cart-loaded) */
+void ai_ship_32(void); /* guest t$32 cart file $33; late STAR @$921D */
+void ai_turret_7c30(void); /* guest t$4B STAR aim turret AI $7C30 */
+void ai_shot_7e16(void); /* guest t$45 STAR turret shot AI $7E16 */
+void ai_gun_8e6f(void); /* guest t$42 STAR manned gun base AI $8E6F */
+void ai_gunner_9148(void); /* guest t$43 STAR gun operator AI $9148 */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
@@ -2586,6 +2593,30 @@ void FUN_165f(void)
 	case 0x7FEA:
 		ai_tentacle_7fea(); /* t$41 STAR eye + tentacle segments */
 		break;
+	case 0x86A5:
+		ai_star_86a5(); /* t$3A STAR 8-way star turret */
+		break;
+	case 0x8524:
+		ai_missile_794e(); /* t$2B STAR relocate of ZORT $794E */
+		break;
+	case 0x858F:
+		ai_shooter_79b9(); /* t$2C STAR relocate of ZORT $79B9 */
+		break;
+	case 0x921D:
+		ai_ship_32(); /* t$32 dump_ingame2_star load addr (cart-reloc) */
+		break;
+	case 0x7C30:
+		ai_turret_7c30(); /* t$4B STAR directional turret */
+		break;
+	case 0x7E16:
+		ai_shot_7e16(); /* t$45 shot from t$4B */
+		break;
+	case 0x8E6F:
+		ai_gun_8e6f(); /* t$42 STAR manned gun (fires t$35) */
+		break;
+	case 0x9148:
+		ai_gunner_9148(); /* t$43 STAR gun operator */
+		break;
 	case 0x7716:
 		ai_hostile_7716(); /* t$66 solo */
 		break;
@@ -2717,6 +2748,20 @@ void FUN_165f(void)
 			ai_tentacle_7fea();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3e)
 			ai_missile_3e(); /* cart-loaded; AI addr varies */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x32)
+			ai_ship_32(); /* cart file $33; AI addr varies */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x4b)
+			ai_turret_7c30();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x45)
+			ai_shot_7e16();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x42)
+			ai_gun_8e6f();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x43)
+			ai_gunner_9148();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3a)
+			ai_star_86a5();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x39)
+			ai_shot_39(); /* cart-loaded from t$3A */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2b)
 			ai_missile_794e();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2c)
@@ -5378,13 +5423,60 @@ void ai_twin_6681(void)
 }
 
 /*
- * ai_shot_7f99 - guest t$35 @$7F99 (twin spit). $1FC9 #$03; bump; X-16.
+ * ai_shot_7f99 - guest t$35 @$7F99 (twin spit + t$42 gun shots).
+ * $1FC9 #$03; bump; X-16.
  */
 void ai_shot_7f99(void)
 {
 	FUN_1fc9(3);
 	FUN_2289();
 	FUN_1b02(0xF0);
+}
+
+/*
+ * ai_gun_8e6f - guest t$42 @$8E6F (STAR manned gun base).
+ * +$20==0: fire — when ($08&7)==0 spawn t$35 at dx=$DD; JMP $1FE9.
+ * +$20!=0: DEC each frame (armed by t$43 death); on 0 explode ($1B34 t$07
+ * + $3031 + $1F93). Wide solid; not the $4B aim-turret.
+ */
+void ai_gun_8e6f(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st = obj[0x20];
+
+	/* +$20 fuse (set by t$43): still fires while counting; die at 0 */
+	if(st != 0) {
+		st = (byte)(st - 1);
+		obj[0x20] = st;
+		if(st == 0) {
+			if(FUN_1b34(0x07, 0, 0x32) == 0)
+				(void)FUN_3031();
+			FUN_1f93();
+			return;
+		}
+	}
+	if((DAT_0008 & 7) == 0)
+		(void)FUN_1b42(0x35, 0xDD, 0);
+	FUN_1fe9();
+}
+
+/*
+ * ai_gunner_9148 - guest t$43 @$9148 (STAR gun operator on t$42).
+ * Path+$0E; laser/exhaust ($6A==3): score #$55, find t$42 via $23BA and
+ * set its +$20=5 (fuse), FX + $1F93. Killing operator scuttles the gun.
+ */
+void ai_gunner_9148(void)
+{
+	FUN_262f(0x0E);
+	if(FUN_1fff() == 0)
+		return;
+	if(DAT_006a != 3)
+		return;
+	FUN_2269(0x55);
+	if(FUN_23ba(0x42) == 0)
+		_DAT_00f6[0x20] = 5;
+	(void)FUN_3058();
+	FUN_1f93();
 }
 
 /*
@@ -5611,6 +5703,222 @@ void ai_missile_3e(void)
 	}
 	FUN_2289();
 	FUN_1b02(0xF1);
+}
+
+/* Guest $25DD: +$1F dir 0..7 → $25EF dx / $25F7 dy via $1B02/$1AFE. */
+static void goz_25dd(void)
+{
+	byte dir = (byte)(GUEST_PTR(DAT_003d)[0x1f] & 7);
+
+	FUN_1b02(g_ram[(ushort)(0x25ef + dir)]);
+	FUN_1afe(g_ram[(ushort)(0x25f7 + dir)]);
+}
+
+/*
+ * ai_star_86a5 - guest t$3A @$86A5 (STAR 8-barrel star turret).
+ * Stationary (world scroll only). Each frame: $1FC9 #$50, bump, spawn
+ * t$39 at same xy; rotate host +$1F through 0..7 into child +$1F (barrel).
+ */
+void ai_star_86a5(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte dir;
+
+	FUN_1fc9(0x50);
+	FUN_2289();
+	FUN_347d(0x39);
+	if(DAT_00f7 == 0)
+		return;
+	FUN_1bad();
+	dir = (byte)((obj[0x1f] + 1) & 7);
+	obj[0x1f] = dir;
+	_DAT_00f6[0x1f] = dir;
+}
+
+/*
+ * ai_shot_39 - guest t$39 (cart file $3A; shot from t$3A).
+ * Path VM tmpl+$0E (sprite mode); $25DD 8-way step; lifetime +$20
+ * (tmpl sets $14). +$20==$FF: bump only. Else $1FC9 #$03, bump, DEC life.
+ */
+void ai_shot_39(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_262f(0x0E);
+	goz_25dd();
+	if(obj[0x20] == 0xff) {
+		FUN_2289();
+		return;
+	}
+	FUN_1fc9(3);
+	FUN_2289();
+	obj[0x20] = (byte)(obj[0x20] - 1);
+	if(obj[0x20] == 0)
+		FUN_35f7();
+}
+
+/*
+ * FUN_310e - guest $310E. (rng & $CE) - $CF, then if N: INC.
+ * With A=3 → $CE=3 $CF=2: returns about -1..+1.
+ */
+static byte goz_310e(void)
+{
+	byte a = (byte)(FUN_1fa0() & g_ram[0xce]);
+
+	a = (byte)(a - g_ram[0xcf]); /* guest SEC SBC */
+	if((char)a < 0)
+		a = (byte)(a + 1);
+	return a;
+}
+
+/*
+ * FUN_30dd - guest $30DD. A=amp mask, X=rng gate.
+ * Rarely nudge +$1F/+$20 via $310E; always Y+=+$20, X+=+$1F (tail $1B02).
+ */
+static void goz_30dd(byte a_mask, byte x_mask)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	g_ram[0x46] = x_mask;
+	g_ram[0xce] = a_mask;
+	g_ram[0xcf] = (byte)((byte)(a_mask + 1) >> 1);
+	if((FUN_1fa0() & x_mask) == 0) {
+		obj[0x1f] = (byte)(obj[0x1f] + goz_310e());
+		obj[0x20] = (byte)(obj[0x20] + goz_310e());
+	}
+	FUN_1afe(obj[0x20]);
+	FUN_1b02(obj[0x1f]);
+}
+
+/*
+ * ai_ship_32 - guest t$32 (cart file $33).
+ * Verified dump_ingame2_star: slot@$9201 AI@$921D — AI bytes == cart.
+ *   $262F($0E) path/anim; $30DD(3,7) vel+step; X+=$FF; $1FC9 #$18; $2289.
+ */
+void ai_ship_32(void)
+{
+	FUN_262f(0x0E);
+	goz_30dd(3, 7);
+	FUN_1b02(0xFF);
+	FUN_1fc9(0x18);
+	FUN_2289();
+}
+
+/*
+ * goz_24a8 - Phase 0 stand-in for guest $24A8 octant aim.
+ * Sets $C4 from aimer ($3F) toward player. Guest folds through $2512/$251C;
+ * we map to 0..5 so t$4B's $33A4 (2,3,4,FF…) selects up / up-right / right.
+ */
+static void goz_24a8(void)
+{
+	ushort aim = (ushort)CONCAT11(g_ram[0x40], g_ram[0x3f]);
+	ushort pl;
+	short dx, dy;
+	byte c4;
+
+	pl = goz_find_player();
+	if(pl == 0 || aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END) {
+		g_ram[0xc4] = 0;
+		return;
+	}
+	dx = (short)((ushort)(g_ram[(ushort)(aim + 7)] |
+		((ushort)g_ram[(ushort)(aim + 8)] << 8)) -
+		(ushort)(g_ram[(ushort)(pl + 7)] |
+		((ushort)g_ram[(ushort)(pl + 8)] << 8)));
+	dy = (short)((ushort)(g_ram[(ushort)(aim + 9)] |
+		((ushort)g_ram[(ushort)(aim + 10)] << 8)) -
+		(ushort)(g_ram[(ushort)(pl + 9)] |
+		((ushort)g_ram[(ushort)(pl + 10)] << 8)));
+	/* Guest delta is aimer - player; shoot tables face up/right for 0..2 */
+	if(dy > 0x10)
+		c4 = 3; /* player below — $33A4→$FF, no shot */
+	else if(dx < -0x14)
+		c4 = 0;
+	else if(dx > 0x14)
+		c4 = 2;
+	else
+		c4 = 1;
+	g_ram[0xc4] = c4;
+}
+
+/* Guest $248A: $24A8 aim, then mode word from (+$19)[$C4] via $2772. */
+static void goz_248a(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort tab;
+	byte idx;
+
+	/* Aim from current turret (guest often leaves $3F=player; we set aimer) */
+	g_ram[0x3f] = (byte)DAT_003d;
+	g_ram[0x40] = (byte)(DAT_003d >> 8);
+	DAT_003f = (byte)DAT_003d;
+	DAT_0040 = (byte)(DAT_003d >> 8);
+	goz_24a8();
+
+	tab = (ushort)(obj[0x19] | ((ushort)obj[0x1a] << 8));
+	if(tab < 0x6000 || tab >= 0xA000)
+		return;
+	idx = (byte)(g_ram[0xc4] << 1);
+	g_ram[0x49] = g_ram[(ushort)(tab + idx)];
+	g_ram[0x48] = g_ram[(ushort)(tab + idx + 1)];
+	FUN_2772();
+}
+
+/*
+ * ai_turret_7c30 - guest t$4B @$7C30 (STAR stationary aim turret).
+ * $248A face/aim; every 8 frames when ($08&7)==3 spawn t$45 with vel/place
+ * from $33AC..$33BB via $C4→$33A4; $1FC9 #$30; $2289. Not a walker.
+ */
+void ai_turret_7c30(void)
+{
+	byte idx;
+	byte pat;
+
+	goz_248a();
+	if((DAT_0008 & 7) != 3)
+		goto turret_hit;
+
+	FUN_347d(0x45);
+	if(DAT_00f7 == 0)
+		goto turret_hit;
+	FUN_1bad();
+
+	idx = g_ram[0xc4];
+	pat = g_ram[(ushort)(0x33a4 + idx)];
+	if(pat == 0xff) {
+		FUN_362a(); /* free the just-spawned child at $F6 */
+		goto turret_hit;
+	}
+	_DAT_00f6[0x1f] = g_ram[(ushort)(0x33ac + pat)];
+	_DAT_00f6[0x23] = g_ram[(ushort)(0x33b1 + pat)];
+	_DAT_00f6[0x22] = 0;
+	FUN_1b1d(g_ram[(ushort)(0x33b6 + pat)]);
+	g_ram[0x33a3] = pat;
+	FUN_1b19(g_ram[(ushort)(0x33bb + pat)]);
+	_DAT_00f6[5] = 0xd8;
+	_DAT_00f6[6] = 0x14;
+
+turret_hit:
+	FUN_1fc9(0x30);
+	FUN_2289();
+}
+
+/*
+ * ai_shot_7e16 - guest t$45 @$7E16 (shot from t$4B).
+ * Bump; X+=+$1F; $288F(#$C8) floor — on bounce free; else $2522 anim stub.
+ */
+void ai_shot_7e16(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_2289();
+	FUN_1b02(obj[0x1f]);
+	if(FUN_288f(0xC8) != 0) {
+		FUN_35f7();
+		return;
+	}
+	/* Guest $2522 palette/mode from +$1F/+$23 — Phase 0 omit */
+	(void)obj[0x23];
 }
 
 /*

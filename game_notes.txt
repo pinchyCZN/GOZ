@@ -245,9 +245,25 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
   t$35  twin spit            AI $7F99 — $1FC9 #$03, bump, X-16
   t$37  floating city        AI $7756 — not destroyable; $1FFF then always
                              $2289 (solid contact / knock like ground)
+  t$32  late ship            cart file $33 (on-demand). dump_ingame2_star
+                             AI@$921D == cart. Path+$0E, $30DD(3,7) vel
+                             (+$1F/+$20), X-1, $1FC9 #$18, bump.
+  t$42  manned gun base      AI $8E6F (cart mid-level). Fires t$35 when
+                             ($08&7)==0; $1FE9 solid. +$20 fuse from t$43
+                             death → explode. dump_ingame2_star has slot.
+  t$43  gun operator         AI $9148 — path+$0E; kill ($6A==3) scores #$55,
+                             $23BA find t$42 set +$20=5, then $1F93.
+  t$35  also gun shots       same AI $7F99 as twin spit (X-16).
+  t$4B  aim turret           AI $7C30 — different enemy; aims, spawns t$45.
+  t$45  aim-turret shot      AI $7E16 — bump, X+=+$1F, $288F(#$C8) then free.
+  t$3A  8-way star turret    AI $86A5 — $1FC9 #$50, bump, spawn t$39/frame;
+                             rotate +$1F through 0..7 into child (8 barrels).
+  t$39  turret shot          cart file $3A. Path+$0E, $25DD 8-dir step
+                             ($25EF/$25F7), life +$20 (=$14), $1FC9 #$03.
   t$3E  long missile         cart file $3F (not cold-preload). AI: $1FFF /
                              $2289 / X+=$F1 (-15/fr) — fast straight R→L;
                              hit: $3058 + two t$07 sparks + score #$35.
+  t$2B/$2C                   STAR AI $8524/$858F == ZORT $794E/$79B9 (reloc).
   t$41  tentacle eye/arms    AI $7FEA — host +$21!=0 spawns 10 body segs;
                              whip accumulates $3317/$3327 along back-links
                              with lagged +$1F phases ($3367) → S-curve.
