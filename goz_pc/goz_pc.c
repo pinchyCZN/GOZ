@@ -409,7 +409,8 @@ static void draw_live_object_rects(void)
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
 		guest_xy_to_fb(x, y, &sx, &sy);
 		/* Cull obvious off-screen (signed guest xy after cam) */
-		if(sx < -80 || sx > 240 || sy < -80 || sy > 180)
+		/* ZORT ground row Y~$154 with cam $C8~$9D → sy~$B7; keep visible */
+		if(sx < -80 || sx > 240 || sy < -80 || sy > 220)
 			goto next;
 		obj_debug_rect(b, sx, sy, &r);
 		outline_only = 0;
@@ -454,6 +455,10 @@ static void draw_live_object_rects(void)
 			outline_only = 1;
 			dim_label = 1;
 			break;
+		case 0x2B: /* ZORT missile */
+			cr = 255; cg = 200; cb = 40; break;
+		case 0x2C: /* ZORT shooter */
+			cr = 255; cg = 80; cb = 60; break;
 		case 0x2D: /* BASE sine-chain */
 			cr = 120; cg = 255; cb = 80; break;
 		case 0x5F: /* BASE stream hostile */
@@ -462,6 +467,24 @@ static void draw_live_object_rects(void)
 			cr = 80; cg = 160; cb = 255; break;
 		case 0x63: /* fast R→L blast / meteor */
 			cr = 255; cg = 120; cb = 40; break;
+		case 0x6A: /* ZORT ground / grey strip */
+			cr = 140; cg = 140; cb = 150; break;
+		case 0x6B: /* ZORT green tower (scenery) */
+			cr = 60; cg = 200; cb = 80; break;
+		case 0x6C: /* ZORT breakable (green chip / wreck) */
+			cr = 80; cg = 255; cb = 120; break;
+		case 0x6E: /* ZORT flame column */
+			cr = 255; cg = 100; cb = 20; break;
+		case 0x6F: /* ZORT cone tower */
+			cr = 200; cg = 180; cb = 60; break;
+		case 0x70: /* ZORT VSIZ flame / pipe top */
+			cr = 255; cg = 60; cb = 20; break;
+		case 0x71: /* ZORT dome */
+			cr = 180; cg = 180; cb = 200; break;
+		case 0x72: /* ZORT column pipe */
+		case 0x73:
+		case 0x74:
+			cr = 160; cg = 100; cb = 60; break;
 		case 0x7C: /* portal gate visual */
 			cr = 200; cg = 160; cb = 255;
 			outline_only = (g_draw_filter != 2);
@@ -705,7 +728,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_level_bare.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_zort.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

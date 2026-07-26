@@ -586,6 +586,16 @@ void ai_eye_75bd(void); /* guest t$3B ANEX eye AI $75BD */
 void ai_arm_778d(void); /* guest t$3C ANEX tentacle AI $778D */
 void ai_dragon_75d8(void); /* guest t$2F BARE dragon head AI $75D8 */
 void ai_tail_77fa(void); /* guest t$30 BARE dragon segment AI $77FA */
+void FUN_1fe9(void); /* guest $1FE9: FUN_1fff then player-bump (no RNG gate) */
+void ai_missile_794e(void); /* guest t$2B ZORT missile AI $794E */
+void ai_shooter_79b9(void); /* guest t$2C ZORT shooter AI $79B9 */
+void ai_solid_7ac6(void); /* guest t$6A ZORT ground/dome AI $7AC6 */
+void ai_scenery_7b72(void); /* guest t$6B ZORT green tower AI $7B72 */
+void ai_break_7c71(void); /* guest t$6C ZORT breakable AI $7C71 */
+void ai_break_7fec(void); /* guest t$6F ZORT cone AI $7FEC */
+void ai_break_81f7(void); /* guest t$71 ZORT dome AI $81F7 */
+void ai_column_7f96(void); /* guest t$6E ZORT column/flame AI $7F96 */
+void ai_pipe_1fe9(void); /* guest t$72/$73/$74 JMP $279A/$1FE9 */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
 void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
@@ -2607,6 +2617,41 @@ void FUN_165f(void)
 	case 0x77FA:
 		ai_tail_77fa(); /* t$30 BARE dragon segment — follow chain */
 		break;
+	case 0x794E:
+		ai_missile_794e(); /* t$2B ZORT missile */
+		break;
+	case 0x79B9:
+		ai_shooter_79b9(); /* t$2C ZORT shooter (spawns $2B) */
+		break;
+	case 0x7AC6:
+		ai_solid_7ac6(); /* t$6A ground / grey dome */
+		break;
+	case 0x7B72:
+		ai_scenery_7b72(); /* t$6B green tower (scroll-cancel) */
+		break;
+	case 0x7C71:
+		ai_break_7c71(); /* t$6C breakable */
+		break;
+	case 0x7FEC:
+		ai_break_7fec(); /* t$6F cone */
+		break;
+	case 0x81F7:
+		ai_break_81f7(); /* t$71 dome */
+		break;
+	case 0x7F96:
+	case 0x279A:
+	case 0x84ED:
+		ai_column_7f96(); /* t$6E / t$72 → $279A stack + $1FE9 */
+		break;
+	case 0x1FE9:
+	case 0x8B75:
+	case 0x8563:
+		ai_pipe_1fe9(); /* t$73/$74 JMP $1FE9 */
+		break;
+	case 0x81E0:
+	case 0x2831:
+		ai_pipe_1fe9(); /* t$70 → $2831 VSIZ latch + $1FE9 */
+		break;
 	default:
 		/*
 		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
@@ -2633,6 +2678,27 @@ void FUN_165f(void)
 			ai_dragon_75d8();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x30)
 			ai_tail_77fa();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2b)
+			ai_missile_794e();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2c)
+			ai_shooter_79b9();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6a)
+			ai_solid_7ac6();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6b)
+			ai_scenery_7b72();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6c)
+			ai_break_7c71();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6f)
+			ai_break_7fec();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x71)
+			ai_break_81f7();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6e ||
+			g_ram[(ushort)(DAT_003d + 2)] == 0x72)
+			ai_column_7f96();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x73 ||
+			g_ram[(ushort)(DAT_003d + 2)] == 0x74 ||
+			g_ram[(ushort)(DAT_003d + 2)] == 0x70)
+			ai_pipe_1fe9();
 		break;
 	}
 	return;
@@ -5735,51 +5801,271 @@ byte FUN_1fff(void)
 }
 
 /*
- * FUN_2289 - guest $2289. Hostile bump vs player box ($2349 / $0368).
- * On hit: SFX, stage-up / death arm. Phase 0: geometry only when $0368 live;
- * knock table $217C still open — INC $67 / death arm mirrored from asm.
+ * FUN_217c - guest $217C. After FUN_24A8 sector index, ADC knock tables
+ * $21CE→$1E / $21CC→$1F. Phase 0: 8-way index from hostile vs player
+ * delta (skips full $24A8 geometry). Applied later in FUN_2dc1.
+ */
+static void FUN_217c(void)
+{
+	/* Guest $21CC/$21CE idx0 after $24A8 — soft shove screen-up. */
+	DAT_001f = (char)(DAT_001f - 4);
+	g_ram[0x1f] = (byte)DAT_001f;
+}
+
+/*
+ * goz_player_bump_2294 - guest $2294 body (shared by $2289 / $1FE9).
+ * No RNG gate — caller decides. Returns 1 if damage applied.
+ * Guest also JSR $3026/$36C6 (open); knock $217C x3 on stage-up path.
+ */
+static byte goz_player_bump_2294(void)
+{
+	ushort saved;
+	ushort pl;
+
+	if(FUN_2349() == 0)
+		return 0;
+	pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		pl = goz_find_player();
+	if(pl == 0 || g_ram[(ushort)(pl + 0x1f)] != 0 || DAT_0013 != 0)
+		return 0;
+
+	saved = DAT_003d;
+	DAT_003d = pl;
+	FUN_1cad(0x0E);
+	FUN_1cad(0x0E);
+	FUN_1cad(0x0E);
+	if(DAT_0067 == 2) {
+		DAT_0010 = 0x13;
+		g_ram[(ushort)(DAT_003d + 0x1f)] = 1;
+		g_ram[(ushort)(DAT_003d + 1)] =
+			(byte)(g_ram[(ushort)(DAT_003d + 1)] | 4);
+		DAT_001b = 1;
+	} else {
+		DAT_0067 = (char)(DAT_0067 + 1);
+		DAT_003d = saved; /* knock uses hostile in $3D */
+		FUN_217c();
+		FUN_217c();
+		FUN_217c();
+		DAT_003d = pl;
+	}
+	DAT_003d = saved;
+	return 1;
+}
+
+/*
+ * FUN_1fe9 - guest $1FE9. JSR $1FFF (laser/shot vs this solid) then
+ * JMP $2294 player bump. Used by ZORT ground/pipes/wrecks.
+ */
+// FUN_1fe9
+void FUN_1fe9(void)
+{
+	(void)FUN_1fff();
+	(void)goz_player_bump_2294();
+}
+
+/*
+ * ai_missile_794e - guest t$2B @$794E (ZORT missile from t$2C).
+ * FUN_1FC9 #$05; bump; Y += +$20; X -= 3; age +$21; free at $40;
+ * every 16 frames FUN_314B trail spawn (another $2B at X-4).
+ */
+void ai_missile_794e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte age;
+
+	FUN_1fc9(5);
+	FUN_2289();
+	FUN_1afe(obj[0x20]);
+	FUN_1b02(0xFD);
+	age = (byte)(obj[0x21] + 1);
+	obj[0x21] = age;
+	if(age == 0x40) {
+		FUN_35f7();
+		return;
+	}
+	if((age & 0x0f) == 0) {
+		/* guest $314B: FUN_1b42($2B, $FC, 0); INC then DEC child +$20 */
+		if(FUN_1b42(0x2b, 0xfc, 0) == 0) {
+			byte v = _DAT_00f6[0x20];
+			_DAT_00f6[0x20] = (byte)(v + 1);
+			if(FUN_1b42(0x2b, 0xfc, 0) == 0)
+				_DAT_00f6[0x20] = (byte)(_DAT_00f6[0x20] - 1);
+		}
+	}
+}
+
+/*
+ * ai_shooter_79b9 - guest t$2C @$79B9 (ZORT shooter).
+ * Palette; FUN_1FC1 #$30; bump; X-1; age +$21; every 16 frames spawn $2B.
+ */
+void ai_shooter_79b9(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte age;
+
+	FUN_1c55(4, 6);
+	FUN_1fc1(0x30);
+	FUN_2289();
+	FUN_1b02(0xFF);
+	age = (byte)(obj[0x21] + 1);
+	obj[0x21] = age;
+	if((age & 0x0f) == 0)
+		(void)FUN_1b42(0x2b, 0, 0);
+}
+
+/*
+ * ai_solid_7ac6 - guest t$6A @$7AC6. JMP $1FE9 only (ground strip).
+ * Contact damages + knocks (godmode OFF); no Y clamp in guest.
+ */
+void ai_solid_7ac6(void)
+{
+	FUN_1fe9();
+}
+
+/*
+ * ai_scenery_7b72 - guest t$6B @$7B72. Optional flicker; FUN_27E2 (open);
+ * JMP $1750 scroll-cancel. Not laser-breakable (breakables are $6C/$6F/$71).
+ */
+void ai_scenery_7b72(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x1f] != 0)
+		obj[0] = (byte)(obj[0] ^ (byte)((FUN_1fa0() << 1) & 0x20));
+	ai_queue_1750();
+}
+
+/*
+ * ai_break_7c71 - guest t$6C @$7C71. If +$20!=0: JMP $1FE9 (wreck solid).
+ * Else FUN_27E2 (open) + laser: score $37, FUN_3031, +$20=1, FUN_276e wreck.
+ */
+void ai_break_7c71(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x20] != 0) {
+		FUN_1fe9();
+		return;
+	}
+	if(FUN_1fff() == 0)
+		return;
+	FUN_2269(0x37);
+	(void)FUN_3031();
+	obj[0x20] = 1;
+	FUN_276e(0x67, 2); /* guest LDX#2 LDY#$67 */
+}
+
+/*
+ * ai_break_7fec - guest t$6F @$7FEC. Bump; if +$1F!=0 free; else laser →
+ * FUN_3031 + score $80 + +$1F=1 (freed next tick).
+ */
+void ai_break_7fec(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_2289();
+	if(obj[0x1f] != 0) {
+		FUN_35f7();
+		return;
+	}
+	if(FUN_1fff() == 0)
+		return;
+	(void)FUN_3031();
+	FUN_2269(0x80);
+	obj[0x1f] = 1;
+}
+
+/*
+ * ai_break_81f7 - guest t$71 @$81F7 (dome). Bump; laser only if $6A==2
+ * (hold-B beam lock): FUN_3031 + score $10 x40 + +$1F=1.
+ */
+void ai_break_81f7(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	FUN_2289();
+	if(obj[0x1f] != 0) {
+		FUN_35f7();
+		return;
+	}
+	if(FUN_1fff() == 0)
+		return;
+	if(DAT_006a != 2)
+		return;
+	(void)FUN_3031();
+	for(n = 0x28; n != 0; n--)
+		FUN_2269(0x10);
+	obj[0x1f] = 1;
+}
+
+/*
+ * ai_column_7f96 - guest t$6E/$72 @$7F96/@$84ED → $279A → $27A0 then $1FE9.
+ * If +$1F!=0: spawn that many stacked copies (move parent by −ext each),
+ * then lethal solid. Vertical “flame column” when script loads +$1F.
+ */
+void ai_column_7f96(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte saved;
+	byte ed;
+
+	n = obj[0x1f];
+	if(n != 0) {
+		obj[0x1f] = 0;
+		ed = (byte)(0 - obj[0x1b]); /* guest: LDA#0 SBC +$1B → $ED */
+		saved = DAT_35f6;
+		DAT_35f6 = 1;
+		g_ram[0x35f6] = 1;
+		n = (byte)(n - 1); /* guest DEX before first spawn test */
+		while(n != 0) {
+			if(FUN_1b42(obj[2], 0, 0) != 0)
+				break;
+			_DAT_00f6[0x1f] = 0;
+			/* Guest FUN_1afe($ED) on parent ($3D), not child */
+			FUN_1afe(ed);
+			n = (byte)(n - 1);
+		}
+		DAT_35f6 = saved;
+		g_ram[0x35f6] = saved;
+	}
+	FUN_1fe9();
+}
+
+/*
+ * ai_pipe_1fe9 - guest t$73/$74 JMP $1FE9; t$70 @$81E0 → $2831 (VSIZ latch
+ * from +$1F then $1FE9). Lethal solid / flame hazard — not breakable.
+ */
+void ai_pipe_1fe9(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	/* $2837 body when entered via $2831 (t$70) */
+	if(g_ram[(ushort)(DAT_003d + 2)] == 0x70) {
+		n = obj[0x1f];
+		if(n != 0) {
+			obj[0x1f] = 0;
+			obj[0x0e] = n;
+			obj[0x1d] = n;
+		}
+	}
+	FUN_1fe9();
+}
+
+/*
+ * FUN_2289 - guest $2289. RNG gate when $63==0, then $2294 bump.
  */
 // FUN_2289
 byte FUN_2289(void)
 {
-	ushort saved;
-
 	if(DAT_0063 == 0) {
 		if(FUN_1fa0() >= 0x28)
 			return 0;
 	}
-	if(FUN_2349() == 0)
-		return 0;
-	{
-		ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
-
-		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
-			pl = goz_find_player();
-		if(pl == 0 || g_ram[(ushort)(pl + 0x1f)] != 0 || DAT_0013 != 0)
-			return 0;
-	}
-
-	saved = DAT_003d;
-	DAT_003d = (ushort)CONCAT11(DAT_0040, DAT_003f);
-	if(DAT_003d < GOZ_POOL_BASE || DAT_003d >= GOZ_POOL_END)
-		DAT_003d = goz_find_player();
-	if(DAT_003d != 0) {
-		FUN_1cad(0x0E);
-		FUN_1cad(0x0E);
-		FUN_1cad(0x0E);
-		if(DAT_0067 == 2) {
-			DAT_0010 = 0x13;
-			g_ram[(ushort)(DAT_003d + 0x1f)] = 1;
-			g_ram[(ushort)(DAT_003d + 1)] =
-				(byte)(g_ram[(ushort)(DAT_003d + 1)] | 4);
-			DAT_001b = 1;
-		} else {
-			DAT_0067 = (char)(DAT_0067 + 1);
-			/* Guest JSR $217C x3 — knock tables open */
-		}
-	}
-	DAT_003d = saved;
-	return 1;
+	return goz_player_bump_2294();
 }
 
 /*

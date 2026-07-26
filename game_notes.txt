@@ -229,6 +229,31 @@ BARE  idx 47         dump_level_bare.bin (+ ingame snapshots when taken)
   Path-VM note: $B7==1 conditional goto must fall through (not exit VM),
   else head freezes at cart place X=$C8 off-screen when scroll is parked.
 
+ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
+  t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
+                             every 16 frames FUN_1b42($2B,0,0)
+  t$2B  missile              AI $794E — $1FC9 #$05, bump, Y+=+$20, X-3;
+                             age +$21 free@$40; trail via $314B
+  t$6A  ground strip         AI $7AC6 → $1FE9 ($1FFF + $2294 bump/knock).
+                             No Y clamp in guest — “limit” = damage+knock
+                             (godmode OFF; G toggles). Draw cull was hiding
+                             Y~$154 row (sy>~180); host cull widened.
+  t$6B  green scenery        AI $7B72 → flicker? + $1750 scroll-cancel.
+                             Not laser-breakable.
+  t$6C  breakable tower      AI $7C71 — laser → score #$37, $3031 explode,
+                             +$20=1, FUN_276e wreck; then $1FE9 solid
+  t$6F  cone tower           AI $7FEC — bump; laser → $3031 + score #$80;
+                             +$1F=1 then free next tick
+  t$71  dome                 AI $81F7 — bump; break only if $6A==2 (hold-B
+                             laser lock); $3031 + score #$10×40
+  t$6E  flame column         AI $7F96 → $279A — stack spawn from +$1F then
+                             $1FE9 lethal (not destroyable). No t$76 in
+                             type table; user “76 flame” ≈ $6E/$70.
+  t$70  VSIZ flame/pipe      AI $81E0 → $2831 — latch +$1F into VSIZ then
+                             $1FE9
+  t$72  column pipe          AI $84ED → $279A (same as $6E)
+  t$73/$74  lethal pipes     JMP $1FE9
+
 NEXA  idx 23         dump_level_nexa.bin
   Snapshot on disk; no unique boss AI wired yet beyond shared systems.
 
