@@ -574,6 +574,7 @@ void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
+void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
 void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
@@ -2538,6 +2539,9 @@ void FUN_165f(void)
 	case 0x761F:
 		ai_hostile_761f(); /* t$5F */
 		break;
+	case 0x8B3B:
+		ai_blast_8b3b(); /* t$63 fast R→L meteor/blast */
+		break;
 	case 0x7BC5:
 	case 0x1750:
 		ai_queue_1750(); /* t$11 queue ship — JMP $1750 */
@@ -2578,6 +2582,8 @@ void FUN_165f(void)
 			ai_gate_7a77();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x09)
 			ai_sign_67a3();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x63)
+			ai_blast_8b3b(); /* cart-loaded tmpl AI $8B3B */
 		break;
 	}
 	return;
@@ -4786,6 +4792,32 @@ void ai_hostile_761f(void)
 	FUN_2289();
 	FUN_1fc9(0x10);
 	obj[0x1c] = 0x30;
+}
+
+/*
+ * ai_blast_8b3b - guest t$63 @$8B3B (BASE late / L06 beam-meteor).
+ * Cart-loaded template @$8B2B (not in BASE cold type preload).
+ * If +$1F < 0: +$1F = (FUN_1fa0()&3)+1 (speed 1..4).
+ * +$0C = step; X += ~(step<<1) via $1B02 (fast left); +$1C = step<<3.
+ * JMP $2308: FUN_2289; on hit FUN_1f93.
+ */
+void ai_blast_8b3b(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte step = obj[0x1f];
+	byte a;
+
+	if((char)step < 0) {
+		step = (byte)((FUN_1fa0() & 3) + 1);
+		obj[0x1f] = step;
+	}
+	obj[0x0c] = step;
+	a = (byte)(step << 1);
+	FUN_1b02((byte)(a ^ 0xFF));
+	obj[0x1c] = (byte)(a << 2);
+	/* guest JMP $2308 */
+	if(FUN_2289() != 0)
+		FUN_1f93();
 }
 
 /*

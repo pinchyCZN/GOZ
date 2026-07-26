@@ -437,6 +437,8 @@ static void draw_live_object_rects(void)
 			cr = 100; cg = 140; cb = 255; break;
 		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
+		case 0x63: /* fast R→L blast / meteor */
+			cr = 255; cg = 120; cb = 40; break;
 		case 0x7C: /* portal gate visual */
 			cr = 200; cg = 160; cb = 255;
 			outline_only = (g_draw_filter != 2);
