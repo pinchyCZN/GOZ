@@ -459,6 +459,8 @@ static void draw_live_object_rects(void)
 			cr = 160; cg = 160; cb = 180; break;
 		case 0x41: /* STAR tentacle eye / arm */
 			cr = 255; cg = 100; cb = 180; break;
+		case 0x3E: /* STAR long R→L missile */
+			cr = 255; cg = 220; cb = 60; break;
 		case 0x0C: /* STAR eye-twin / pickup weapon */
 			cr = 255; cg = 220; cb = 80; break;
 		case 0x21: /* STAR eyeball host */

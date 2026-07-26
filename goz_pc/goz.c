@@ -608,6 +608,7 @@ void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
 void ai_city_7756(void); /* guest t$37 STAR city solid AI $7756 */
 void ai_tentacle_7fea(void); /* guest t$41 STAR eye/tentacle AI $7FEA */
+void ai_missile_3e(void); /* guest t$3E long R→L missile (cart-loaded) */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
@@ -2714,6 +2715,8 @@ void FUN_165f(void)
 			ai_city_7756();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x41)
 			ai_tentacle_7fea();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3e)
+			ai_missile_3e(); /* cart-loaded; AI addr varies */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2b)
 			ai_missile_794e();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2c)
@@ -5589,6 +5592,25 @@ host_kill:
 		return;
 	}
 	FUN_2289();
+}
+
+/*
+ * ai_missile_3e - guest t$3E (cart file $3F; not in STAR cold $4314).
+ * Extents $00,$50,$0A,$00 — long horizontal. Each frame:
+ *   $1FFF → on hit: $3058, spawn two t$07 at dx=$3C/$1E, score #$35, $1F93
+ *   always $2289 then JMP $1B02 with A=$F1 (X -= 15) — fast R→L.
+ */
+void ai_missile_3e(void)
+{
+	if(FUN_1fff() != 0) {
+		(void)FUN_3058();
+		(void)FUN_1b34(0x07, 0x3C, 0);
+		(void)FUN_1b34(0x07, 0x1E, 0);
+		FUN_2269(0x35);
+		FUN_1f93();
+	}
+	FUN_2289();
+	FUN_1b02(0xF1);
 }
 
 /*

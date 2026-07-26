@@ -245,6 +245,9 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
   t$35  twin spit            AI $7F99 — $1FC9 #$03, bump, X-16
   t$37  floating city        AI $7756 — not destroyable; $1FFF then always
                              $2289 (solid contact / knock like ground)
+  t$3E  long missile         cart file $3F (not cold-preload). AI: $1FFF /
+                             $2289 / X+=$F1 (-15/fr) — fast straight R→L;
+                             hit: $3058 + two t$07 sparks + score #$35.
   t$41  tentacle eye/arms    AI $7FEA — host +$21!=0 spawns 10 body segs;
                              whip accumulates $3317/$3327 along back-links
                              with lagged +$1F phases ($3367) → S-curve.
