@@ -455,6 +455,16 @@ static void draw_live_object_rects(void)
 			outline_only = 1;
 			dim_label = 1;
 			break;
+		case 0x37: /* STAR floating city */
+			cr = 160; cg = 160; cb = 180; break;
+		case 0x41: /* STAR tentacle eye / arm */
+			cr = 255; cg = 100; cb = 180; break;
+		case 0x0C: /* STAR eye-twin / pickup weapon */
+			cr = 255; cg = 220; cb = 80; break;
+		case 0x21: /* STAR eyeball host */
+			cr = 255; cg = 255; cb = 120; break;
+		case 0x35: /* STAR twin spit */
+			cr = 255; cg = 180; cb = 40; break;
 		case 0x2B: /* ZORT missile */
 			cr = 255; cg = 200; cb = 40; break;
 		case 0x2C: /* ZORT shooter */
@@ -728,7 +738,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_zort.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_star.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

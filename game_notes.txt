@@ -229,6 +229,28 @@ BARE  idx 47         dump_level_bare.bin (+ ingame snapshots when taken)
   Path-VM note: $B7==1 conditional goto must fall through (not exit VM),
   else head freezes at cart place X=$C8 off-screen when scroll is parked.
 
+STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
+  t$2D  chain                AI $75E2 — same glue as BASE $7906 (path+$288F
+                             bounce); STAR path is mode/wait loop only →
+                             vertical bounce, no X sine. Wired as alias.
+  t$21  eyeball              AI $8439 — if $70!=0 free; path @$09; $1FC9 #$40
+  t$0C  small eye twin       AI $6681 — follow $21 at ($0,$EC); spit t$35.
+                             When $21 gone: FUN_1a28 sets $70/+1F → attaches
+                             under ship (Y+$14). Fire: $21AA ROF (shared w/
+                             B) + FUN_2f48(A=1) → t$05 +$24=1 straight bolt
+                             (same type/AI as bomb; +$24 selects stage — not
+                             a type-ID collision). FUN_1a28 must test X hi
+                             bit7 (guest), not flags0 — flags0 bit7 freed the
+                             twin on claim.
+  t$35  twin spit            AI $7F99 — $1FC9 #$03, bump, X-16
+  t$37  floating city        AI $7756 — not destroyable; $1FFF then always
+                             $2289 (solid contact / knock like ground)
+  t$41  tentacle eye/arms    AI $7FEA — host +$21!=0 spawns 10 body segs;
+                             whip accumulates $3317/$3327 along back-links
+                             with lagged +$1F phases ($3367) → S-curve.
+                             Outer body killable; inners copy +$1F / ignore
+                             laser; host invuln while any body remains.
+
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
                              every 16 frames FUN_1b42($2B,0,0)

@@ -158,6 +158,8 @@ typedef struct GoObj {
 	                     1xspawn -> 4-slot Y-column delta$11 (lethal). Pipe-top
 	                     $22CD was t$6E. Not static $72 pipe.
 	                     $63 stage; $11 chain $8648 */
+	/* STAR L07: t$21 eyeball AI $8439; t$0C twin $6681 → weapon on $21
+	 * death ($70 latch); t$2D chain AI $75E2 (vertical path vs BASE). */
 	byte next_lo;     /* +3  SCBNEXT / LE next GoObj */
 	byte next_hi;     /* +4 */
 	byte u05;         /* +5  SPRIMAGE lo - mode/anim / sprite data ptr */
@@ -600,7 +602,12 @@ void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
 void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
 void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
-void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 */
+void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 / STAR $75E2 */
+void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
+void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
+void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
+void ai_city_7756(void); /* guest t$37 STAR city solid AI $7756 */
+void ai_tentacle_7fea(void); /* guest t$41 STAR eye/tentacle AI $7FEA */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
@@ -625,7 +632,7 @@ byte FUN_2349(void); /* returns 6502 C: SEC=hit, CLC=miss */
 void FUN_2385(void);
 byte FUN_23a1(void); /* follow ($F6)+3/+4; 0=CLC ok, 1=SEC null */
 void FUN_23b6(byte param_1);
-void FUN_23ba(byte param_1);
+byte FUN_23ba(byte param_1); /* find type A ahead in list; 0=CLC found, 1=SEC miss */
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
@@ -2560,7 +2567,23 @@ void FUN_165f(void)
 		ai_spawner_6c3f(); /* t$08 */
 		break;
 	case 0x7906:
-		ai_hostile_7906(); /* t$2D */
+	case 0x75E2:
+		ai_hostile_7906(); /* t$2D chain — BASE $7906 / STAR $75E2 (path data differs) */
+		break;
+	case 0x8439:
+		ai_eye_8439(); /* t$21 STAR eyeball */
+		break;
+	case 0x6681:
+		ai_twin_6681(); /* t$0C STAR twin → ship weapon after $21 dies */
+		break;
+	case 0x7F99:
+		ai_shot_7f99(); /* t$35 shot from twin */
+		break;
+	case 0x7756:
+		ai_city_7756(); /* t$37 STAR floating city (solid) */
+		break;
+	case 0x7FEA:
+		ai_tentacle_7fea(); /* t$41 STAR eye + tentacle segments */
 		break;
 	case 0x7716:
 		ai_hostile_7716(); /* t$66 solo */
@@ -2573,7 +2596,8 @@ void FUN_165f(void)
 		break;
 	case 0x7BC5:
 	case 0x1750:
-		ai_queue_1750(); /* t$11 queue ship — JMP $1750 */
+	case 0x87C2:
+		ai_queue_1750(); /* t$11 queue ship — JMP $1750 (STAR @$87C2) */
 		break;
 	case 0x7A77:
 		ai_gate_7a77(); /* t$7C portal gate — FUN_1c55(1,3) */
@@ -2678,6 +2702,18 @@ void FUN_165f(void)
 			ai_dragon_75d8();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x30)
 			ai_tail_77fa();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2d)
+			ai_hostile_7906();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x21)
+			ai_eye_8439();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x0c)
+			ai_twin_6681();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x35)
+			ai_shot_7f99();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x37)
+			ai_city_7756();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x41)
+			ai_tentacle_7fea();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2b)
 			ai_missile_794e();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2c)
@@ -4362,12 +4398,12 @@ void FUN_2878(void)
 }
 
 /*
- * ai_shot_7053 - guest t$05 @$7053 (B-bomb + other shot stages via +$24).
- * $E5!=0 -> FUN_35f7. Else cascade DEC +$24:
- *   0: X+3, $2878, $276E($E3,1), $2F88   (starter bomb; fire sets +$24=0)
- *   1: $276E($B8,1), X+7, $2F88
- *   2: morph fields + $276E($29,2), X+7, $2F88
- *   3+: $276E($31,2), flicker +$0E, Y-3, $2F88
+ * ai_shot_7053 - guest t$05 @$7053 (multi-stage shot; NOT a type collision).
+ * Same type-table slot / AI for all t$05. Instance +$24 selects art+motion:
+ *   0: X+3, $2878 gravity, $276E($E3,1) — starter B-bomb (FUN_2f48 A=0)
+ *   1: $276E($B8,1), X+7 straight — STAR eye-weapon bolt (FUN_2f48 A=1)
+ *   2: morph fields + $276E($29,2), X+7
+ *   3+: $276E($31,2), flicker, Y-3
  * Laser beam is separate (t$02 hold cue), not this object.
  */
 void ai_shot_7053(void)
@@ -4519,9 +4555,10 @@ byte FUN_1a0e(void)
 }
 
 /*
- * FUN_1a28 - guest $1A28 (after bomb hit SFX). If flags0 bit7 clear:
- * set $70,X=1 and +$1F=1 for type-12 slot. BMI -> FUN_35f7 path omitted
- * as fall-into from $1A0E free; call FUN_35f7 if flags0 negative.
+ * FUN_1a28 - guest $1A28 (after bomb hit / STAR twin claim).
+ * Guest: LDA +$08 (X hi); BMI -> FUN_35f7 (off-list / negative X page).
+ * Else set $70,X=1 and +$1F=1 for type-12 slot (X = type-$0C).
+ * Prior host checked flags0 bit7 — that freed STAR t$0C on collect ($C5/$85).
  */
 // FUN_1a28
 void FUN_1a28(void)
@@ -4529,7 +4566,7 @@ void FUN_1a28(void)
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte slot;
 
-	if((obj[0] & 0x80) != 0) {
+	if((obj[8] & 0x80) != 0) {
 		FUN_35f7();
 		return;
 	}
@@ -5197,10 +5234,10 @@ void FUN_262b(byte a_off, byte b7)
 }
 
 /*
- * ai_hostile_7906 - guest t$2D @$7906 (BASE sine-chain).
- * Path VM, FUN_288f bounce/scale, FUN_2289 (player bump), palette $32ED[+24],
- * PHA score $32F1[+24], FUN_1FFF; on hit: FUN_2269 / FUN_3058 / FUN_1f93
- * (or FUN_35f7 if FX alloc fails).
+ * ai_hostile_7906 - guest t$2D @$7906 (BASE) / @$75E2 (STAR).
+ * Same glue: path VM @$10, FUN_288f bounce/scale, bump, palette, $1FFF kill.
+ * Motion difference is path bytes in the type record (STAR: mode/wait loop
+ * + vertical bounce only — no X sine steps in the script).
  */
 void ai_hostile_7906(void)
 {
@@ -5232,6 +5269,326 @@ void ai_hostile_7906(void)
 		return;
 	}
 	FUN_1f93();
+}
+
+/*
+ * goz_place_rel_f6 - Phase 0 stand-in for guest $28F5/$2913+$1B02/$1AFE.
+ * Set current object XY to ($F6) XY + signed (dx,dy).
+ */
+static void goz_place_rel_f6(byte dx, byte dy)
+{
+	ushort base = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	byte *obj;
+	ushort bx, by, nx, ny;
+
+	if(base < GOZ_POOL_BASE || base >= GOZ_POOL_END || DAT_00f7 == 0)
+		return;
+	obj = GUEST_PTR(DAT_003d);
+	bx = (ushort)(g_ram[(ushort)(base + 7)] | ((ushort)g_ram[(ushort)(base + 8)] << 8));
+	by = (ushort)(g_ram[(ushort)(base + 9)] | ((ushort)g_ram[(ushort)(base + 10)] << 8));
+	nx = (ushort)(bx + (signed char)dx);
+	ny = (ushort)(by + (signed char)dy);
+	obj[7] = (byte)nx;
+	obj[8] = (byte)(nx >> 8);
+	obj[9] = (byte)ny;
+	obj[10] = (byte)(ny >> 8);
+}
+
+/*
+ * ai_eye_8439 - guest t$21 @$8439 (STAR eyeball).
+ * If $70!=0 (twin already collected) free; else path @$09, $1FC9 #$40, bump.
+ */
+void ai_eye_8439(void)
+{
+	if(g_ram[0x70] != 0) {
+		FUN_35f7();
+		return;
+	}
+	FUN_262f(9);
+	FUN_1fc9(0x40);
+	FUN_2289();
+}
+
+/*
+ * ai_twin_6681 - guest t$0C @$6681 (STAR small eye).
+ * $70==0: follow t$21 (FUN_23ba); on miss (eyeball dead) FUN_1a28 collect
+ * then attach. While following: offset ($00,$EC), rare t$35 shot, bump.
+ * Collected: stick to player (Y+$14 below), fire on shared $21AA ROF
+ * (same gate as B-bombs), FUN_2f48(1,…) → t$05 with +$24=1 straight shot
+ * (not bomb gravity; same type ID, different stage via +$24).
+ */
+void ai_twin_6681(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte gate;
+	byte yoff;
+
+	gate = FUN_1a0e();
+	if(gate == 2)
+		return;
+	if(gate == 0) {
+		if(FUN_23ba(0x21) != 0) {
+			/* Eyeball gone — claim as weapon */
+			FUN_1a28();
+		} else {
+			goz_place_rel_f6(0, 0xEC);
+			if((DAT_0008 & 7) == 0)
+				(void)FUN_1b42(0x35, 0xE7, 1);
+			(void)FUN_1fff();
+			FUN_2289();
+			return;
+		}
+	}
+
+	/* Attached weapon path (guest $66AD+) */
+	if((byte)DAT_001d != 0) {
+		FUN_35f7();
+		return;
+	}
+	if((byte)DAT_0010 != 0) {
+		FUN_1b02(2);
+		return;
+	}
+	if(FUN_21aa() != 0)
+		(void)FUN_2f48(1, 0x0F, 1);
+	obj[0] = (byte)(obj[0] | 0x20);
+	yoff = 0x14;
+	if(DAT_0013 != 0)
+		yoff = 0;
+	if(DAT_0062 != 0)
+		yoff = 0xEC;
+	{
+		ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+			pl = goz_find_player();
+		if(pl != 0) {
+			DAT_00f6 = (byte)pl;
+			DAT_00f7 = (char)(pl >> 8);
+			_DAT_00f6 = GUEST_PTR(pl);
+			g_ram[0xf6] = DAT_00f6;
+			g_ram[0xf7] = (byte)DAT_00f7;
+			goz_place_rel_f6(0, yoff);
+		}
+	}
+	DAT_0065 = (char)(DAT_0065 + 1);
+	(void)FUN_2f84();
+}
+
+/*
+ * ai_shot_7f99 - guest t$35 @$7F99 (twin spit). $1FC9 #$03; bump; X-16.
+ */
+void ai_shot_7f99(void)
+{
+	FUN_1fc9(3);
+	FUN_2289();
+	FUN_1b02(0xF0);
+}
+
+/*
+ * goz_1710 - guest $1710 (A = left cull lo). INC $65; free if X in
+ * negative page with Xlo >= A. Extra mode-word stubs open.
+ */
+static void goz_1710(byte xmin_lo)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	DAT_0065 = 1;
+	g_ram[0x65] = 1;
+	if((obj[8] & 0x80) != 0 && obj[7] >= xmin_lo)
+		FUN_35f7();
+}
+
+/*
+ * goz_284c - guest $284C. Copy type_rec[A..A+3] → object +$1B..+$1E.
+ */
+static void goz_284c(byte a_off)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort src = (ushort)((ushort)DAT_004a + a_off);
+	byte i;
+
+	for(i = 0; i < 4; i++)
+		obj[(byte)(0x1b + i)] = g_ram[(ushort)(src + i)];
+}
+
+/*
+ * ai_city_7756 - guest t$37 @$7756 (STAR floating city).
+ * Not breakable: FUN_1FFF (bomb hit may stub $307F), always FUN_2289.
+ * Contact blocks/hurts like ground (godmode OFF + knock).
+ */
+void ai_city_7756(void)
+{
+	DAT_0065 = (char)(DAT_0065 + 1);
+	if(FUN_1fff() != 0) {
+		/* Guest: if $6A==5 JSR $307F (spark) — Phase 0 omit */
+		(void)DAT_006a;
+	}
+	FUN_2289();
+}
+
+/* Guest $2391: $F6 = ($3D)+$17/$18 back link. */
+static void goz_2391(void)
+{
+	ushort back = (ushort)(g_ram[(ushort)(DAT_003d + 0x17)] |
+		((ushort)g_ram[(ushort)(DAT_003d + 0x18)] << 8));
+
+	DAT_00f6 = (byte)back;
+	DAT_00f7 = (char)(back >> 8);
+	_DAT_00f6 = GUEST_PTR(back);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+}
+
+static short goz_s16(ushort addr)
+{
+	return (short)(g_ram[addr] | ((ushort)g_ram[(ushort)(addr + 1)] << 8));
+}
+
+/*
+ * ai_tentacle_7fea - guest t$41 @$7FEA (STAR city eye + whip chain).
+ *
+ * Script FB 21 02 / FB 22 0A: +$21=2, +$22=10.
+ *   Host (+$21!=0): spawn once, then whip. Eye invulnerable while any
+ *   body segment remains (whip path skips host $1FFF).
+ *   Body (+$21==0): if back-link is another body, copy +$1F (phase delay
+ *   line) and ignore laser; else this is the arm tip — killable.
+ * Whip: accumulate $3317/$3327 steps along back-links; first segment gets
+ *   fresh phase from tip+$20 via $3367+tip+$24; later segs use lagged +$1F
+ *   → traveling sine / S-curve (not a straight windshield wiper).
+ */
+void ai_tentacle_7fea(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte *seg;
+	byte phase;
+	byte first;
+	ushort acc_x, acc_y;
+	short dx, dy;
+	int guard;
+
+	goz_1710(0x96);
+	if(g_ram[(ushort)(DAT_003d + 4)] == 0xff)
+		return;
+
+	/* ---- body segment (+$21==0) ---- */
+	if(obj[0x21] == 0) {
+		goz_2391();
+		for(guard = 0; guard < 64; guard++) {
+			byte t;
+			ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+
+			if(cur < GOZ_POOL_BASE || cur >= GOZ_POOL_END ||
+				_DAT_00f6[4] == 0xff)
+				break;
+			t = _DAT_00f6[2];
+			if(t == 0x07) {
+				if(FUN_239d() != 0)
+					break;
+				continue;
+			}
+			if(t == 0x41 && _DAT_00f6[0x21] == 0) {
+				/* Inner link: propagate phase; $1FFF result ignored */
+				_DAT_00f6[0x1f] = obj[0x1f];
+				(void)FUN_1fff();
+				FUN_2289();
+				return;
+			}
+			break;
+		}
+		/* Arm tip (no further body): killable */
+		obj[0] = (byte)(obj[0] ^ (byte)(FUN_1fa0() & 0x30));
+		FUN_276e(0xB2, 2);
+		goz_284c(0x16);
+		if(FUN_1fff() != 0) {
+			FUN_2269(0x20);
+			(void)FUN_3058();
+			FUN_35f7();
+			return;
+		}
+		FUN_2289();
+		return;
+	}
+
+	/* ---- host / central eye (+$21!=0) ---- */
+	if(obj[0x21] >= 2) {
+		obj[0x21] = 1;
+		(void)FUN_1be0(obj[0x22] ? obj[0x22] : 0x0A, 0x41);
+		goz_284c(0x16);
+		FUN_2289();
+	} else {
+		obj[0x21] = 1;
+		FUN_2289();
+	}
+
+	FUN_276e(0xC0, 3);
+
+	/* Find first body segment on back-link chain ($2391, no pre-step) */
+	goz_2391();
+	for(guard = 0; guard < 64; guard++) {
+		byte t;
+		ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+
+		if(cur < GOZ_POOL_BASE || cur >= GOZ_POOL_END ||
+			_DAT_00f6[4] == 0xff)
+			goto host_kill;
+		t = _DAT_00f6[2];
+		if(t == 0x07) {
+			if(FUN_239d() != 0)
+				goto host_kill;
+			continue;
+		}
+		if(t == 0x41 && _DAT_00f6[0x21] == 0)
+			break;
+		goto host_kill;
+	}
+	if(guard >= 64)
+		goto host_kill;
+
+	/* Whip layout along back-links */
+	acc_x = (ushort)(obj[7] | ((ushort)obj[8] << 8));
+	acc_y = (ushort)(obj[9] | ((ushort)obj[10] << 8));
+	first = 1;
+	for(guard = 0; guard < 16; guard++) {
+		seg = _DAT_00f6;
+		if(first) {
+			phase = (byte)((obj[0x20] + obj[0x23]) & 0x1f);
+			obj[0x20] = phase;
+			phase = (byte)((g_ram[(ushort)(0x3367 + phase)] + obj[0x24]) & 0x1f);
+			seg[0x1f] = phase;
+			first = 0;
+		} else {
+			phase = seg[0x1f];
+		}
+		dx = goz_s16((ushort)(0x3317 + ((ushort)phase << 1)));
+		dy = goz_s16((ushort)(0x3327 + ((ushort)phase << 1)));
+		acc_x = (ushort)(acc_x + dx);
+		acc_y = (ushort)(acc_y + dy);
+		seg[7] = (byte)acc_x;
+		seg[8] = (byte)(acc_x >> 8);
+		seg[9] = (byte)acc_y;
+		seg[10] = (byte)(acc_y >> 8);
+
+		for(;;) {
+			if(FUN_239d() != 0)
+				return;
+			if(_DAT_00f6[2] == 0x07)
+				continue;
+			if(_DAT_00f6[2] == 0x41 && _DAT_00f6[0x21] == 0)
+				break;
+			return;
+		}
+	}
+	return;
+
+host_kill:
+	/* No body left — eye can die */
+	if(FUN_1fff() != 0) {
+		FUN_2269(0x80);
+		(void)FUN_3031();
+		FUN_1f93();
+		return;
+	}
+	FUN_2289();
 }
 
 /*
@@ -6543,25 +6900,28 @@ void FUN_23b6(byte param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
-void FUN_23ba(byte param_1)
-
+/*
+ * FUN_23ba - guest $23BA. Walk forward from ($3D) next until type==A.
+ * Returns 0=CLC found ($F6 on match), 1=SEC not found / empty.
+ */
+// FUN_23ba
+byte FUN_23ba(byte param_1)
 {
 	ushort cur;
 
 	DAT_00bf = param_1;
 	FUN_2385();
-	if(DAT_00f7 != 0) {
-		for(;;) {
-			cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
-			if(cur == 0)
-				return;
-			if(g_ram[(ushort)(cur + 2)] == DAT_00bf)
-				return;
-			if(FUN_23a1() != 0)
-				return;
-		}
+	if(DAT_00f7 == 0)
+		return 1;
+	for(;;) {
+		cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		if(cur == 0)
+			return 1;
+		if(g_ram[(ushort)(cur + 2)] == DAT_00bf)
+			return 0;
+		if(FUN_23a1() != 0)
+			return 1;
 	}
-	return;
 }
 
 
