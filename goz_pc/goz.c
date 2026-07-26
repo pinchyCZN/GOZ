@@ -576,6 +576,10 @@ byte FUN_2f84(void); /* register ($3D) hit box; no $61 cap (parts/exhaust) */
 byte FUN_2f88(void); /* register ($3D) in $62C8 hit list; 1=freed ($61>=$1F) */
 byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail */
 byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
+byte FUN_1faf(void); /* PRNG byte (guest $1FAF; arm jitter) */
+byte FUN_1be0(byte count, byte type); /* spawn count of type at ($3D) xy */
+void ai_eye_75bd(void); /* guest t$3B ANEX eye AI $75BD */
+void ai_arm_778d(void); /* guest t$3C ANEX tentacle AI $778D */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
 void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
@@ -2585,6 +2589,12 @@ void FUN_165f(void)
 	case 0x7534:
 		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
 		break;
+	case 0x75BD:
+		ai_eye_75bd(); /* t$3B ANEX eye — park $0A + spawn arms */
+		break;
+	case 0x778D:
+		ai_arm_778d(); /* t$3C ANEX tentacle — jitter about eye */
+		break;
 	default:
 		/*
 		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
@@ -2603,6 +2613,10 @@ void FUN_165f(void)
 			ai_blob_7542(); /* cart overlay AI $7542 */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
 			ai_crystal_7534(); /* cart overlay AI $7534 */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
+			ai_eye_75bd();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3c)
+			ai_arm_778d();
 		break;
 	}
 	return;
@@ -4587,6 +4601,159 @@ byte FUN_1fa0(void)
 	byte a = (byte)(g_ram[(ushort)(0x1FA0 + y)] ^ g_ram[(ushort)(0x15CC + y)] ^ y);
 	g_ram[0x09] = (byte)(y + 1);
 	return a;
+}
+
+/*
+ * FUN_1faf - guest $1FAF PRNG (ANEX tentacle jitter).
+ * INC $5F; on wrap INC $60&$7F; A = ($5F) EOR $5F EOR $60.
+ */
+// FUN_1faf
+byte FUN_1faf(void)
+{
+	ushort p;
+
+	g_ram[0x5f] = (byte)(g_ram[0x5f] + 1);
+	if(g_ram[0x5f] == 0)
+		g_ram[0x60] = (byte)((g_ram[0x60] + 1) & 0x7f);
+	p = (ushort)(g_ram[0x5f] | ((ushort)g_ram[0x60] << 8));
+	return (byte)(g_ram[p] ^ g_ram[0x5f] ^ g_ram[0x60]);
+}
+
+/*
+ * FUN_1be0 - guest $1BE0. Spawn `count` objects of `type` at current ($3D)
+ * xy via FUN_347d + FUN_1bad. Used by t$3B to birth t$3C tentacles.
+ * Returns 1=SEC (stopped on alloc fail), 0=CLC all spawned.
+ */
+// FUN_1be0
+byte FUN_1be0(byte count, byte type)
+{
+	while(count != 0) {
+		FUN_347d(type);
+		if(DAT_00f7 == 0)
+			return 1;
+		FUN_1bad();
+		count = (byte)(count - 1);
+	}
+	return 0;
+}
+
+/*
+ * ai_eye_75bd - guest t$3B @$75BD (ANEX boss eye).
+ * Every frame: STA $0A=#5 (bit0+bit2 — stops script + listwalk scroll).
+ * Publish xy to $D7/$D8/$D9 for arms. If +$1F!=0: spawn that many t$3C
+ * via $1BE0 then RTS. Else drift/path; FUN_1FFF kill clears $0A.
+ */
+void ai_eye_75bd(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte a;
+
+	a = (byte)((FUN_1fa0() << 2) & 0x30);
+	obj[0] = (byte)(obj[0] ^ a);
+
+	DAT_000a = 5;
+	g_ram[0x0a] = 5;
+
+	g_ram[0xd7] = obj[7];
+	g_ram[0xd8] = obj[9];
+	g_ram[0xd9] = obj[10];
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+
+	n = obj[0x1f];
+	if(n != 0) {
+		obj[0x1f] = 0;
+		(void)FUN_1be0(n, 0x3c);
+		return;
+	}
+
+	if(obj[0x20] != 0)
+		FUN_262f(0x10);
+	else {
+		FUN_1b02(0xfe);
+		if(obj[7] < 0x50)
+			obj[0x20] = 1;
+	}
+
+	if(FUN_1fff() != 0) {
+		/* Guest: bomb ($6A==5 && $66==2) does not kill */
+		if(!(DAT_006a == 5 && g_ram[0x66] == 2)) {
+			FUN_2269(0x90);
+			FUN_2269(0x90);
+			(void)FUN_3031();
+			DAT_000a = 0;
+			g_ram[0x0a] = 0;
+			FUN_1f93();
+			return;
+		}
+	}
+	FUN_2289();
+}
+
+/*
+ * ai_arm_778d - guest t$3C @$778D (ANEX tentacle).
+ * If $0A==0 (eye dead / unparked): score + explode + death.
+ * Else snap to eye $D7/$D8/$D9, random jitter, bump + FUN_1FFF.
+ */
+void ai_arm_778d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte dx;
+	byte dy;
+	byte t;
+	byte f6;
+	byte f7;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+
+	if(DAT_000a == 0) {
+		FUN_2269(0x20);
+		(void)FUN_3058();
+		FUN_1f93();
+		return;
+	}
+
+	obj[7] = g_ram[0xd7];
+	obj[8] = 0;
+	obj[9] = g_ram[0xd8];
+	obj[10] = g_ram[0xd9];
+
+	/* Signed jitter ~ (rng&$3F)-$20, then optional average axes */
+	t = FUN_1faf();
+	dx = (byte)((t & 0x3f) - 0x20);
+	f6 = (byte)((char)dx >> 1); /* CMP#$80/ROR approx */
+
+	t = FUN_1faf();
+	dy = (byte)((t & 0x3f) - 0x20);
+	f7 = (byte)((char)dy >> 1);
+
+	if((FUN_1faf() & 2) == 0) {
+		dx = f6;
+		dy = (byte)(f7 + dy);
+	} else if((FUN_1faf() & 2) == 0) {
+		dy = f7;
+		dx = (byte)(f6 + dx);
+	}
+
+	FUN_1b02(dy);
+	FUN_1afe(dx);
+
+	{
+		byte flicker = (byte)((FUN_1fa0() << 2) & 0x30);
+		obj[0] = (byte)(obj[0] ^ flicker);
+	}
+
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		if(DAT_006a == 5 && g_ram[0x66] == 2) {
+			if(FUN_1fa0() >= 0x3c)
+				return;
+		}
+		FUN_2269(0x20);
+		(void)FUN_3058();
+		FUN_1f93();
+	}
 }
 
 /*

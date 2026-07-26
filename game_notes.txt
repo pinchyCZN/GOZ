@@ -134,7 +134,7 @@ Index  Password  Table bytes   Notes
  12    ROXX      54 88
  13    YARB      90 51
  14    BETA      12 70
- 15    ANEX      03 28
+ 15    ANEX      03 28         alien eye with random tentacles
  16    BYTE      19 72
  17    XTNT      87 37
  18    TENT      72 37
@@ -154,7 +154,7 @@ Index  Password  Table bytes   Notes
  32    ZAXX      A0 88
  33    SNEX      63 28
  34    TERA      72 50
- 35    XRXS      85 86
+ 35    XRXS      85 86         crystals that grow
  36    EYES      29 26
  37    YARR      90 55
  38    NEAT      32 07
@@ -166,7 +166,7 @@ Index  Password  Table bytes   Notes
  44    NYXX      39 88
  45    ZEST      A2 67
  46    ZYBX      A9 18
- 47    BARE      10 52
+ 47    BARE      10 52         dragon boss
  48    BREX      15 28
  49    BROT      15 47
  50    SNAX      63 08

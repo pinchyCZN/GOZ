@@ -425,6 +425,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 240; cb = 80; break;
 		case 0x56: /* grow crystal (XRXS) */
 			cr = 180; cg = 255; cb = 220; break;
+		case 0x3B: /* ANEX boss eye */
+			cr = 255; cg = 80; cb = 200; break;
+		case 0x3C: /* ANEX tentacle */
+			cr = 255; cg = 140; cb = 220; break;
 		case 0x06: /* laser beam tip */
 			cr = 255; cg = 40; cb = 40; break;
 		case 0x07: /* explosion */
@@ -696,7 +700,8 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_level_bare.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
