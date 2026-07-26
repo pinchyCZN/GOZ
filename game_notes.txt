@@ -45,6 +45,8 @@ Soft godmode (Gear — Debug menu / G key)
   Debug -> "GOZ god mode" (bottom of menu), hotkey G (rebindable).
   patch_game(): when ON, $2381=$18 (CLC); when OFF, restore $38 (SEC).
   Default OFF so first boot can die into the dock for savestates.
+  Debug -> "GOZ level select": dock password list; double-click pokes
+  $87/$84/$80 + HUD $74..$77 (see Gear menu plan below).
 
 Exhaust / rear flame (player report + idle crawl run)
   Ship exhaust is always on (even when not moving). Contact with the flame
@@ -134,7 +136,7 @@ Index  Password  Table bytes   Notes
  12    ROXX      54 88
  13    YARB      90 51
  14    BETA      12 70
- 15    ANEX      03 28         alien eye with random tentacles
+ 15    ANEX      03 28         alien eye + tentacles (boss)
  16    BYTE      19 72
  17    XTNT      87 37
  18    TENT      72 37
@@ -142,7 +144,7 @@ Index  Password  Table bytes   Notes
  20    STAB      67 01
  21    STYX      67 98
  22    NEST      32 67
- 23    NEXA      32 80
+ 23    NEXA      32 80         dump only so far (see PC status)
  24    ZEBA      A2 10
  25    SEBB      62 11
  26    ROXY      54 89
@@ -154,7 +156,7 @@ Index  Password  Table bytes   Notes
  32    ZAXX      A0 88
  33    SNEX      63 28
  34    TERA      72 50
- 35    XRXS      85 86         crystals that grow
+ 35    XRXS      85 86         grow crystals
  36    EYES      29 26
  37    YARR      90 55
  38    NEAT      32 07
@@ -165,7 +167,7 @@ Index  Password  Table bytes   Notes
  43    XRAY      85 09
  44    NYXX      39 88
  45    ZEST      A2 67
- 46    ZYBX      A9 18
+ 46    ZYBX      A9 18         scale blobs (idx $2E)
  47    BARE      10 52         dragon boss
  48    BREX      15 28
  49    BROT      15 47
@@ -180,3 +182,57 @@ Index  Password  Table bytes   Notes
  58    SSSS      66 66
 
 RE tip: password or pre-ship savestate + patch_game godmode for probes.
+note: break at 0576 to make memory snapshot
+
+-----------------------------------------------------------------------------
+PC PORT — LEVELS / SPRITES TOUCHED SO FAR
+-----------------------------------------------------------------------------
+
+Workflow: Gear in-game snapshot → load same dump in goz_pc → note types that
+freeze / misbehave → wire AI in FUN_165f. Dumps under n:\DEV\GOZ\dump_*.bin.
+
+Shared (every stage — not level-unique)
+  t$01  player           AI $7402; attach parts JMP $2D7E
+  t$02  nose / laser     AI $738A
+  t$03  rear kill volume AI $7376 (SKIP; exhaust contact via FUN_2f84)
+  t$04  shield part      AI $71B3
+  t$05  B-bomb           AI $7053
+  t$06  anti-cull part   AI $6F3D
+  t$07  explosion FX     AI $653F
+  t$00  scale pulse      AI $6CC8
+  t$08  spawner          AI $6C3F
+  t$0B  death FX         AI $6744
+  t$11  queue ship       AI $7BC5→$1750
+
+BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet — used early
+              dumps / dump_level1-style probes)
+  t$2D  sine-chain hostile   AI $7906 + path VM $262F
+  t$5F  stream hostile       AI $761F
+  t$66  solo ship            AI $7716
+  t$63  fast R→L blast       AI $8B3B
+  t$09  ENTER PORTAL sign    AI $67A3 ($0A park, touch→fade; needs godmode OFF)
+  t$7C  portal gate visual   AI $7A77
+
+ZYBX  idx 46 ($2E)   dump_level_zybx.bin
+  t$31  scale blobs          AI $7542 ($31FC breathe, bump, $1FC1 kill)
+
+XRXS  idx 35         dump_level_xrxs.bin
+  t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
+
+ANEX  idx 15         dump_level_anex.bin
+  t$3B  boss eye             AI $75BD ($0A=$05 park, spawn arms $1BE0)
+  t$3C  tentacle             AI $778D (jitter about eye $D7..)
+
+BARE  idx 47         dump_level_bare.bin (+ ingame snapshots when taken)
+  t$2F  dragon head          AI $75D8 ($0A park, spawn segs $1B42, path $262B)
+  t$30  dragon segment       AI $77FA (follow chain $23A1+$1BBE)
+  Path-VM note: $B7==1 conditional goto must fall through (not exit VM),
+  else head freezes at cart place X=$C8 off-screen when scroll is parked.
+
+NEXA  idx 23         dump_level_nexa.bin
+  Snapshot on disk; no unique boss AI wired yet beyond shared systems.
+
+Still open: most other password rows — expect new type IDs + unwired
+FUN_165f vectors when those dumps are taken.
+
+
