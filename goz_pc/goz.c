@@ -578,8 +578,14 @@ byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail *
 byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
 byte FUN_1faf(void); /* PRNG byte (guest $1FAF; arm jitter) */
 byte FUN_1be0(byte count, byte type); /* spawn count of type at ($3D) xy */
+byte FUN_1b42(byte type, byte x_off, byte y_off); /* 347d spawn+place (dragon seg) */
+void FUN_262b(byte a_off, byte b7); /* path VM with $B7 preset (guest $262B) */
+byte FUN_239d(void); /* follow ($F6)+$17/$18 back link; 1=SEC null */
+void FUN_1bbe(void); /* copy ($F6) xy -> ($3D) */
 void ai_eye_75bd(void); /* guest t$3B ANEX eye AI $75BD */
 void ai_arm_778d(void); /* guest t$3C ANEX tentacle AI $778D */
+void ai_dragon_75d8(void); /* guest t$2F BARE dragon head AI $75D8 */
+void ai_tail_77fa(void); /* guest t$30 BARE dragon segment AI $77FA */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
 void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
@@ -2595,6 +2601,12 @@ void FUN_165f(void)
 	case 0x778D:
 		ai_arm_778d(); /* t$3C ANEX tentacle — jitter about eye */
 		break;
+	case 0x75D8:
+		ai_dragon_75d8(); /* t$2F BARE dragon head — park + path + HP */
+		break;
+	case 0x77FA:
+		ai_tail_77fa(); /* t$30 BARE dragon segment — follow chain */
+		break;
 	default:
 		/*
 		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
@@ -2617,6 +2629,10 @@ void FUN_165f(void)
 			ai_eye_75bd();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3c)
 			ai_arm_778d();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2f)
+			ai_dragon_75d8();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x30)
+			ai_tail_77fa();
 		break;
 	}
 	return;
@@ -4757,6 +4773,186 @@ void ai_arm_778d(void)
 }
 
 /*
+ * FUN_1b42 - guest $1B42. Like $1B34 but FUN_347d (insert before) + place.
+ * Dragon head spawns t$30 segments with X/Y deltas (usually 0,0).
+ */
+// FUN_1b42
+byte FUN_1b42(byte type, byte x_off, byte y_off)
+{
+	FUN_347d(type);
+	if(DAT_00f7 == 0)
+		return 1;
+	FUN_1bad();
+	FUN_1b19(y_off);
+	FUN_1b1d(x_off);
+	return 0;
+}
+
+/*
+ * ai_dragon_75d8 - guest t$2F @$75D8 (BARE dragon head).
+ * STA $0A=#5 (park scroll). If +$1F!=0 spawn that many t$30 via $1B42
+ * with growing HSIZ. Path via tmpl+$C1 bit table + FUN_262B($15).
+ * Multi-hit HP +$23; on death STZ $0A, stamp segment +$1F cascade, $1F93.
+ */
+void ai_dragon_75d8(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte b8;
+	byte bit;
+	byte a;
+	byte *tab;
+
+	DAT_000a = 5;
+	g_ram[0x0a] = 5;
+	DAT_0065 = (char)(DAT_0065 + 1);
+
+	n = obj[0x1f];
+	if(n != 0) {
+		obj[0x1f] = 0;
+		DAT_35f6 = 1;
+		g_ram[0x35f6] = 1;
+		b8 = 0x2d;
+		g_ram[0xb8] = b8;
+		while(n != 0) {
+			if(FUN_1b42(0x30, 0, 0) != 0)
+				break;
+			_DAT_00f6[0x0b] = b8;
+			_DAT_00f6[0x0d] = b8;
+			a = (byte)(b8 >> 5);
+			_DAT_00f6[0x1b] = a;
+			_DAT_00f6[0x1c] = a;
+			_DAT_00f6[0x1d] = a;
+			_DAT_00f6[0x1e] = a;
+			b8 = (byte)(b8 + 6);
+			g_ram[0xb8] = b8;
+			n = (byte)(n - 1);
+		}
+	}
+
+	FUN_2762(0xc1);
+	tab = _DAT_00f6;
+	/* tmpl+$C1 bit table: pick path branch $B7 = 1 or 2 from +$20 */
+	{
+		byte v = tab[(byte)(obj[0x20] >> 3)];
+		signed char i = (signed char)(obj[0x20] & 7);
+		byte c = 0;
+		do {
+			c = (byte)((v >> 7) & 1);
+			v = (byte)(v << 1);
+			i = (signed char)(i - 1);
+		} while(i >= 0);
+		bit = (byte)(c + 1); /* guest ROL/AND#1/INC */
+	}
+	FUN_262b(0x15, bit);
+
+	if(g_ram[0x6e] != 0) {
+		byte lim = obj[0x21];
+		a = (byte)(obj[0x20] + 1);
+		if(a == lim)
+			a = obj[0x22];
+		obj[0x20] = a;
+	}
+
+	FUN_2289();
+	if(FUN_1fff() == 0)
+		return;
+
+	/* Hit gates: +$24 or (laser $6A==5 && $66==0) or $6A==3 */
+	if(obj[0x24] == 0) {
+		if(DAT_006a == 3) {
+			/* ok */
+		} else if(DAT_006a == 5 && g_ram[0x66] == 0) {
+			/* ok */
+		} else {
+			return;
+		}
+	}
+
+	a = (byte)(obj[0x23] - 1);
+	obj[0x23] = a;
+	if(a != 0) {
+		FUN_1cad(0x0d);
+		FUN_2269(0x30);
+		return;
+	}
+
+	DAT_000a = 0;
+	g_ram[0x0a] = 0;
+	FUN_2269(0x99);
+	(void)FUN_3031();
+
+	DAT_00f6 = (byte)DAT_003d;
+	DAT_00f7 = (char)(DAT_003d >> 8);
+	_DAT_00f6 = GUEST_PTR(DAT_003d);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	b8 = 1;
+	g_ram[0xb8] = b8;
+	for(;;) {
+		if(FUN_239d() != 0)
+			break;
+		a = _DAT_00f6[2];
+		if(a == 7)
+			continue;
+		if(a != 0x30)
+			break;
+		_DAT_00f6[0x1f] = b8;
+		b8 = (byte)(b8 + 1);
+		g_ram[0xb8] = b8;
+	}
+	FUN_1f93();
+}
+
+/*
+ * ai_tail_77fa - guest t$30 @$77FA (BARE dragon body segment).
+ * +$1F==$64: follow next $2F/$30 via $23A1 + $1BBE (snake trail).
+ * Else DEC DEC; on negative: score, FX, free. Bump + laser always tested.
+ */
+void ai_tail_77fa(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st;
+	byte t;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	FUN_2289();
+	(void)FUN_1fff();
+
+	st = obj[0x1f];
+	if(st == 0x64) {
+		DAT_00f6 = (byte)DAT_003d;
+		DAT_00f7 = (char)(DAT_003d >> 8);
+		_DAT_00f6 = GUEST_PTR(DAT_003d);
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		for(;;) {
+			if(FUN_23a1() != 0) {
+				FUN_35f7();
+				return;
+			}
+			t = _DAT_00f6[2];
+			if(t == 7)
+				continue;
+			if(t == 0x2f || t == 0x30) {
+				FUN_1bbe();
+				return;
+			}
+			FUN_35f7();
+			return;
+		}
+	}
+
+	st = (byte)(st - 2);
+	obj[0x1f] = st;
+	if((char)st < 0) {
+		FUN_2269(0x10);
+		(void)FUN_3058();
+		FUN_35f7();
+	}
+}
+
+/*
  * Path bytecode VM (guest $261F / $262F / $2656).
  * Script in ($5B); index +$1A -> $6C; phase +$19.
  * Op hi-nibble selects handler; move ops apply dx/dy via FUN_1b02/1afe.
@@ -4856,18 +5052,21 @@ static int path_vm_op(void)
 			g_ram[0x6c] = dest;
 			return 0;
 		}
-		if(b7 != 0)
-			return 1;
 		/*
-		 * Random branch (guest $26FD): take dest if (rng & cond) == 0.
-		 * On miss, fall through — $6C already past the dest byte so the
-		 * next opcode runs this same VM call (Lynx $66 hub E7/E3/E1/…).
+		 * Guest $26FD with $B7!=0 && $B7!=2 (dragon path pick $B7=1):
+		 * single RTS back into FUN_262B's op loop — do NOT take dest, but
+		 * also do NOT exit the VM. $6C is already past the goto; the next
+		 * opcode runs this same call.
 		 *
-		 * History:
-		 *   - exit-on-miss trapped the hub on the first goto
-		 *   - take-on-nonzero biased ~7/8 to dest $13 (left-only look)
-		 * Lynx first-hops after 00->03 are spread across 0B/13/1B/23/2B;
-		 * that matches take-on-zero + fallthrough, not take-on-nonzero.
+		 * Returning 1 here froze BARE's head on the first E1 when +$1A==0
+		 * (spawn / reset). With $0A park killing world scroll, the head
+		 * stayed at cart place X=$C8 — off the right edge, invisible.
+		 */
+		if(b7 != 0)
+			return 0;
+		/*
+		 * Random branch (guest $26FD, $B7==0): take dest if (rng & cond)==0.
+		 * On miss, fall through — same continue semantics as $B7==1.
 		 */
 		if((FUN_1fa0() & cond) == 0)
 			g_ram[0x6c] = dest;
@@ -4913,9 +5112,18 @@ void FUN_261f(void)
 // FUN_262f
 void FUN_262f(byte a_off)
 {
+	FUN_262b(a_off, 0);
+}
+
+/*
+ * FUN_262b - guest $262B. Like $262F but STX $B7 first (dragon path pick).
+ */
+// FUN_262b
+void FUN_262b(byte a_off, byte b7)
+{
 	ushort base = (ushort)((ushort)DAT_004a + a_off);
 
-	g_ram[0xb7] = 0;
+	g_ram[0xb7] = b7;
 	g_ram[0x6e] = 0;
 	g_ram[0x5b] = (byte)base;
 	g_ram[0x5c] = (byte)(base >> 8);
@@ -5972,7 +6180,6 @@ void FUN_2385(void)
  */
 // FUN_23a1
 byte FUN_23a1(void)
-
 {
 	ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
 	ushort next = (ushort)(g_ram[(ushort)(cur + 3)] |
@@ -5981,7 +6188,43 @@ byte FUN_23a1(void)
 	DAT_00f6 = (byte)next;
 	DAT_00f7 = (char)(next >> 8);
 	_DAT_00f6 = GUEST_PTR(next);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
 	return (byte)(next == 0); /* SEC if null */
+}
+
+/*
+ * FUN_239d - guest $239D. Like $23A1 but follows back link +$17/+18.
+ */
+// FUN_239d
+byte FUN_239d(void)
+{
+	ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	ushort back = (ushort)(g_ram[(ushort)(cur + 0x17)] |
+		((ushort)g_ram[(ushort)(cur + 0x18)] << 8));
+
+	DAT_00f6 = (byte)back;
+	DAT_00f7 = (char)(back >> 8);
+	_DAT_00f6 = GUEST_PTR(back);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	return (byte)(back == 0);
+}
+
+/*
+ * FUN_1bbe - guest $1BBE. Copy HPOS/VPOS from ($F6) onto ($3D).
+ * Dragon segments use this to trail the next $2F/$30 in the chain.
+ */
+// FUN_1bbe
+void FUN_1bbe(void)
+{
+	byte *src = _DAT_00f6;
+	byte *dst = GUEST_PTR(DAT_003d);
+
+	dst[7] = src[7];
+	dst[8] = src[8];
+	dst[9] = src[9];
+	dst[10] = src[10];
 }
 
 

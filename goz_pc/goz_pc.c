@@ -429,6 +429,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 80; cb = 200; break;
 		case 0x3C: /* ANEX tentacle */
 			cr = 255; cg = 140; cb = 220; break;
+		case 0x2F: /* BARE dragon head */
+			cr = 255; cg = 100; cb = 40; break;
+		case 0x30: /* BARE dragon segment */
+			cr = 255; cg = 160; cb = 60; break;
 		case 0x06: /* laser beam tip */
 			cr = 255; cg = 40; cb = 40; break;
 		case 0x07: /* explosion */
