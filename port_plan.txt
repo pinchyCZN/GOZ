@@ -112,8 +112,8 @@ While old decompiled code still runs:
 This keeps motion parity while deleting 6502 pointer math.
 
 
-PHASE 4 - Replace call sites by behavior
-----------------------------------------
+PHASE 4 - Replace call sites by behavior (+ AI dispatch path)
+-------------------------------------------------------------
 When FUN_15cc (example) is known as "process object list":
 
   void process_objects(void) {
@@ -122,6 +122,35 @@ When FUN_15cc (example) is known as "process object list":
   }
 
 Keep old FUN_* behind #if 0 or a runtime flag until parity checks pass.
+
+Object AI dispatch (guest FUN_165f / JMP ($2D)) — planned path:
+
+  Guest model (keep in mind while scaffolding):
+    $4314 + type*2 → type record ptr (live table; ~types $00..$9D before
+    pool @$4450). Record+2 = AI entry. load_stage clears/refills slots;
+    only one stage's records are installed at a time. Overlay AI @$6xxx+
+    mostly JSR core ($1FFF/$2289/$262F/$1B42/…). Same look + different
+    motion ⇒ usually same AI family + different path/pal data in the
+    record, not a second engine.
+
+  Now (scaffold — continue through remaining levels):
+    - Grow FUN_165f switch(guest AI addr) → C ai_* ; alias trampolines
+      ($1FE9/$1750/$279A) and same-recipe entries (e.g. chain $7906 and
+      STAR $75E2) onto one behavior-family function.
+    - Type-ID fallbacks only for bad/unrelocated vectors.
+    - Per stage dump, log {stage, type, ai_addr, AI-bytes fingerprint}.
+      Same addr + different fingerprint across stages = collision note
+      (addr is only meaningful while that overlay is banked). Prefer
+      family handlers + record data over if(level==…).
+
+  After levels are catalogued — reorganize (still Phase 4/5 work):
+    - On load_stage / dump load, build a stage-local type→handler table
+      (PC may use 256 entries; guest effective range is $00..$9D).
+    - Optional offline: stages[] → per-stage row of handlers; at runtime
+      install only the current stage into one live table (mirrors guest).
+    - FUN_165f shrinks to: lookup type (or ai_addr) → call; miss → log.
+    - Do NOT leave a permanent global switch keyed only on absolute
+      $7xxx addresses across stage changes.
 
 
 PHASE 5 - Assets as data, not addresses
@@ -134,11 +163,24 @@ load_sprites(level) loads by id/name from dumps or a cooked PC format.
 Directory dest=0 files are mostly streamed content; file_001 @ $0400 is the
 resident engine (~16K).
 
+Stage packs (align with Phase 4 AI table):
+  Each level is a cart pack: type records (mode/SPRIMAGE, AI entry, path
+  scripts, palette, extents), scroll script, optional music bytecode.
+  Shared: core engine, SFX IDs, music driver. load_level installs the
+  pack into the live type table + handler row — not a full second game.
+  Cooked PC form can be a Stage struct: handlers[256] plus record/script
+  data; visuals/SFX referenced by id rather than guest addresses.
+
 
 PHASE 6 - Drop Ghidra types
 ---------------------------
 Delete CONCAT11, undefined1, _DAT_*, and guest pointer casts as each
 subsystem is replaced.
+
+For AI: once the stage-local type→handler table is live and parity holds,
+delete FUN_165f's guest-address switch and DAT_002d as a dispatch key.
+Handlers are normal C function pointers (or direct calls) owned by the
+Stage / type registry — no JMP ($2D) simulation.
 
 
 NEAR-TERM CHECKLIST (compile and move data)
@@ -171,11 +213,14 @@ NOTES ON DAT_002d / FUN_165f
 ZP $2D/$2E holds a guest code address; original does JMP (indirect).
 
 Scaffolding already:
-  - ushort DAT_002d
-  - load via *(ushort *)(base + 2)
-  - FUN_165f: stub switch(DAT_002d) instead of calling as a host function pointer
+  - ushort DAT_002d from type record+2 (via $4314 type slot table)
+  - FUN_165f: switch(DAT_002d) → C ai_* (behavior families + addr aliases)
 
-Later each case becomes a real C function; then delete the switch.
+End state (see Phase 4–6): stage load fills type→handler (and record data);
+dispatch by type/family, not by overlay load address. Log addr collisions
+while still on the switch. Within one banked stage, one addr = one code;
+across stages the same $xxxx can mean different code — rebuild the live
+handler table on each load_stage rather than if(level) hacks in FUN_165f.
 
 
 MINDSET
@@ -208,3 +253,7 @@ REVISION
 --------
 Written as project reference from the conversion discussion.
 Update this file as systems get named and phases complete.
+
+2026-07: Phase 4–6 + FUN_165f notes — type-table / AI dispatch plan
+  (grow switch per level → fingerprint log → stage-local type→handler
+  table on load; Stage pack struct; drop address switch in Phase 6).

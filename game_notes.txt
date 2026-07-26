@@ -127,7 +127,7 @@ Index  Password  Table bytes   Notes
   3    ????      BB BB
   4    BASE      10 62         first gameplay / boot default
   5    ????      BB BB
-  6    ZORT      A4 57
+  6    ZORT      A4 57         city
   7    STAR      67 05
   8    NERB      32 51
   9    TREY      75 29
