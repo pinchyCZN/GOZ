@@ -562,6 +562,13 @@ void FUN_1b19(byte delta); /* add signed delta to child Y ($F6) */
 void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
 byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
+byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
+void FUN_31fc(void); /* +$1F phase -> HSIZ/VSIZ lo breathe (guest $31FC) */
+void FUN_1fc1(byte score); /* like $1FC9 but $BC=1 -> FUN_3031 on hit */
+void ai_blob_7542(void); /* guest t$31 scale-blob AI $7542 */
+void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
+void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
+byte FUN_325d(byte delta); /* circ-spawn t$56 neighbor; 1=SEC fail */
 void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
 void FUN_276e(byte y_lo, byte x_hi); /* SPRIMAGE = type_rec + (X:Y) - $100 */
@@ -2572,6 +2579,12 @@ void FUN_165f(void)
 	case 0x6F3D:
 		ai_part_6f3d(); /* t$06 — INC $65 anti-cull */
 		break;
+	case 0x7542:
+		ai_blob_7542(); /* t$31 scale blob — $31FC + bump + $1FC1 #$99 */
+		break;
+	case 0x7534:
+		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
+		break;
 	default:
 		/*
 		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
@@ -2586,6 +2599,10 @@ void FUN_165f(void)
 			ai_sign_67a3();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x63)
 			ai_blast_8b3b(); /* cart-loaded tmpl AI $8B3B */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x31)
+			ai_blob_7542(); /* cart overlay AI $7542 */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
+			ai_crystal_7534(); /* cart overlay AI $7534 */
 		break;
 	}
 	return;
@@ -4126,6 +4143,16 @@ void FUN_276e(byte y_lo, byte x_hi)
 }
 
 /*
+ * FUN_2772 - guest $2772. Same as $276E but addend already in $48/$49.
+ * t$56 crystals use this after loading upright/diagonal pen offsets.
+ */
+// FUN_2772
+void FUN_2772(void)
+{
+	FUN_276e(g_ram[0x48], g_ram[0x49]);
+}
+
+/*
  * goz_hitlist_register - shared body of guest $2F84 / $2F88.
  * INC $61; $62C8/$62EC,X = $3D; FUN_11a3; $63A0,X=$EC;
  * if $EC==0: store clipped extents $6310/$6358/$6334/$637C,X.
@@ -4327,6 +4354,51 @@ byte FUN_3058(void)
 	FUN_1b19(0xFA); /* -6 Y: drop slightly below nose */
 	DAT_35f6 = saved;
 	return 0;
+}
+
+/*
+ * FUN_3031 - guest $3031. Sister of $3058 for FUN_1FC1 ($BC!=0):
+ * SFX $02, FUN_3420(7), child +$20=2, place at parent.
+ */
+// FUN_3031
+byte FUN_3031(void)
+{
+	byte saved = DAT_35f6;
+
+	DAT_35f6 = 3;
+	FUN_1cad(2);
+	FUN_3420(7);
+	if(DAT_00f7 == 0) {
+		DAT_35f6 = saved;
+		return 1;
+	}
+	_DAT_00f6[0x20] = 2;
+	FUN_1bad();
+	FUN_1b1d(0x0A);
+	FUN_1b19(0xFA);
+	DAT_35f6 = saved;
+	return 0;
+}
+
+/*
+ * FUN_31fc - guest $31FC. INC +$1F & $0F -> phase; HSIZ/VSIZ lo from
+ * $3213/$321B (16-entry breathe tables). Used by t$31 scale blobs.
+ */
+// FUN_31fc
+void FUN_31fc(void)
+{
+	static const byte s_hsiz_lo[16] = {
+		0, 10, 15, 30, 50, 70, 90, 100, 100, 90, 70, 50, 30, 15, 10, 0
+	};
+	static const byte s_vsiz_lo[16] = {
+		100, 90, 70, 50, 30, 15, 10, 0, 0, 10, 15, 30, 50, 70, 90, 100
+	};
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase = (byte)((obj[0x1f] + 1) & 0x0f);
+
+	obj[0x1f] = phase;
+	obj[0x0b] = s_hsiz_lo[phase];
+	obj[0x0d] = s_vsiz_lo[phase];
 }
 
 /*
@@ -4737,8 +4809,23 @@ void FUN_2762(byte a_off)
 }
 
 /*
- * FUN_1fc9 - guest $1FC9. A = score. JSR $1FFF; on miss RTS.
- * On hit: FX ($3058), FUN_1f93, FUN_2269(A). Tail of t$66 AI (JMP).
+ * goz_hit_kill_1fcd - shared body of guest $1FC1/$1FC9 after $BB/$BC set.
+ * JSR $1FFF; on hit: $3058 (BC==0) or $3031 (BC!=0), then $1F93/$2269.
+ */
+static void goz_hit_kill_1fcd(void)
+{
+	if(FUN_1fff() == 0)
+		return;
+	if(DAT_00bc == 0)
+		(void)FUN_3058();
+	else
+		(void)FUN_3031();
+	FUN_1f93();
+	FUN_2269(DAT_00bb);
+}
+
+/*
+ * FUN_1fc9 - guest $1FC9. A = score. $BC=0 -> FUN_3058 on hit.
  */
 // FUN_1fc9
 void FUN_1fc9(byte score)
@@ -4747,13 +4834,155 @@ void FUN_1fc9(byte score)
 	DAT_00bc = 0;
 	g_ram[0xbb] = score;
 	g_ram[0xbc] = 0;
-	if(FUN_1fff() == 0)
+	goz_hit_kill_1fcd();
+}
+
+/*
+ * FUN_1fc1 - guest $1FC1. A = score. $BC=1 -> FUN_3031 on hit.
+ * t$31 blobs JSR with #$99.
+ */
+// FUN_1fc1
+void FUN_1fc1(byte score)
+{
+	DAT_00bb = score;
+	DAT_00bc = 1;
+	g_ram[0xbb] = score;
+	g_ram[0xbc] = 1;
+	goz_hit_kill_1fcd();
+}
+
+/*
+ * ai_blob_7542 - guest t$31 @$7542 (stage $2E scale blobs).
+ * FUN_31FC breathe; FUN_2289 player bump; FUN_1FC1 #$99 laser/exhaust kill.
+ */
+void ai_blob_7542(void)
+{
+	FUN_31fc();
+	FUN_2289();
+	FUN_1fc1(0x99);
+}
+
+/* t$56 orientation tables (guest $322B..$3255; XRXS overlay). */
+static const byte s_cry_ring_y[8] = {
+	0xe8, 0xec, 0x00, 0x14, 0x18, 0x14, 0x00, 0xec
+};
+static const byte s_cry_ring_x[8] = {
+	0x00, 0x14, 0x18, 0x14, 0x00, 0xec, 0xe8, 0xec
+};
+static const byte s_cry_e8[8] = {
+	0x1c, 0x14, 0x05, 0x14, 0x1c, 0x14, 0x05, 0x14
+};
+static const byte s_cry_e9[8] = {
+	0x05, 0x14, 0x1c, 0x14, 0x05, 0x14, 0x1c, 0x14
+};
+static const byte s_cry_flip[8] = {
+	0x00, 0x00, 0x00, 0x10, 0x10, 0x30, 0x20, 0x20
+};
+static const byte s_cry_img_hi[8] = {
+	0x02, 0x03, 0x01, 0x03, 0x02, 0x03, 0x01, 0x03
+};
+static const byte s_cry_img_lo[8] = {
+	0x6c, 0x49, 0xd7, 0x49, 0x6c, 0x49, 0xd7, 0x49
+};
+
+static byte cry_tab8(ushort base, byte i, const byte *fallback)
+{
+	byte v = g_ram[(ushort)(base + i)];
+	/* Overlay missing (cold dump): use baked guest table. */
+	if(g_ram[0x323B] == 0 && g_ram[0x323D] == 0)
+		return fallback[i & 7];
+	return v;
+}
+
+/*
+ * FUN_325d - guest $325D. If $0A!=0 RTS (treat as fail). Else ring-offset
+ * spawn t$56 via $1B34($322B/$3233,X); child +$20 = (orient+delta)&7.
+ * Returns 1=SEC fail, 0=CLC ok. Crystal calls with delta $01 then $FF.
+ */
+// FUN_325d
+byte FUN_325d(byte delta)
+{
+	byte orient;
+	byte x_off;
+	byte y_off;
+	byte child_dir;
+
+	if(DAT_000a != 0)
+		return 1;
+	orient = GUEST_PTR(DAT_003d)[0x20] & 7;
+	y_off = cry_tab8(0x322B, orient, s_cry_ring_y);
+	x_off = cry_tab8(0x3233, orient, s_cry_ring_x);
+	if(FUN_1b34(0x56, x_off, y_off) != 0)
+		return 1;
+	child_dir = (byte)((orient + delta) & 7);
+	_DAT_00f6[0x20] = child_dir;
+	return 0;
+}
+
+/*
+ * ai_crystal_7534 - guest t$56 @$7534 (XRXS grow crystals).
+ * +$21!=0: mature (H/VSIZ hi=1), bump + FUN_1FC9 #$39.
+ * Else: grow — orientation +$20 picks extents/flips/SPRIMAGE; +$1F from
+ * $19→0 scales HSIZ/VSIZ lo; FUN_1FC9 #$40 each frame; bump if phase
+ * large. Image addends from $324D/$3255 (upright vs diagonal pens).
+ */
+void ai_crystal_7534(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase;
+	byte orient;
+	byte scale;
+	byte a;
+
+	/* Mature: full scale hi, lethal / shootable */
+	if(obj[0x21] != 0) {
+		obj[0x0e] = 1;
+		obj[0x0c] = 1;
+		FUN_2289();
+		FUN_1fc9(0x39);
 		return;
-	if(DAT_00bc == 0)
-		(void)FUN_3058();
-	/* Guest $3031 when $BC!=0 — not needed while $BC stays 0 */
-	FUN_1f93();
-	FUN_2269(DAT_00bb);
+	}
+
+	/* Guest: +$22 → $18=1; JSR $0BED (HUD gate — stubbed). */
+	if(obj[0x22] != 0)
+		g_ram[0x18] = 1;
+
+	phase = obj[0x1f];
+	if(phase == 0x19) {
+		orient = obj[0x20] & 7;
+		obj[0x1b] = cry_tab8(0x323B, orient, s_cry_e8);
+		obj[0x1c] = cry_tab8(0x323D, orient, s_cry_e9);
+		obj[0x1d] = 5;
+		obj[0x1e] = 5;
+		obj[0] = (byte)((obj[0] & 0xCF) |
+			cry_tab8(0x3245, orient, s_cry_flip));
+		g_ram[0x49] = cry_tab8(0x324D, orient, s_cry_img_hi);
+		g_ram[0x48] = cry_tab8(0x3255, orient, s_cry_img_lo);
+		FUN_2772();
+	}
+
+	phase = (byte)(obj[0x1f] - 1);
+	obj[0x1f] = phase;
+
+	if(phase == 0) {
+		if(FUN_325d(1) != 0)
+			obj[0x1f] = 1;
+		else
+			(void)FUN_325d(0xff);
+	} else if((char)phase < 0) {
+		if(phase < 0xEB)
+			FUN_1afe(3);
+	} else {
+		a = (byte)(0x1f - phase);
+		scale = (byte)((((((a << 1) | 1) << 1) | 1) << 1) | 1);
+		obj[0x0b] = scale;
+		obj[0x0d] = scale;
+	}
+
+	FUN_1fc9(0x40);
+	phase = obj[0x1f];
+	if((char)phase < 0 || phase < 0x14)
+		FUN_2289();
 }
 
 /*
@@ -4843,63 +5072,147 @@ void ai_blast_8b3b(void)
 }
 
 /*
- * goz_portal_enter_from_sign - guest t$09 hit path @$686E..
+ * goz_portal_enter_from_sign - guest t$09 hit path @$686C..
  * On player overlap: SFX $0B, $2F<-sign+$20, $AD<-+$22, $1B=1, $13=$12
- * (fade). Main loop $13→0 runs FUN_0de7/load_stage — NOT script $FF/$10.
+ * (fade). Main loop $13→0 runs FUN_0f53 dock-stay / load — NOT script $FF.
+ * Caller: +$1F==1 child (or +$22 bit4 shortcut). Needs godmode OFF.
  */
 static void goz_portal_enter_from_sign(byte *sign)
 {
 	byte saved_6f;
 
-	if(DAT_0013 != 0)
-		return;
-	if(sign[0x20] == 0xff)
-		return;
-	saved_6f = DAT_006f;
-	DAT_006f = 0; /* guest STZ $6F around FUN_2349 */
-	if(FUN_2349() == 0) {
-		DAT_006f = saved_6f;
+	if(sign[0x20] == 0xff) {
+		g_ram[0x0f] = 1;
+		FUN_1c55(4, 7);
 		return;
 	}
-	DAT_006f = saved_6f;
+	if(DAT_0013 == 0) {
+		saved_6f = DAT_006f;
+		DAT_006f = 0; /* guest STZ $6F around FUN_2349 */
+		if(FUN_2349() == 0) {
+			DAT_006f = saved_6f;
+			g_ram[0x0f] = 1;
+			FUN_1c55(4, 7);
+			return;
+		}
+		DAT_006f = saved_6f;
 
-	FUN_1cad(0x0b);
-	DAT_002f = sign[0x20];
-	DAT_00ad = sign[0x22];
-	DAT_001b = 1;
-	DAT_0013 = 0x12;
-	DAT_000e = 0;
-	DAT_0010 = 0;
-	g_ram[0x2f] = DAT_002f;
-	g_ram[0x1b] = 1;
-	g_ram[0x13] = 0x12;
-	g_ram[0x0e] = 0;
-	g_ram[0x10] = 0;
+		FUN_1cad(0x0b);
+		DAT_002f = sign[0x20];
+		DAT_00ad = sign[0x22];
+		DAT_001b = 1;
+		DAT_0013 = 0x12;
+		DAT_000e = 0;
+		DAT_0010 = 0;
+		g_ram[0x2f] = DAT_002f;
+		g_ram[0xad] = DAT_00ad;
+		g_ram[0x1b] = 1;
+		g_ram[0x13] = 0x12;
+		g_ram[0x0e] = 0;
+		g_ram[0x10] = 0;
+	}
+	/* Guest @$689E: always nudge on armed/fade path */
 	FUN_1b02(5);
+	g_ram[0x0f] = 1;
 	FUN_1c55(4, 7);
+}
+
+/*
+ * Guest @$6802: walk list from $4450 (skip types $10..$1D), FUN_3420(9),
+ * place child at parent xy (X-1), child +$1F=1 + copy +$20/+22.
+ * That child is what FUN_2349-touches; parent stays at +$1F=2.
+ */
+static void goz_sign_spawn_touch_child(byte *parent)
+{
+	ushort saved = DAT_003d;
+	ushort child;
+	byte parent_1f = parent[0x1f];
+	byte t;
+	int guard;
+
+	DAT_003d = 0x4450;
+	FUN_366b();
+	for(guard = 0; guard < 256; guard++) {
+		if(DAT_003d < GOZ_POOL_BASE || DAT_003d >= GOZ_POOL_END)
+			break;
+		t = g_ram[(ushort)(DAT_003d + 2)];
+		if(t >= 0x1e || t < 0x10)
+			break;
+		FUN_366b();
+	}
+	DAT_35f6 = 2;
+	g_ram[0x35f6] = 2;
+	FUN_3420(9);
+	child = (ushort)CONCAT11(DAT_00f7, DAT_00f6);
+	DAT_003d = saved;
+	if(DAT_00f7 == 0 || child < GOZ_POOL_BASE || child >= GOZ_POOL_END)
+		return;
+
+	DAT_00f6 = (byte)child;
+	DAT_00f7 = (char)(child >> 8);
+	_DAT_00f6 = GUEST_PTR(child);
+	FUN_1bad();
+	FUN_1b1d(0xff);
+	_DAT_00f6[0x1f] = 1;
+	_DAT_00f6[0x22] = parent[0x22];
+	_DAT_00f6[0x20] = parent[0x20];
+	if(parent_1f == 4) {
+		_DAT_00f6[0x1f] = 3;
+		_DAT_00f6[0] = (byte)(_DAT_00f6[0] | 0x20);
+		/* Guest JMP $35F7 frees parent; keep parent for Phase 0 safety. */
+	}
 }
 
 /*
  * ai_sign_67a3 - guest t$09 @$67A3 ("ENTER PORTAL" sign).
  *
- * Guest: if +$21!=0 → $0A=2, and if Xlo>=$50 → $0A=7 (bit0 stops
- * scripts in FUN_1766, bit2 stops listwalk scroll). Do NOT force-arm
- * +$21 — an early offscreen t$09 (X=$FFxx) with a fake +$21 parked the
- * whole stage (last.bin: $0A=7, no spawns). Touch path only when +$1F==1.
+ * Park: +$21!=0 → $0A=2; Xlo==$50 → $0A=7 (not >= — offscreen $FF
+ * must not park). Arming: +$1F 0→2 + spawn child with +$1F=1; only
+ * that child (or +$22 bit4 shortcut) runs FUN_2349 touch.
  */
 void ai_sign_67a3(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte st;
 
 	if(obj[0x21] != 0) {
 		DAT_000a = 2;
-		if(obj[7] >= 0x50)
+		if(obj[7] == 0x50)
 			DAT_000a = 7;
 		g_ram[0x0a] = DAT_000a;
 	}
 
-	if(obj[0x1f] == 1)
+	/* +$22 bit4: SKIP self and enter touch without +$1F==1 */
+	if((obj[0x22] & 0x10) != 0) {
+		obj[1] = (byte)(obj[1] | 4);
+		obj[0x1d] = 0xe6;
 		goz_portal_enter_from_sign(obj);
+		return;
+	}
+
+	st = obj[0x1f];
+	if(st == 4) {
+		goz_sign_spawn_touch_child(obj);
+		return;
+	}
+	if(st == 0) {
+		obj[0x1f] = 2;
+		/* Guest @$67E1: $284C/$276E pen setup — cosmetic; open */
+		goz_sign_spawn_touch_child(obj);
+		return;
+	}
+	if(st == 1) {
+		goz_portal_enter_from_sign(obj);
+		return;
+	}
+	if(st == 2) {
+		/* Guest @$68CD shimmer / drift — palette only for now */
+		if((DAT_0008 & 3) == 0)
+			FUN_1c55(5, 7);
+		FUN_1c55(0x0d, 0x0f);
+		return;
+	}
+	FUN_1c55(4, 7);
 }
 
 /*

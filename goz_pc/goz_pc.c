@@ -369,7 +369,8 @@ static int draw_is_portal_prop(byte t)
 
 /*
  * Draw every live list object (except player t$01 — draw_player_rect).
- * Filter (H): hide/dim queue+spawner clutter; portal props stay as outlines.
+ * Includes ship parts $02-$06 with type IDs. Filter (H): hide/dim
+ * queue+spawner clutter; portal props stay as outlines.
  */
 static void draw_live_object_rects(void)
 {
@@ -394,8 +395,12 @@ static void draw_live_object_rects(void)
 		t = g_ram[(ushort)(b + 2)];
 		if(t == 0xff)
 			break;
-		/* Player + attached parts drawn elsewhere / skip clutter */
-		if(t == 0x01 || t == 0x02 || t == 0x03 || t == 0x04 || t == 0x06)
+		/* Player drawn in draw_player_rect; parts $02/$04-$06 drawn here */
+		if(t == 0x01 || t == 0x03)
+			goto next;
+		/* Suzy SPRCTL1 bit2 = SKIP: still in list, not painted (Gear).
+		 * t$02 laser / t$04 shield clear it when active. */
+		if((g_ram[(ushort)(b + 1)] & 4) != 0)
 			goto next;
 		/* Combat focus: drop queue / spawner / list-head marker */
 		if(g_draw_filter == 0 && draw_is_clutter(t))
@@ -410,8 +415,18 @@ static void draw_live_object_rects(void)
 		outline_only = 0;
 		dim_label = 0;
 		switch(t) {
+		case 0x02: /* nose / laser cue */
+			cr = 255; cg = 80; cb = 80; break;
+		case 0x03: /* rear kill volume (SKIP on Lynx) */
+			cr = 255; cg = 140; cb = 40; break;
+		case 0x04: /* shield part */
+			cr = 255; cg = 255; cb = 120; break;
 		case 0x05: /* bomb */
 			cr = 255; cg = 240; cb = 80; break;
+		case 0x56: /* grow crystal (XRXS) */
+			cr = 180; cg = 255; cb = 220; break;
+		case 0x06: /* laser beam tip */
+			cr = 255; cg = 40; cb = 40; break;
 		case 0x07: /* explosion */
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x08: /* spawner */
@@ -528,21 +543,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 		SDL_RenderDrawRect(g_renderer, &ring);
 	}
 
-	/* Debug: red = B-hold laser (same gate as ai_weapon_738a: $68==1).
-	 * White below = fire-arm $11 (bomb edge, one frame). */
-	if((DAT_0068 & 3) == 1 && DAT_0067 != 2 && DAT_0062 == 0) {
-		SDL_Rect beam;
-		SDL_SetRenderDrawColor(g_renderer, 255, 60, 60, 255);
-		SDL_RenderDrawLine(g_renderer, sx + 6, sy, sx + 28, sy);
-		SDL_RenderDrawLine(g_renderer, sx + 6, sy - 1, sx + 28, sy - 1);
-		beam.x = sx + 8;
-		beam.y = sy - 2;
-		beam.w = 18;
-		beam.h = 4;
-		SDL_RenderDrawRect(g_renderer, &beam);
-	}
-
-	/* Debug: white = fire-arm $11 (bomb tap), not laser. */
+	/* Debug: white = fire-arm $11 (bomb tap). Laser = live t$02/$06. */
 	if(DAT_0011 != 0) {
 		SDL_Rect bolt;
 		bolt.x = sx + 12;
@@ -692,7 +693,10 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
