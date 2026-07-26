@@ -2,7 +2,6 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <stdio.h>
-#include <string.h>
 
 typedef unsigned char byte;
 typedef unsigned short ushort;
@@ -47,6 +46,8 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
+int goz_godmode_get(void);
+void goz_godmode_toggle(void);
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
@@ -614,6 +615,12 @@ void main_loop(void)
 					g_draw_filter = (g_draw_filter + 1) % 3;
 					fprintf(stderr, "goz: draw filter=%d %s\n",
 						g_draw_filter, names[g_draw_filter]);
+				} else if(ev.key.keysym.sym == SDLK_g) {
+					/* Same idea as Gear $2381 SEC->CLC, but in C. */
+					goz_godmode_toggle();
+					fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
+						goz_godmode_get() ? "ON" : "OFF",
+						goz_godmode_get() ? "always miss" : "live");
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -701,7 +708,11 @@ int main(int argc, char *argv[])
 
 	fprintf(stderr,
 		"Dock harness: move RIGHT to X>=$8C to exit -> load_stage($87).\n"
-		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed, H=draw filter\n");
+		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed, H=draw filter\n"
+		"G=godmode (default ON; FUN_2349 always miss — Gear $2381 CLC). "
+		"Portal touch needs godmode OFF.\n");
+	fprintf(stderr, "goz: godmode %s\n",
+		goz_godmode_get() ? "ON" : "OFF");
 	main_loop();
 	return 0;
 }

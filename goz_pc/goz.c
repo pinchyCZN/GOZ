@@ -47,6 +47,10 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
+/* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
+int goz_godmode_get(void);
+void goz_godmode_set(int enabled);
+void goz_godmode_toggle(void);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -4587,9 +4591,19 @@ static int path_vm_op(void)
 		}
 		if(b7 != 0)
 			return 1;
+		/*
+		 * Random branch (guest $26FD): take dest if (rng & cond) == 0.
+		 * On miss, fall through — $6C already past the dest byte so the
+		 * next opcode runs this same VM call (Lynx $66 hub E7/E3/E1/…).
+		 *
+		 * History:
+		 *   - exit-on-miss trapped the hub on the first goto
+		 *   - take-on-nonzero biased ~7/8 to dest $13 (left-only look)
+		 * Lynx first-hops after 00->03 are spread across 0B/13/1B/23/2B;
+		 * that matches take-on-zero + fallthrough, not take-on-nonzero.
+		 */
 		if((FUN_1fa0() & cond) == 0)
-			return 1;
-		g_ram[0x6c] = dest;
+			g_ram[0x6c] = dest;
 		return 0;
 	}
 	default:
@@ -5369,15 +5383,30 @@ void FUN_2326(void)
 
 
 /*
+ * Host godmode — same effect as Gear patching guest $2381 SEC->CLC.
+ * No 6502 opcodes exist on PC; force FUN_2349 to report miss instead.
+ * Default ON for RE flythroughs (toggle from host with G).
+ */
+static int s_godmode = 1;
+
+int goz_godmode_get(void) { return s_godmode; }
+void goz_godmode_set(int enabled) { s_godmode = enabled ? 1 : 0; }
+void goz_godmode_toggle(void) { s_godmode = !s_godmode; }
+
+/*
  * FUN_2349 - AABB hit test vs box at $0368..$036B.
  * Guest $2349. Copies $3D/$3E -> $41/$42, FUN_11a3 fills $E8..$EB,
  * then compares. Returns 6502 carry: SEC=1 hit, CLC=0 miss.
  * (Ghidra lost the SEC/CLC; restored from asm at $2381/$2383.)
+ * Godmode: always CLC — blocks FUN_2289 damage and other $2349 callers
+ * (portal sign touch also misses; turn godmode off to enter portals).
  */
 // FUN_2349
 byte FUN_2349(void)
 
 {
+	if(s_godmode)
+		return 0; /* CLC — Gear $2381=$18 */
 	if(DAT_009a == '\0' && DAT_006f == '\0') {
 		/* LDA $3D / STA $41 ; LDA $3E / STA $42 */
 		DAT_0041 = DAT_003d;

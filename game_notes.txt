@@ -4,7 +4,8 @@ Cheats, passwords, Gear tips. Semantic game meaning lives in goz_pc/goz.c
 and code_overview.txt — not here.
 
 Gear defaults: Z=A, X=B, arrows=dpad (config.cpp KeyA/KeyB).
-Godmode: Gearlynx_src/src/goz_debug.cpp patch_game() -> $2381=$18 (CLC).
+Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
+Godmode PC:   goz_pc G key / goz_godmode_* — FUN_2349 always returns miss.
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
 PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)
