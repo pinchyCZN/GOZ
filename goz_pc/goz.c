@@ -111,9 +111,11 @@ void goz_godmode_toggle(void);
  * Weapons = B ($68=$01) @$739A; hold -> t02f1 $90 (laser beam). Tap/edge
  * arms $11 -> t$05 bomb ($2F48; AI $7053 X+3 + $2878 fall). Hold laser /
  * exhaust / projectiles share death FX via FUN_1f93 (type=$0B, +$1F=3).
- * Exhaust: cart AI JMPs $1F93; laser: JSR @$1FE0. Scenery $2B kill stub
- * $1FC9->$1FFF needs $68=$01 (B held) - bombs after release cannot SEC
- * that path.
+ * Exhaust kill (not painted — SKIP part, flame is in t$01 art):
+ *   load_stage allocs t$03 -> $58; player JMP $2D7E glues it at xy + (-4,0)
+ *   with extents +$1B..1E (L=$12 rear). t$03 AI $7376 -> FUN_2f84 publishes
+ *   AABB; hostile FUN_1fff walks that list -> FUN_1f93. Godmode ($2349 CLC)
+ *   does not affect this. Laser hold-B is separate geometry inside FUN_1fff.
  * Staged damage ZP $67 via INC @$22CD: 0 full; 1 no shield (A noop);
  * 2 no hold-laser (t02f1 stays $94; tap fire still works). Hit at
  * $67==2 -> death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
@@ -323,9 +325,8 @@ ushort DAT_0052;
 undefined1 DAT_003f;
 undefined1 DAT_0040;
 undefined1 *_DAT_003f;
-undefined1 DAT_0058;
-undefined1 DAT_0059;
-ushort DAT_0056;
+ushort DAT_0058; /* t$03 rear/exhaust hit-part ptr ($58/$59) */
+ushort DAT_0056; /* t$04 shield part ptr ($56/$57) */
 char DAT_009a;
 undefined1 DAT_4453;
 undefined1 DAT_4454;
@@ -564,6 +565,7 @@ byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
 void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
 void FUN_276e(byte y_lo, byte x_hi); /* SPRIMAGE = type_rec + (X:Y) - $100 */
+byte FUN_2f84(void); /* register ($3D) hit box; no $61 cap (parts/exhaust) */
 byte FUN_2f88(void); /* register ($3D) in $62C8 hit list; 1=freed ($61>=$1F) */
 byte FUN_1b34(byte type, byte x_off, byte y_off); /* typed spawn+place; C=fail */
 byte FUN_1fa0(void); /* PRNG byte (guest $1FA0) */
@@ -607,13 +609,14 @@ byte FUN_1a0e(void); /* bomb/hostile gate; 0=main 1=alt 2=freed */
 void FUN_1a28(void); /* mark $70,X + set +$1F=1 after hit */
 void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
 void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
-void ai_part_7376(void); /* guest t$03 exhaust AI $7376 (anti-cull) */
+void ai_part_7376(void); /* guest t$03 rear hit-part AI $7376 */
 void ai_part_6f3d(void); /* guest t$06 AI $6F3D (anti-cull) */
 static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
 static void player_apply_tilt_mode_word(void);
 static void player_refresh_hitbox_2f20(void);
+static void player_attach_parts_2d7e(void);
 static void part_shield_recharge_719a(void);
 static void goz_portal_enter_from_sign(byte *sign);
 byte FUN_21aa(void); /* fire ROF arm; C=1 if armed */
@@ -1308,8 +1311,7 @@ void load_stage(void)
 	_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
 	_DAT_003f = _DAT_00f6;
 	FUN_3420(3);
-	DAT_0058 = DAT_00f6;
-	DAT_0059 = DAT_00f7;
+	DAT_0058 = CONCAT11(DAT_00f7, DAT_00f6); /* t$03 rear kill volume */
 	cVar1 = 3;
 	do {
 		if(g_ram[(ushort)(byte)(cVar1 + 0x70)] != 0) {
@@ -2565,7 +2567,7 @@ void FUN_165f(void)
 		ai_weapon_738a();
 		break;
 	case 0x7376:
-		ai_part_7376(); /* t$03 exhaust — INC $65 anti-cull */
+		ai_part_7376(); /* t$03 rear kill volume — FUN_2f84 */
 		break;
 	case 0x6F3D:
 		ai_part_6f3d(); /* t$06 — INC $65 anti-cull */
@@ -4124,21 +4126,14 @@ void FUN_276e(byte y_lo, byte x_hi)
 }
 
 /*
- * FUN_2f88 - guest $2F88. Register current obj in per-frame hit list.
- *   if $61>=$1F: FUN_35f7 + strip AI return (host: return 1, caller RTS)
- *   else INC $61; $62C8/$62EC,X = $3D; FUN_11a3; $63A0,X=$EC;
- *   if $EC==0: store clipped extents $6310/$6358/$6334/$637C,X
- * X is pre-INC $61 (slot index 0..30).
+ * goz_hitlist_register - shared body of guest $2F84 / $2F88.
+ * INC $61; $62C8/$62EC,X = $3D; FUN_11a3; $63A0,X=$EC;
+ * if $EC==0: store clipped extents $6310/$6358/$6334/$637C,X.
+ * X is pre-INC $61 (slot index). Exhaust/laser kill: hostiles FUN_1fff
+ * walk these AABBs (not player $0368 / FUN_2349 — godmode-safe).
  */
-// FUN_2f88
-byte FUN_2f88(void)
+static byte goz_hitlist_register(byte x)
 {
-	byte x = (byte)DAT_0061;
-
-	if(x >= 0x1f) {
-		FUN_35f7();
-		return 1;
-	}
 	DAT_0061 = (char)(x + 1);
 	g_ram[0x61] = (byte)DAT_0061;
 
@@ -4154,6 +4149,33 @@ byte FUN_2f88(void)
 	g_ram[(ushort)(0x6334 + x)] = DAT_00e9;
 	g_ram[(ushort)(0x637c + x)] = DAT_00eb;
 	return 0;
+}
+
+/*
+ * FUN_2f84 - guest $2F84. Same register as $2F88 but skips $61>=$1F
+ * free/abort (BRA into INC). Used by t$03 exhaust and active t$04 shield.
+ */
+// FUN_2f84
+byte FUN_2f84(void)
+{
+	return goz_hitlist_register((byte)DAT_0061);
+}
+
+/*
+ * FUN_2f88 - guest $2F88. Register current obj in per-frame hit list.
+ *   if $61>=$1F: FUN_35f7 + strip AI return (host: return 1, caller RTS)
+ *   else shared register body.
+ */
+// FUN_2f88
+byte FUN_2f88(void)
+{
+	byte x = (byte)DAT_0061;
+
+	if(x >= 0x1f) {
+		FUN_35f7();
+		return 1;
+	}
+	return goz_hitlist_register(x);
 }
 
 /*
@@ -5679,13 +5701,16 @@ static void part_shield_recharge_719a(void)
 }
 
 /*
- * ai_part_7376 - guest t$03 @$7376. INC $65; if $1B==0 JSR $2F84; RTS.
- * Phase 0: anti-cull only ($2F84 open). Unwired t$03 was culled and could
- * break the list just before the player.
+ * ai_part_7376 - guest t$03 @$7376 (invisible rear kill volume).
+ * Not a pickup weapon: load_stage always spawns it; $2D7E keeps it glued
+ * to the player at X-4. CTL1 SKIP — not drawn; flame is in t$01 art.
+ * INC $65; if $1B==0 JSR $2F84 -> hit list for FUN_1fff.
  */
 void ai_part_7376(void)
 {
 	DAT_0065 = (char)(DAT_0065 + 1);
+	if(DAT_001b == 0)
+		(void)FUN_2f84();
 }
 
 /*
@@ -5739,9 +5764,10 @@ void ai_shield_71b3(void)
 		else
 			DAT_0093 = 0;
 	}
-	/* Active: clear flags1 bit2; $BE=1. (size/$2F84 skipped) */
+	/* Active: clear flags1 bit2; $BE=1; guest JSR $2F84 (shield AABB). */
 	obj[1] = (byte)(obj[1] & 0xFB);
 	DAT_00be = 1;
+	(void)FUN_2f84();
 }
 
 /*
@@ -5919,7 +5945,8 @@ static void player_dock_clamps_747c(void)
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
  * Mode word +5/+6 from $B1; camera+$21AA inside FUN_2dc1.
- * Shield/laser: part AIs $71B3 / $738A (not player-tick).
+ * Guest tails JMP $2D7E to glue t$02/$03/$04 to the ship (exhaust box).
+ * Shield/laser logic: part AIs $71B3 / $738A.
  */
 void ai_player_7402(void)
 {
@@ -5938,6 +5965,60 @@ void ai_player_7402(void)
 	player_apply_tilt_mode_word();
 	/* Guest $2F20: FUN_11a3 + $E8..$EC -> $0368..$036C (clears inhibit). */
 	player_refresh_hitbox_2f20();
+	/* Guest JMP $2D7E — without this, rear t$03 never follows the ship. */
+	player_attach_parts_2d7e();
+}
+
+/*
+ * player_attach_parts_2d7e - guest $2D7E (JMP'd from player AI tails).
+ * $3D must be the player. Copies player HPOS/VPOS onto part ptrs then
+ * applies fixed offsets:
+ *   $58 t$03: X-4 (rear kill volume / exhaust contact)
+ *   $52 t$02: X+$17 (or +$16 if $0A&4) — nose/laser part
+ *   $56 t$04: X-1, Y-5 (or Y-4 if $B2!=0) — shield part
+ */
+static void player_attach_parts_2d7e(void)
+{
+	ushort saved = DAT_003d;
+	ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	byte nose;
+
+	if(pl >= GOZ_POOL_BASE && pl < GOZ_POOL_END)
+		DAT_003d = pl;
+	else if(DAT_003d < GOZ_POOL_BASE || DAT_003d >= GOZ_POOL_END) {
+		return;
+	}
+
+	if(DAT_0058 >= GOZ_POOL_BASE && DAT_0058 < GOZ_POOL_END) {
+		DAT_00f6 = (byte)DAT_0058;
+		DAT_00f7 = (char)(DAT_0058 >> 8);
+		_DAT_00f6 = GUEST_PTR(DAT_0058);
+		FUN_1bad();
+		FUN_1b1d(0xFC); /* X-4 */
+	}
+	if(DAT_0052 >= GOZ_POOL_BASE && DAT_0052 < GOZ_POOL_END) {
+		DAT_00f6 = (byte)DAT_0052;
+		DAT_00f7 = (char)(DAT_0052 >> 8);
+		_DAT_00f6 = GUEST_PTR(DAT_0052);
+		FUN_1bad();
+		nose = 0x17;
+		if((DAT_000a & 4) != 0)
+			nose = 0x16;
+		FUN_1b1d(nose);
+	}
+	if(DAT_0056 >= GOZ_POOL_BASE && DAT_0056 < GOZ_POOL_END) {
+		DAT_00f6 = (byte)DAT_0056;
+		DAT_00f7 = (char)(DAT_0056 >> 8);
+		_DAT_00f6 = GUEST_PTR(DAT_0056);
+		FUN_1bad();
+		FUN_1b1d(0xFF); /* X-1 */
+		FUN_1b19(DAT_00b2 != 0 ? (byte)0xFC : (byte)0xFB);
+	}
+
+	DAT_003d = saved;
+	DAT_00f6 = (byte)saved;
+	DAT_00f7 = (char)(saved >> 8);
+	_DAT_00f6 = GUEST_PTR(saved);
 }
 
 /*
@@ -7496,6 +7577,8 @@ void goz_sync_from_ram(void)
 	DAT_0041 = (ushort)(goz_rd16_lo(0x41) | (goz_rd16_hi(0x41) << 8));
 	DAT_0052 = (ushort)(goz_rd16_lo(0x52) | (goz_rd16_hi(0x52) << 8));
 	DAT_0054 = (ushort)(goz_rd16_lo(0x54) | (goz_rd16_hi(0x54) << 8));
+	DAT_0056 = (ushort)(goz_rd16_lo(0x56) | (goz_rd16_hi(0x56) << 8));
+	DAT_0058 = (ushort)(goz_rd16_lo(0x58) | (goz_rd16_hi(0x58) << 8));
 	DAT_0021 = (char)g_ram[0x21];
 	DAT_0022 = (char)g_ram[0x22];
 	DAT_006b = g_ram[0x6b];
@@ -7579,6 +7662,10 @@ void goz_sync_to_ram(void)
 	g_ram[0x53] = (byte)(DAT_0052 >> 8);
 	g_ram[0x54] = (byte)DAT_0054;
 	g_ram[0x55] = (byte)(DAT_0054 >> 8);
+	g_ram[0x56] = (byte)DAT_0056;
+	g_ram[0x57] = (byte)(DAT_0056 >> 8);
+	g_ram[0x58] = (byte)DAT_0058;
+	g_ram[0x59] = (byte)(DAT_0058 >> 8);
 	g_ram[0x21] = (byte)DAT_0021;
 	g_ram[0x22] = (byte)DAT_0022;
 	g_ram[0x6b] = DAT_006b;
