@@ -246,8 +246,12 @@ TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
                              → t$45 at (-23,-1) dx=$F6; death +$20 rise
   t$5E  walker legs          AI ~$7F52 — path @$0E, glue head (-4,+1) via
                              $23EE; $6E arms fire; laser → head +$20=$0A
+  t$44  floating eye         AI ~$7B16 — $1FC9 #$30; Y bob $3387[+$1F];
+                             X-2; every ~15fr spit t$35 at (-20,+9)
   t$45  gravity shot         same cart AI as STAR ($288F floor); TREY
                              reloc ~$855D — reuse ai_shot_7e16
+  t$35  eye spit             same as STAR twin spit (ai_shot_7f99); TREY
+                             on-demand ~$7F19
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

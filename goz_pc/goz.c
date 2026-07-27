@@ -575,6 +575,7 @@ void ai_sucker_7ac5(void); /* guest t$67 NERB scale-sucker tube AI $7AC5 */
 void ai_jelly_69(void); /* guest t$69 NERB onion+tentacle (cart AI) */
 void ai_robot_head_5d(void); /* guest t$5D TREY walker head */
 void ai_robot_legs_5e(void); /* guest t$5E TREY walker legs */
+void ai_eye_44(void); /* guest t$44 TREY floating eye (fires t$35) */
 void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
 void FUN_2784(byte y_lo, byte x_hi); /* like $276E but write child ($F6) */
@@ -2597,6 +2598,9 @@ void FUN_165f(void)
 	case 0x7F99:
 		ai_shot_7f99(); /* t$35 shot from twin */
 		break;
+	case 0x7F19:
+		ai_shot_7f99(); /* t$35 TREY on-demand relocate */
+		break;
 	case 0x7756:
 		ai_city_7756(); /* t$37 STAR floating city (solid) */
 		break;
@@ -2685,6 +2689,9 @@ void FUN_165f(void)
 		break;
 	case 0x7AC5:
 		ai_sucker_7ac5(); /* t$67 NERB sucker — proximity H/VSIZ grow */
+		break;
+	case 0x7B16:
+		ai_eye_44(); /* t$44 TREY floating eye */
 		break;
 	case 0x7BE8:
 		ai_robot_head_5d(); /* t$5D TREY walker head */
@@ -2787,6 +2794,8 @@ void FUN_165f(void)
 			ai_robot_head_5d();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x5e)
 			ai_robot_legs_5e();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x44)
+			ai_eye_44();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
 			ai_crystal_7534(); /* cart overlay AI $7534 */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
@@ -5505,13 +5514,51 @@ void ai_twin_6681(void)
 
 /*
  * ai_shot_7f99 - guest t$35 @$7F99 (twin spit + t$42 gun shots).
- * $1FC9 #$03; bump; X-16.
+ * $1FC9 #$03; bump; X-16. TREY on-demand reloc ~$7F19 — same body.
  */
 void ai_shot_7f99(void)
 {
 	FUN_1fc9(3);
 	FUN_2289();
 	FUN_1b02(0xF0);
+}
+
+/* t$44 Y-bob table (guest $3387). */
+static const char s_eye44_bob[16] = {
+	5, 3, 2, 1, 0, -1, -2, -3, -5, -3, -2, -1, 0, 1, 2, 3
+};
+
+/*
+ * ai_eye_44 - guest t$44 (TREY floating eye; cart file $45 / ~$7B16).
+ * $1FC9 #$30; bump; +$1F phase & $0F → Y += $3387[phase]; X-2;
+ * DEC +$20, on underflow reload #$0E and FUN_1b42($35, $EC, $09).
+ * One sprite — bob is the animation (no frame cycle).
+ */
+void ai_eye_44(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase;
+	byte t;
+	char dy;
+
+	FUN_1fc9(0x30);
+	FUN_2289();
+
+	phase = (byte)((obj[0x1f] + 1) & 0x0f);
+	obj[0x1f] = phase;
+	dy = (char)g_ram[(ushort)(0x3387 + phase)];
+	/* Cold / missing table: bake guest bytes. */
+	if(g_ram[0x3387] == 0 && g_ram[0x3388] == 0)
+		dy = s_eye44_bob[phase];
+	FUN_1afe((byte)dy);
+	FUN_1b02(0xfe);
+
+	t = (byte)(obj[0x20] - 1);
+	obj[0x20] = t;
+	if((char)t >= 0)
+		return;
+	obj[0x20] = 0x0e;
+	(void)FUN_1b42(0x35, 0xec, 0x09);
 }
 
 /*
