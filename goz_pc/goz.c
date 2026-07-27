@@ -617,6 +617,8 @@ void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
 void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
 void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
 void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
+void ai_station_774d(void); /* guest t$5C BRAN space station @$774D */
+void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2657,6 +2659,18 @@ void FUN_165f(void)
 	case 0x8722:
 		ai_frog_36(); /* t$36 BRAN cannon frog */
 		break;
+	case 0x774D:
+		ai_station_774d(); /* t$5C BRAN space station */
+		break;
+	case 0x7633:
+		ai_brain_7633(); /* t$5B BRAN brain */
+		break;
+	case 0x7C76:
+		ai_shot_39(); /* t$39 BRAN relocate */
+		break;
+	case 0x7AE9:
+		ai_shot_7e16(); /* t$45 BRAN station side-bolt */
+		break;
 	case 0x7BC5:
 	case 0x1750:
 	case 0x87C2:
@@ -2817,6 +2831,10 @@ void FUN_165f(void)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
 			else if(type_id == 0x36)
 				ai_frog_36();
+			else if(type_id == 0x5c)
+				ai_station_774d();
+			else if(type_id == 0x5b)
+				ai_brain_7633();
 			else if(type_id == 0x56)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
 			else if(type_id == 0x3b)
@@ -8258,6 +8276,103 @@ frog_mouth:
 	obj[0x20] = 0x08;
 	(void)FUN_3031();
 	FUN_1bf5();
+}
+
+/*
+ * ai_station_774d - guest t$5C @$774D (BRAN space station).
+ * +$20!=0: FUN_1be0(count, $5B) once. Park $0A=#7 when Xlo==$78.
+ * While parked and no brain pulsed $BD: chip +$1F via $1BFE → explode.
+ * Side t$45 bolts every 64fr; palette shimmer; bump.
+ */
+void ai_station_774d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	n = obj[0x20];
+	if(n != 0) {
+		obj[0x20] = 0;
+		(void)FUN_1be0(n, 0x5b);
+	}
+
+	(void)FUN_1fff();
+
+	if(DAT_000a != 0 && DAT_00bd == 0) {
+		if(FUN_1bfe(0x20, 0x1f) == 0)
+			return;
+		DAT_000a = 0;
+		g_ram[0x0a] = 0;
+		(void)FUN_3031();
+		FUN_1f93();
+		return;
+	}
+
+	if(obj[7] == 0x78) {
+		DAT_000a = 7;
+		g_ram[0x0a] = 7;
+	}
+
+	if((DAT_0008 & 3) == 0) {
+		FUN_1c55(0x0d, 0x0f);
+		FUN_1c55(4, 7);
+	}
+
+	if((DAT_0008 & 0x3f) == 0) {
+		if((DAT_0008 & 0x40) == 0) {
+			if(FUN_1b42(0x45, 0xe3, 1) == 0)
+				_DAT_00f6[0x1f] = 0xfc;
+		} else {
+			if(FUN_1b42(0x45, 0x1d, 1) == 0)
+				_DAT_00f6[0x1f] = 4;
+		}
+	}
+
+	FUN_2289();
+}
+
+/*
+ * ai_brain_7633 - guest t$5B @$7633 (BRAN brain).
+ * Pulses $BD=#1 (station explode waits until clear). Idle if $0A==0.
+ * Path @$0E; +$1F from $6E markers; bit0 → $1FC9 #$50 else $1FFF;
+ * bit1 → clear + 8-way t$39 burst (child +$1F=dir, +$20=$FF).
+ */
+void ai_brain_7633(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st;
+	signed char x;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	DAT_00bd = 1;
+	g_ram[0xbd] = 1;
+
+	if(DAT_000a == 0)
+		return;
+
+	FUN_262f(0x0e);
+	FUN_2289();
+
+	if(g_ram[0x6e] != 0)
+		obj[0x1f] = g_ram[0x6e];
+
+	st = obj[0x1f];
+	if((st & 1) != 0)
+		FUN_1fc9(0x50);
+	else
+		(void)FUN_1fff();
+
+	st = obj[0x1f];
+	if((st & 2) == 0)
+		return;
+	obj[0x1f] = (byte)(st & 0xfd);
+	FUN_1cad(4);
+
+	for(x = 7; x >= 0; x--) {
+		if(FUN_1b42(0x39, 5, 2) != 0)
+			return;
+		_DAT_00f6[0x1f] = (byte)x;
+		_DAT_00f6[0x20] = 0xff;
+	}
 }
 
 

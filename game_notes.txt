@@ -267,6 +267,12 @@ BRAN  idx 10         dump_ingame_bran.bin
                              path +$20; laser on open(+20==1)→latch $08;
                              body chips +$21 only then; fire t$5F if $6E=$10.
   t$5F  frog missile         reuse ai_hostile_761f (type fallback)
+  t$5C  space station        AI $774D — spawn t$5B×+$20; park $0A=#7 at
+                             Xlo=$78; when $BD clear chip +$1F → explode;
+                             side t$45 bolts
+  t$5B  brain                AI $7633 — needs $0A; path @$0E; pulse $BD;
+                             8-way t$39 (+$20=$FF immortal-ish)
+  t$39  brain shot           BRAN @$7C76 — reuse ai_shot_39
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
