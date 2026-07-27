@@ -5638,6 +5638,8 @@ static void goz_2442(void);
  * (upper-left of ship); while hunting, $242A chase filtered enemies and
  * $2F84 contact kill. Hover between bursts (+$22); B-fire ROF ($21AA)
  * restarts hunt. +$23 hunt timer → $2D then hover.
+ * Port: also reject +4=$FF (FUN_362a free mark) — guest leaves type set,
+ * so a trimmed t$41 lock would otherwise stick on a ghost slot.
  */
 void ai_hunter_63d5(void)
 {
@@ -5691,8 +5693,10 @@ claimed:
 		goto advance;
 
 	tgt = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	/* Freed slots keep type until reuse; +4=$FF means drop the lock. */
 	if(tgt != 0 && DAT_00f7 != 0 &&
-		g_ram[(ushort)(tgt + 2)] != 0xff)
+		g_ram[(ushort)(tgt + 2)] != 0xff &&
+		g_ram[(ushort)(tgt + 4)] != 0xff)
 		goto have_target;
 
 retarget:
@@ -5717,6 +5721,9 @@ have_target:
 	t = g_ram[(ushort)(tgt + 2)];
 	if(t == 0xff)
 		goto retarget;
+	/* FUN_362a free mark — skip ghosts so we can lock remaining t$41 */
+	if(g_ram[(ushort)(tgt + 4)] == 0xff)
+		goto advance;
 	if(t < 0x0c)
 		goto advance;
 	if(t == 0x08)
@@ -6505,8 +6512,8 @@ void ai_ship_32(void)
  *
  * Guest: aim-toward object is ($3F); aim-from is ($3D) via $1B78/$11A3.
  * Normally $3F is the player (turrets). t$0F hunter JSR $242A swaps $3F
- * to the hunt target first — must honor ($3F), not goz_find_player(), or
- * the chaser homes on the ship.
+ * to the hunt target first — must honor ($3F) with no find_player
+ * substitute (a stale/freed lock must not redirect onto the ship).
  *   X: C1=5 if aim.x < from_center.x
  *   Y: C0=3 if from_center.y < aim.y
  * Off-screen from-obj ($11A3 $EC!=0) → $C4=0 like guest.
@@ -6525,11 +6532,12 @@ static byte goz_24a8(void)
 	byte y;
 	byte mid;
 
-	/* Guest reads ($3F) directly; fall back only if unset/invalid. */
+	/*
+	 * Guest reads ($3F) XY with no free-slot check. Do NOT substitute
+	 * goz_find_player() when +4=$FF — hunter can still hold a stale lock
+	 * on a just-freed enemy (type uncleared); falling back homes on ship.
+	 */
 	aim = (ushort)CONCAT11(DAT_0040, DAT_003f);
-	if(aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END ||
-		g_ram[(ushort)(aim + 4)] == 0xff)
-		aim = goz_find_player();
 	if(aim == 0 || from < GOZ_POOL_BASE || from >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
 		return 1;

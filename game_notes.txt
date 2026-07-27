@@ -317,8 +317,10 @@ TENT  idx 18         dump_ingame_tent.bin / dump_tent.bin
                              idle hover player+(-10,-10); hunts via $242A
                              (temp ($3F)=enemy → $2442/$24A8 aim) +
                              $2F84 contact; B-fire ROF restarts hunt.
-                             Port: $24A8 must honor ($3F), not always
-                             goz_find_player(), or chaser homes on ship.
+                             Port: $24A8 must honor ($3F) with no
+                             find_player fallback. Freed targets keep
+                             type but +4=$FF — skip those or a stale
+                             t$41 lock (trimmed whip) homes on ship.
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
