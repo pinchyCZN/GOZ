@@ -572,8 +572,10 @@ void ai_blob_7728(void); /* guest t$4E NERB breathe-blob AI $7728 */
 void ai_bubble_7898(void); /* guest t$52 NERB floor bubble AI $7898 */
 void ai_shroom_78f6(void); /* guest t$53 NERB ceiling/floor mushroom AI $78F6 */
 void ai_sucker_7ac5(void); /* guest t$67 NERB scale-sucker tube AI $7AC5 */
+void ai_jelly_69(void); /* guest t$69 NERB onion+tentacle (cart AI) */
 void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
+void FUN_2784(byte y_lo, byte x_hi); /* like $276E but write child ($F6) */
 byte FUN_325d(byte delta); /* circ-spawn t$56 neighbor; 1=SEC fail */
 void FUN_1aba(byte pos_off, byte frac_off); /* integrate +$22 vel into pos */
 void FUN_2878(void); /* bomb gravity: +$22 += $0200, integrate into Y */
@@ -2678,6 +2680,7 @@ void FUN_165f(void)
 	case 0x7AC5:
 		ai_sucker_7ac5(); /* t$67 NERB sucker — proximity H/VSIZ grow */
 		break;
+	/* t$69 cart-relocated; no fixed dump PC — type fallback below. */
 	case 0x7534:
 		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
 		break;
@@ -2715,9 +2718,23 @@ void FUN_165f(void)
 		ai_break_81f7(); /* t$71 dome */
 		break;
 	case 0x7F96:
+		/*
+		 * Address collision: ZORT t$6E column AI @$7F96, but NERB
+		 * relocates t$2F dragon head to the same PC after preloading
+		 * $4E/$52/$53/$67/$55. Dispatch by type — column only if not
+		 * dragon (NERB dump: $7F96 = LDA #$05 / STA $0A …).
+		 */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x2f) {
+			ai_dragon_75d8();
+			break;
+		}
+		/* fallthrough — ZORT column / flame */
 	case 0x279A:
 	case 0x84ED:
 		ai_column_7f96(); /* t$6E / t$72 → $279A stack + $1FE9 */
+		break;
+	case 0x81B8:
+		ai_tail_77fa(); /* t$30 NERB relocate of BARE $77FA */
 		break;
 	case 0x1FE9:
 	case 0x8B75:
@@ -2752,6 +2769,8 @@ void FUN_165f(void)
 			ai_shroom_78f6();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x67)
 			ai_sucker_7ac5();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x69)
+			ai_jelly_69(); /* cart-loaded onion+tentacle */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
 			ai_crystal_7534(); /* cart overlay AI $7534 */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
@@ -4338,7 +4357,7 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 /*
  * FUN_276e - guest $276E. STY $48 / STX $49; (+5/+6) = ($4A)+$48:$49 - $100
  * (ADC lo/hi then DEC A on hi). X=1,Y=$E3 => type_rec+$E3 SPRIMAGE.
- * Sister $2785 writes ($F6) instead — not needed for $7053.
+ * Sister $2784 writes ($F6) instead (t$69 tentacle pen).
  */
 // FUN_276e
 void FUN_276e(byte y_lo, byte x_hi)
@@ -4360,6 +4379,22 @@ void FUN_276e(byte y_lo, byte x_hi)
 void FUN_2772(void)
 {
 	FUN_276e(g_ram[0x48], g_ram[0x49]);
+}
+
+/*
+ * FUN_2784 - guest $2784. Like $276E but SPRIMAGE lands on child ($F6).
+ * t$69: LDX#1 LDY#$C0 after spawn → type_rec+$01C0-$100 on tentacles.
+ */
+// FUN_2784
+void FUN_2784(byte y_lo, byte x_hi)
+{
+	byte *child = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	ushort base = (ushort)DAT_004a;
+	ushort add = (ushort)(y_lo | ((ushort)x_hi << 8));
+	ushort r = (ushort)(base + add - 0x100);
+
+	child[5] = (byte)r;
+	child[6] = (byte)(r >> 8);
 }
 
 /*
@@ -6349,6 +6384,153 @@ void ai_sucker_7ac5(void)
 	FUN_2314();
 }
 
+/*
+ * goz_313c - guest $313C. A <<= 4 into lo + $46 hi (Suzy scale word).
+ */
+static byte goz_313c_lo(byte a)
+{
+	ushort w = (ushort)a << 4;
+
+	DAT_0046 = (byte)(w >> 8);
+	g_ram[0x46] = DAT_0046;
+	return (byte)w;
+}
+
+/*
+ * FUN_312F - guest $312F. Write VSIZ word (+$0D/+0E) from A via $313C.
+ * Tentacle breathe: vertical grow/shrink only.
+ */
+static void FUN_312f(byte a)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte lo = goz_313c_lo(a);
+
+	obj[0x0d] = lo;
+	obj[0x0e] = DAT_0046;
+}
+
+/*
+ * FUN_3124 - guest $3124. Write HSIZ word (+$0B/+0C) from A via $313C.
+ * Tentacle fade: thin HSIZ each countdown tick.
+ */
+static void FUN_3124(byte a)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte lo = goz_313c_lo(a);
+
+	obj[0x0b] = lo;
+	obj[0x0c] = DAT_0046;
+}
+
+/*
+ * FUN_311A - guest $311A. Back-link parent; Z if type==$07 (explosion).
+ * Port: also $0B (laser death FX) and freed so tentacles fade after head
+ * $1FC9→$1F93 (guest CMP #$07 alone would miss type=$0B).
+ * Returns 1 if parent is dead (fade), 0 if still alive.
+ */
+static byte FUN_311a(void)
+{
+	ushort back;
+	byte t;
+
+	goz_2391();
+	back = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	if(back < GOZ_POOL_BASE || back >= GOZ_POOL_END)
+		return 1;
+	if(_DAT_00f6[4] == 0xff)
+		return 1;
+	t = _DAT_00f6[2];
+	return (byte)(t == 0x07 || t == 0x0b);
+}
+
+/*
+ * ai_jelly_69 - guest t$69 (cart body; AI @ tmpl+$10).
+ * Dual sprite: onion head (+$1F=1) + tentacles (+$1F=2) spawned at (1,13).
+ * Head: bump + $1FC9 #$90. Tentacles: VSIZ pulse via $312F, solid $1FE9
+ * (no kill path). On head death: fade (+$1F=3, +$20=$11, $3124 shrink).
+ */
+void ai_jelly_69(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase;
+	byte step;
+	byte len;
+	byte extent;
+	byte st = obj[0x1f];
+
+	if(st == 0) {
+		obj[0x1f] = 1;
+		DAT_35f6 = 1;
+		g_ram[0x35f6] = 1;
+		if(FUN_1b34(0x69, 1, 0x0d) != 0) {
+			FUN_35f7();
+			return;
+		}
+		_DAT_00f6[0x1f] = 2;
+		_DAT_00f6[0x0f] = 0x09;
+		_DAT_00f6[0x10] = 0xab;
+		_DAT_00f6[0x11] = 0xc0;
+		FUN_2784(0xc0, 1);
+		/* fall through as head (+$1F=1) */
+		FUN_2289();
+		FUN_1fc9(0x90);
+		return;
+	}
+
+	st = (byte)(st - 1);
+	if(st == 0) {
+		/* was 1: onion head */
+		FUN_2289();
+		FUN_1fc9(0x90);
+		return;
+	}
+
+	st = (byte)(st - 1);
+	if(st != 0) {
+		/* was 3+: fade countdown */
+		goto jelly_fade;
+	}
+
+	/* was 2: tentacles */
+	if(FUN_311a() != 0)
+		goto jelly_fade_enter;
+
+	if(FUN_1fa0() < 0x1e) {
+		obj[0] = (byte)(obj[0] ^ (byte)((FUN_1fa0() << 2) & 0x20));
+	}
+
+	step = obj[0x21];
+	phase = (byte)(obj[0x20] + step);
+	obj[0x20] = phase;
+	len = (byte)(phase & 0x3f);
+	if((phase & 0x40) != 0)
+		len = (byte)(len ^ 0x3f);
+	len = (byte)(len + 8);
+	FUN_312f(len);
+	extent = (byte)(len >> 1);
+	extent = (byte)(extent + extent + extent); /* 3*(len/2) */
+	obj[0x1d] = extent;
+	FUN_1fe9();
+	return;
+
+jelly_fade_enter:
+	obj[0x1f] = 3;
+	obj[0x20] = 0x11;
+jelly_fade:
+	{
+		byte c = obj[0x20];
+
+		c = (byte)(c - 1);
+		if(c == 0) {
+			FUN_35f7();
+			return;
+		}
+		obj[0x20] = c;
+		FUN_3124(c);
+		FUN_1fe9();
+	}
+}
+
 /* t$56 orientation tables (guest $322B..$3255; XRXS overlay). */
 static const byte s_cry_ring_y[8] = {
 	0xe8, 0xec, 0x00, 0x14, 0x18, 0x14, 0x00, 0xec
@@ -7050,6 +7232,7 @@ void ai_break_81f7(void)
  * ai_column_7f96 - guest t$6E/$72 @$7F96/@$84ED → $279A → $27A0 then $1FE9.
  * If +$1F!=0: spawn that many stacked copies (move parent by −ext each),
  * then lethal solid. Vertical “flame column” when script loads +$1F.
+ * NERB relocates t$2F dragon to $7F96 — FUN_165f must gate by type.
  */
 void ai_column_7f96(void)
 {
