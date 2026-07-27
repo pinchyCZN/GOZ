@@ -291,6 +291,14 @@ YARB  idx 13         dump_ingame_yarb.bin / dump_yarb.bin
   t$68  twin eyes + tube     AI $89D4 — paired (+$1F=0): path @$09 walk,
                              bump; laser → spawn flying eye + convert self
                              (+$1F=1 / $FF, diag Y±1 X-5 via $1FC9 #$40).
+  t$65  spinning coil        AI $7FC6 — path @$0C; +$1F==5 tight/invuln
+                             ($2314 contact); else open → $1FC9 #$34.
+  t$61  plant                AI $76A8 — stacks t$61 upward (+$1F count,
+                             spawn every other frame at -5,-19); bit0 segs
+                             spawn t$62 omelet once.
+  t$62  green omelet         AI $7999 — grow on plant (+$20=0, killable);
+                             burst → chase (+$20=2, $2442, $1FFF ignored);
+                             shell (+$20=1) / wreck (+$20=3).
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

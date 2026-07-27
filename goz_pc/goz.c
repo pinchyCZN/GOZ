@@ -565,7 +565,7 @@ void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
 byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
 byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
-void FUN_31fc(void); /* +$1F phase -> HSIZ/VSIZ lo breathe (guest $31FC) */
+void FUN_31fc(byte phase_off); /* INC (obj+Y)&$0F → H/VSIZ lo breathe */
 void FUN_1fc1(byte score); /* like $1FC9 but $BC=1 -> FUN_3031 on hit */
 void ai_blob_7542(void); /* guest t$31 scale-blob AI $7542 */
 void ai_blob_7728(void); /* guest t$4E NERB breathe-blob AI $7728 */
@@ -622,6 +622,9 @@ void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
 void ai_rock_7537(void); /* guest t$2A ROXX rock @$7537 */
 void ai_bee_7b56(void); /* guest t$2E ROXX bee @$7B56 */
 void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
+void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
+void ai_plant_76a8(void); /* guest t$61 YARB plant @$76A8 */
+void ai_omelet_7999(void); /* guest t$62 YARB omelet @$7999 */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2743,6 +2746,15 @@ void FUN_165f(void)
 	case 0x89d4:
 		ai_eyes_89d4(); /* t$68 YARB twin eyes + tube */
 		break;
+	case 0x7fc6:
+		ai_coil_7fc6(); /* t$65 YARB coil */
+		break;
+	case 0x76a8:
+		ai_plant_76a8(); /* t$61 YARB plant stack */
+		break;
+	case 0x7999:
+		ai_omelet_7999(); /* t$62 YARB omelet */
+		break;
 	case 0x75BD:
 		ai_eye_75bd(); /* t$3B ANEX eye — park $0A + spawn arms */
 		break;
@@ -2860,6 +2872,12 @@ void FUN_165f(void)
 				ai_bee_7b56(); /* ROXX bee; AI @$7B56 */
 			else if(type_id == 0x68)
 				ai_eyes_89d4(); /* YARB twin eyes; AI @$89D4 */
+			else if(type_id == 0x65)
+				ai_coil_7fc6(); /* YARB coil; AI @$7FC6 */
+			else if(type_id == 0x61)
+				ai_plant_76a8();
+			else if(type_id == 0x62)
+				ai_omelet_7999();
 			else if(type_id == 0x3b)
 				ai_eye_75bd();
 			else if(type_id == 0x3c)
@@ -4713,11 +4731,11 @@ byte FUN_3031(void)
 }
 
 /*
- * FUN_31fc - guest $31FC. INC +$1F & $0F -> phase; HSIZ/VSIZ lo from
- * $3213/$321B (16-entry breathe tables). Used by t$31 scale blobs.
+ * FUN_31fc - guest $31FC. Y = phase field; INC & $0F → phase; HSIZ/VSIZ lo
+ * from $3213/$321B (16-entry breathe tables). Blobs use +$1F; t$62 chase +$22.
  */
 // FUN_31fc
-void FUN_31fc(void)
+void FUN_31fc(byte phase_off)
 {
 	static const byte s_hsiz_lo[16] = {
 		0, 10, 15, 30, 50, 70, 90, 100, 100, 90, 70, 50, 30, 15, 10, 0
@@ -4726,11 +4744,33 @@ void FUN_31fc(void)
 		100, 90, 70, 50, 30, 15, 10, 0, 0, 10, 15, 30, 50, 70, 90, 100
 	};
 	byte *obj = GUEST_PTR(DAT_003d);
-	byte phase = (byte)((obj[0x1f] + 1) & 0x0f);
+	byte phase = (byte)((obj[phase_off] + 1) & 0x0f);
 
-	obj[0x1f] = phase;
+	obj[phase_off] = phase;
 	obj[0x0b] = s_hsiz_lo[phase];
 	obj[0x0d] = s_vsiz_lo[phase];
+}
+
+/* Guest $315E: A=H/VSIZ lo, X=hi → obj +$0B..+$0E. */
+static void FUN_315e(byte lo, byte hi)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	obj[0x0b] = lo;
+	obj[0x0d] = lo;
+	obj[0x0c] = hi;
+	obj[0x0e] = hi;
+}
+
+/* Guest $3170: like $315E but write child ($F6). */
+static void FUN_3170(byte lo, byte hi)
+{
+	byte *child = _DAT_00f6;
+
+	child[0x0b] = lo;
+	child[0x0d] = lo;
+	child[0x0c] = hi;
+	child[0x0e] = hi;
 }
 
 /*
@@ -6247,8 +6287,9 @@ void ai_ship_32(void)
  * of -6). Off-screen target ($11A3 $EC!=0) → $C4=0 like guest.
  *
  * $251C[$C4+$C0]+$C1 → $2512 → $C4. t$4B fires when $33A4[$C4]!=$FF.
+ * Returns 1=SEC fail (off-screen / no player), 0=CLC ok.
  */
-static void goz_24a8(void)
+static byte goz_24a8(void)
 {
 	ushort target = DAT_003d;
 	ushort pl;
@@ -6264,7 +6305,7 @@ static void goz_24a8(void)
 		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
 	if(pl == 0 || target < GOZ_POOL_BASE || target >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
-		return;
+		return 1;
 	}
 
 	/* Guest $1B78: $1167 → $11A3 on $3D; SEC if $0371 ($EC) != 0 */
@@ -6274,7 +6315,7 @@ static void goz_24a8(void)
 	FUN_11a3();
 	if(DAT_00ec != 0) {
 		g_ram[0xc4] = 0;
-		return;
+		return 1;
 	}
 	/* $F3:$F4 = mid(top,bot) + $9D; $F1 = mid(left,right); $F2 = 0 */
 	mid = (byte)(DAT_00e8 + ((byte)(DAT_00ea - DAT_00e8) >> 1));
@@ -6326,6 +6367,29 @@ static void goz_24a8(void)
 	y = (byte)(c4 + c0);
 	y = (byte)(g_ram[(ushort)(0x251c + y)] + c1);
 	g_ram[0xc4] = g_ram[(ushort)(0x2512 + y)];
+	return 0;
+}
+
+/*
+ * goz_2442 - guest $2442. Octant aim then 2× LUT step toward player.
+ * dx=$246A[dir]<<1, dy=$2472[dir]<<1. Guest BCS-retries on $24A8 fail;
+ * host skips the step (avoid hang).
+ */
+static void goz_2442(void)
+{
+	static const byte s_dx[8] = {
+		0x00, 0x02, 0x03, 0x02, 0x00, 0xfe, 0xfd, 0xfe
+	};
+	static const byte s_dy[8] = {
+		0xfd, 0xfe, 0x00, 0x02, 0x03, 0x02, 0x00, 0xfe
+	};
+	byte dir;
+
+	if(goz_24a8() != 0)
+		return;
+	dir = (byte)(g_ram[0xc4] & 7);
+	FUN_1b02((byte)(s_dx[dir] << 1));
+	FUN_1afe((byte)(s_dy[dir] << 1));
 }
 
 /*
@@ -6343,7 +6407,7 @@ static void goz_248a(void)
 	byte idx;
 	byte c4;
 
-	goz_24a8();
+	(void)goz_24a8();
 
 	tab = (ushort)(obj[0x19] | ((ushort)obj[0x1a] << 8));
 	/* Recover face table if +$19 was clobbered (path VM uses same bytes). */
@@ -6493,7 +6557,7 @@ void FUN_1fc1(byte score)
  */
 void ai_blob_7542(void)
 {
-	FUN_31fc();
+	FUN_31fc(0x1f);
 	FUN_2289();
 	FUN_1fc1(0x99);
 }
@@ -6507,7 +6571,7 @@ void ai_blob_7728(void)
 	if(DAT_000a != 0)
 		FUN_1b02(0xFE);
 	FUN_1b02(0xFE);
-	FUN_31fc();
+	FUN_31fc(0x1f);
 	FUN_2289();
 	FUN_1fc1(0x25);
 }
@@ -8351,6 +8415,188 @@ void ai_station_774d(void)
 	}
 
 	FUN_2289();
+}
+
+/*
+ * ai_plant_76a8 - guest t$61 @$76A8 (YARB plant).
+ * +$20 bit7 clear: every other frame spawn stacked t$61 at (-5,-19) while
+ * +$1F>0; child +$1F=parent-1, parent |=$80 done; child +$20=1 or 3.
+ * +$20 bit7 set + bit0: once, spawn t$62 omelet at (-9,-7) unless bit1.
+ * Stack builds upward from the base — missing AI left a lone bottom sprite.
+ */
+void ai_plant_76a8(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte flags = obj[0x20];
+
+	if((flags & 0x80) == 0) {
+		if(obj[0x1f] == 0)
+			return;
+		if((DAT_0008 & 1) != 0)
+			return;
+		if(FUN_1b42(0x61, 0xfb, 0xed) != 0)
+			return;
+		if((FUN_1fa0() & 4) == 0)
+			_DAT_00f6[0] = (byte)(_DAT_00f6[0] | 0x20);
+		if((obj[0] & 0x20) != 0)
+			FUN_1b1d(0x0b);
+		if((obj[0x20] & 4) == 0)
+			FUN_276e(0x16, 2);
+		FUN_2784(0xbb, 1);
+		_DAT_00f6[0x1f] = (byte)(obj[0x1f] - 1);
+		obj[0x20] = (byte)(obj[0x20] | 0x80);
+		{
+			byte child_st = 1;
+
+			if(FUN_1fa0() < obj[0x21])
+				child_st = 3;
+			_DAT_00f6[0x20] = child_st;
+		}
+		return;
+	}
+
+	if((flags & 1) == 0)
+		return;
+	if((flags & 2) != 0)
+		return;
+	if(FUN_1b34(0x62, 0xf7, 0xf9) != 0)
+		return;
+	FUN_3170(0x10, 0);
+	if((obj[0] & 0x20) != 0) {
+		_DAT_00f6[0] = (byte)(_DAT_00f6[0] | 0x20);
+		FUN_1b1d(0x13);
+	}
+	obj[0x20] = (byte)(obj[0x20] | 2);
+}
+
+/*
+ * omelet_wreck - guest $79E1. Explode FX, wreck image, +$20=3 corpse.
+ */
+static void omelet_wreck(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	(void)FUN_3058();
+	FUN_276e(0x7f, 4);
+	obj[0x20] = 3;
+	obj[0x1d] = 0x0a;
+	obj[0x1e] = 0x0e;
+}
+
+/*
+ * ai_omelet_7999 - guest t$62 @$7999 (YARB green omelet).
+ * +$20==0 grow on plant (scale via +$21); laser kill +$30 → wreck.
+ * At grow $10: spawn chase sibling (+$20=2), self → burst shell (+$20=1).
+ * +$20==1: bump + laser → wreck (no score).
+ * +$20==2 chase: $31FC(+$22) breathe; $2442 toward player; $1FFF ignored
+ * (unkillable by default weapons); leave via scroll cull / wreck debris.
+ */
+void ai_omelet_7999(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st = obj[0x20];
+	byte g;
+	byte e;
+
+	if(st != 0) {
+		if(st != 1) {
+			if(st != 2)
+				return;
+			/* ---- chase (+$20==2) @$7933 ---- */
+			FUN_31fc(0x22);
+			if(FUN_2349() != 0) {
+				if((FUN_1fa0() & 0x0f) == 0)
+					(void)FUN_1cad(0x0a);
+				goz_2442();
+				g = (byte)(obj[0x21] + 1);
+				obj[0x21] = g;
+				if(g >= 0x0a)
+					FUN_22dc();
+			} else {
+				obj[0x21] = 0;
+				if((DAT_0008 & 1) == 0 && FUN_1fa0() >= 0x28)
+					goz_2442();
+				(void)FUN_1fff(); /* hit discarded — invulnerable */
+			}
+			if((DAT_0008 & 3) == 0) {
+				obj[0] = (byte)((obj[0] & 0xcf) | (FUN_1fa0() & 0x30));
+			}
+			return;
+		}
+		/* ---- burst shell (+$20==1) ---- */
+		FUN_2289();
+		if(FUN_1fff() != 0)
+			omelet_wreck();
+		return;
+	}
+
+	/* ---- grow on plant (+$20==0) ---- */
+	if(obj[7] < 0x96 && (DAT_0008 & 3) == 0) {
+		g = (byte)(obj[0x21] + 1);
+		if(g >= 0x10) {
+			if(FUN_1b42(0x62, 0xee, 0x16) != 0)
+				goto grow_contact;
+			(void)FUN_1cad(4);
+			FUN_2784(0x10, 5);
+			_DAT_00f6[0x20] = 2;
+			obj[0x20] = 1;
+			if((obj[0] & 0x20) != 0)
+				FUN_1b1d(0x25);
+			FUN_315e(0, 1);
+			FUN_276e(0x25, 3);
+			obj[0x1d] = 0x14;
+			obj[0x1e] = 0x14;
+			FUN_2289();
+			if(FUN_1fff() != 0)
+				omelet_wreck();
+			return;
+		}
+		obj[0x21] = g;
+		obj[0x1d] = g;
+		e = (byte)((g >> 2) + (g >> 1));
+		obj[0x1e] = e;
+		FUN_315e((byte)(g << 4), 0);
+	}
+
+grow_contact:
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		FUN_2269(0x30);
+		omelet_wreck();
+	}
+}
+
+/*
+ * ai_coil_7fc6 - guest t$65 @$7FC6 (YARB spinning coil).
+ * If $0A: X-2. Path @$0C drives coil open/spin ($6E → +$1F). X-1.
+ * +$1F==5 (tight): $1FFF ignored, JMP $2314 contact shove — invulnerable.
+ * Else (open): optional SFX if $6E==2; fat +$1E bump then restore;
+ * JMP $1FC9 #$34 killable.
+ */
+void ai_coil_7fc6(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(DAT_000a != 0)
+		FUN_1b02(0xfe);
+	FUN_262f(0x0c);
+	FUN_1b02(0xff);
+
+	if(g_ram[0x6e] != 0)
+		obj[0x1f] = g_ram[0x6e];
+
+	if(obj[0x1f] == 5) {
+		(void)FUN_1fff();
+		FUN_2314();
+		return;
+	}
+
+	if(g_ram[0x6e] == 2)
+		(void)FUN_1cad(0x0d);
+	obj[0x1e] = 0x19;
+	FUN_2289();
+	obj[0x1e] = 8;
+	FUN_1fc9(0x34);
 }
 
 /*
