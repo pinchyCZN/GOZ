@@ -615,6 +615,7 @@ void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 / STAR $75E2 */
 void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
 void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
+void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
 void ai_city_7756(void); /* guest t$37 STAR city solid AI $7756 */
 void ai_tentacle_7fea(void); /* guest t$41 STAR eye/tentacle AI $7FEA */
@@ -2596,6 +2597,9 @@ void FUN_165f(void)
 	case 0x6681:
 		ai_twin_6681(); /* t$0C STAR twin → ship weapon after $21 dies */
 		break;
+	case 0x65EC:
+		ai_sonic_65ec(); /* t$0D sonic beam pickup */
+		break;
 	case 0x7F99:
 		ai_shot_7f99(); /* t$35 shot from twin */
 		break;
@@ -2821,6 +2825,8 @@ void FUN_165f(void)
 				ai_eye_8439();
 			else if(type_id == 0x0c)
 				ai_twin_6681();
+			else if(type_id == 0x0d)
+				ai_sonic_65ec();
 			else if(type_id == 0x35)
 				ai_shot_7f99();
 			else if(type_id == 0x37)
@@ -4547,8 +4553,8 @@ void FUN_2878(void)
  * Same type-table slot / AI for all t$05. Instance +$24 selects art+motion:
  *   0: X+3, $2878 gravity, $276E($E3,1) — starter B-bomb (FUN_2f48 A=0)
  *   1: $276E($B8,1), X+7 straight — STAR eye-weapon bolt (FUN_2f48 A=1)
- *   2: morph fields + $276E($29,2), X+7
- *   3+: $276E($31,2), flicker, Y-3
+ *   2: VSIZ grow (cap $50) + X+7 — TREY t$0D sonic beam (FUN_2f48 A=2)
+ *   3+: $276E($31,2), flicker, Y-3 — t$0E sibling (FUN_2f48 A=3)
  * Laser beam is separate (t$02 hold cue), not this object.
  */
 void ai_shot_7053(void)
@@ -5437,6 +5443,111 @@ static void goz_place_rel_f6(byte dx, byte dy)
 	obj[8] = (byte)(nx >> 8);
 	obj[9] = (byte)ny;
 	obj[10] = (byte)(ny >> 8);
+}
+
+/*
+ * goz_2913 - guest $2913. A = signed step of (player[pos]+off - obj[pos])/4
+ * when close (hi 0/$FF), else clamp ±$40. Used by $28ED spring float.
+ */
+static byte goz_2913(byte *player, byte *obj, byte off, byte pos)
+{
+	short target;
+	short cur;
+	short delta;
+	byte hi;
+
+	target = (short)(player[pos] | ((ushort)player[(byte)(pos + 1)] << 8));
+	target = (short)(target + (signed char)off);
+	cur = (short)(obj[pos] | ((ushort)obj[(byte)(pos + 1)] << 8));
+	delta = (short)(target - cur);
+	hi = (byte)((ushort)delta >> 8);
+	if(hi == 0 || hi == 0xff)
+		return (byte)(delta >> 2);
+	return (byte)((delta < 0) ? 0xc0 : 0x40);
+}
+
+/*
+ * goz_28ed - guest $28ED. Spring current ($3D) toward player ($3F)+ (X,Y).
+ * Pickup weapons call twice per frame (stronger pull / wall jam).
+ */
+static void goz_28ed(byte dx, byte dy)
+{
+	ushort pl;
+	byte *player;
+	byte *obj;
+
+	pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		pl = goz_find_player();
+	if(pl == 0)
+		return;
+	player = GUEST_PTR(pl);
+	if((player[8] & 0x80) != 0)
+		return;
+
+	DAT_00f6 = (byte)pl;
+	DAT_00f7 = (char)(pl >> 8);
+	_DAT_00f6 = player;
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+
+	obj = GUEST_PTR(DAT_003d);
+	FUN_1b02(goz_2913(player, obj, dx, 7));
+	FUN_1afe(goz_2913(player, obj, dy, 9));
+}
+
+/*
+ * ai_sonic_65ec - guest t$0D @$65EC (TREY sonic beam pickup).
+ * Unclaimed ($71==0): FUN_2349 touch → claim FUN_1a28 ($71); else $1FFF.
+ * Attached: spring float (+$11,-6) via $28ED×2; fire when not dock, B not
+ * held, ($08&7)==0 → FUN_2f48(A=2) t$05 +$24=2 (VSIZ grow beam).
+ */
+void ai_sonic_65ec(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte gate;
+	byte dx, dy;
+
+	gate = FUN_1a0e();
+	if(gate == 2)
+		return;
+	if(gate == 0) {
+		if(FUN_2349() == 0) {
+			(void)FUN_1fff();
+			return;
+		}
+		FUN_1cad(4);
+		FUN_1a28();
+	}
+
+	if((byte)DAT_001d != 0) {
+		FUN_35f7();
+		return;
+	}
+	if((byte)DAT_0010 != 0) {
+		FUN_1b02(2);
+		return;
+	}
+
+	dx = 0x11;
+	dy = 0xfa; /* -6 */
+	if(DAT_0013 != 0) {
+		dx = 0;
+		dy = 0;
+	}
+	goz_28ed(dx, dy);
+	goz_28ed(dx, dy);
+
+	if(((byte)DAT_0062 | (byte)DAT_0013) == 0 &&
+		(DAT_0068 & 2) == 0 &&
+		(DAT_0008 & 7) == 0) {
+		FUN_1cad(4);
+		(void)FUN_2f48(2, 0x0f, 0);
+	}
+
+	obj[0] = (byte)(obj[0] & 0xdf);
+	DAT_0065 = (char)(DAT_0065 + 1);
+	(void)FUN_2f84();
 }
 
 /*
