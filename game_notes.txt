@@ -135,10 +135,10 @@ Index  Password  Table bytes   Notes
  11    RAZE      50 A2         dump_ingame_raze.bin — t$66 @$7591
  12    ROXX      54 88         dump_ingame_roxx.bin — rocks t$2A
  13    YARB      90 51         dump_ingame_yarb.bin — twin eyes t$68
- 14    BETA      12 70
+ 14    BETA      12 70         done
  15    ANEX      03 28         alien eye + tentacles (boss)
- 16    BYTE      19 72
- 17    XTNT      87 37
+ 16    BYTE      19 72         done
+ 17    XTNT      87 37         dump_ingame_xtnt.bin — dish t$34 / eye t$33
  18    TENT      72 37
  19    BOXX      14 88
  20    STAB      67 01
@@ -299,6 +299,14 @@ YARB  idx 13         dump_ingame_yarb.bin / dump_yarb.bin
   t$62  green omelet         AI $7999 — grow on plant (+$20=0, killable);
                              burst → chase (+$20=2, $2442, $1FFF ignored);
                              shell (+$20=1) / wreck (+$20=3).
+
+XTNT  idx 17         dump_ingame_xtnt.bin / dump_xtnt.bin
+  t$34  megaphone dish       AI $8A9E — spawns t$33 eye; laser on dish →
+                             7× t$63 retaliate (no self damage); eye kill
+                             sets +$1F → 12× shotgun +$60 + free.
+  t$33  pulsing eye          AI $8D8C — path @$09; only eye takes damage
+                             ($60); signals dish via $23D4.
+  t$63  shotgun bolt         AI $8E64 — same body as BASE $8B3B.
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

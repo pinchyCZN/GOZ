@@ -625,6 +625,8 @@ void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
 void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
 void ai_plant_76a8(void); /* guest t$61 YARB plant @$76A8 */
 void ai_omelet_7999(void); /* guest t$62 YARB omelet @$7999 */
+void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
+void ai_eye_8d8c(void); /* guest t$33 XTNT pulsing eye @$8D8C */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2663,7 +2665,8 @@ void FUN_165f(void)
 		ai_hostile_761f(); /* t$5F */
 		break;
 	case 0x8B3B:
-		ai_blast_8b3b(); /* t$63 fast R→L meteor/blast */
+	case 0x8E64:
+		ai_blast_8b3b(); /* t$63 blast — BASE @$8B3B / XTNT @$8E64 */
 		break;
 	case 0x8722:
 		ai_frog_36(); /* t$36 BRAN cannon frog */
@@ -2754,6 +2757,12 @@ void FUN_165f(void)
 		break;
 	case 0x7999:
 		ai_omelet_7999(); /* t$62 YARB omelet */
+		break;
+	case 0x8a9e:
+		ai_dish_8a9e(); /* t$34 XTNT megaphone dish */
+		break;
+	case 0x8d8c:
+		ai_eye_8d8c(); /* t$33 XTNT pulsing eye */
 		break;
 	case 0x75BD:
 		ai_eye_75bd(); /* t$3B ANEX eye — park $0A + spawn arms */
@@ -2878,6 +2887,10 @@ void FUN_165f(void)
 				ai_plant_76a8();
 			else if(type_id == 0x62)
 				ai_omelet_7999();
+			else if(type_id == 0x33)
+				ai_eye_8d8c();
+			else if(type_id == 0x34)
+				ai_dish_8a9e();
 			else if(type_id == 0x3b)
 				ai_eye_75bd();
 			else if(type_id == 0x3c)
@@ -7109,9 +7122,85 @@ void ai_hostile_761f(void)
 }
 
 /*
- * ai_blast_8b3b - guest t$63 @$8B3B (BASE late / L06 beam-meteor).
- * Cart-loaded template @$8B2B (not in BASE cold type preload).
- * If +$1F < 0: +$1F = (FUN_1fa0()&3)+1 (speed 1..4).
+ * dish_shotgun_63 - guest dish retaliate / death fan.
+ * Spawn `count` t$63 at X=$F6, Y=(rand&$1F)-$10.
+ */
+static void dish_shotgun_63(byte count)
+{
+	byte n;
+	byte dy;
+
+	for(n = count; n != 0; n--) {
+		dy = (byte)((FUN_1fa0() & 0x1f) - 0x10);
+		(void)FUN_1b34(0x63, 0xf6, dy);
+	}
+}
+
+/*
+ * ai_dish_8a9e - guest t$34 @$8A9E (XTNT megaphone / radar body).
+ * Once: spawn t$33 eye at (0,0). Hitbox cycle $284C $0E/$12/$16.
+ * Laser on primary box: SFX + 7× t$63 shotgun, no self damage.
+ * +$1F!=0 (eye signaled kill): 12× shotgun, score $60, $3031, $1F93.
+ */
+void ai_dish_8a9e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x20] == 0) {
+		obj[0x20] = 1;
+		DAT_35f6 = 1;
+		g_ram[0x35f6] = 1;
+		(void)FUN_1b34(0x33, 0, 0);
+		DAT_35f6 = 0;
+		g_ram[0x35f6] = 0;
+	}
+
+	goz_284c(0x0e);
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		(void)FUN_1cad(0x0a);
+		dish_shotgun_63(7);
+		return;
+	}
+
+	goz_284c(0x12);
+	FUN_2289();
+	(void)FUN_1fff();
+	goz_284c(0x16);
+
+	if(obj[0x1f] == 0)
+		return;
+	(void)FUN_1cad(0x0a);
+	dish_shotgun_63(0x0c);
+	FUN_2269(0x60);
+	(void)FUN_3031();
+	FUN_1f93();
+}
+
+/*
+ * ai_eye_8d8c - guest t$33 @$8D8C (XTNT pulsing eye in dish).
+ * Laser: score $60, explode, find t$34 via $23D4 and set its +$1F=1
+ * (dish death shotgun), then $1F93. Miss: path @$09 pulse + bump.
+ * Only the eye accepts real damage — dish hits just retaliate.
+ */
+void ai_eye_8d8c(void)
+{
+	if(FUN_1fff() != 0) {
+		FUN_2269(0x60);
+		(void)FUN_3058();
+		if(FUN_23d4(0x34) != 0)
+			return;
+		_DAT_00f6[0x1f] = 1;
+		FUN_1f93();
+		return;
+	}
+	FUN_262f(0x09);
+	FUN_2289();
+}
+
+/*
+ * ai_blast_8b3b - guest t$63 @$8B3B (BASE) / @$8E64 (XTNT shotgun bolt).
+ * Cart-loaded template. If +$1F < 0: +$1F = (FUN_1fa0()&3)+1 (speed 1..4).
  * +$0C = step; X += ~(step<<1) via $1B02 (fast left); +$1C = step<<3.
  * JMP $2308: FUN_2289; on hit FUN_1f93.
  */
