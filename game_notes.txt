@@ -251,6 +251,9 @@ TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
   t$38  static orb           cart file $39 — FUN_2289 contact; $1C55 pen
                              churn + CTL0 $10/$20 flicker (TV static). No
                              move/shoot. On-demand (type fallback).
+  t$5F  large missile        same AI as BASE @$761F (ai_hostile_761f) —
+                             X+=+$1F, optional X-4 + flip, bump, $1FC9 #$10.
+                             TREY reloc → type fallback.
   t$45  gravity shot         same cart AI as STAR ($288F floor); TREY
                              reloc ~$855D — reuse ai_shot_7e16
   t$35  eye spit             same as STAR twin spit (ai_shot_7f99); TREY

@@ -2803,6 +2803,8 @@ void FUN_165f(void)
 				ai_eye_44();
 			else if(type_id == 0x38)
 				ai_static_38();
+			else if(type_id == 0x5f)
+				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
 			else if(type_id == 0x56)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
 			else if(type_id == 0x3b)
