@@ -128,8 +128,8 @@ Index  Password  Table bytes   Notes
   4    BASE      10 62         first gameplay / boot default
   5    ????      BB BB
   6    ZORT      A4 57         city
-  7    STAR      67 05
-  8    NERB      32 51
+  7    STAR      67 05         float city/turrents
+  8    NERB      32 51         dump_ingame_nerb.bin
   9    TREY      75 29
  10    BRAN      15 03
  11    RAZE      50 A2
@@ -218,6 +218,18 @@ BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet — used early
 
 ZYBX  idx 46 ($2E)   dump_level_zybx.bin
   t$31  scale blobs          AI $7542 ($31FC breathe, bump, $1FC1 kill)
+
+NERB  idx 8          dump_ingame_nerb.bin
+  t$4E  green breathe blob   AI $7728 — X-2 (extra X-2 if $0A!=0), $31FC,
+                             bump, $1FC1 #$25
+  t$52  floor bubbles        AI $7898 — rise Y-2, X jitter {-1,0,0,1};
+                             FUN_2349 touch → $1F-=4 soft shove
+  t$53  floor/ceil mushroom  AI $78F6 — init VSIZ from $3309/$32FF/$32F5;
+                             pulse ±1 on +$0D word; $1FE9 solid
+  t$67  tube sucker          AI $7AC5 — path @$1E; mouth box ($284C #$12)
+                             grows HSIZ+VSIZ lo +6/fr (same scale words as
+                             t$4E $31FC breathe); nested bite/knock; laser
+                             kill #$37. Scale is Suzy SPRH/VSIZ (draw TBD).
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

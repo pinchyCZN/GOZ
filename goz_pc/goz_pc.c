@@ -665,8 +665,13 @@ void main_loop(void)
 {
 	int running = 1;
 	int paused = 0;
-	/* 0 = full speed; N = skip N display frames between engine ticks (max 9). */
-	int engine_skip = 1;
+	/*
+	 * Engine speed as num/den vs display presents (1/1 = realtime).
+	 * Slow: 1/2..1/10 — one tick, then skip (den-1) presents.
+	 * Fast: 2/1..7/1 — num ticks per present. [/] step along that scale.
+	 */
+	int speed_num = 1;
+	int speed_den = 1;
 	int skip_left = 0;
 	SDL_Event ev;
 
@@ -683,21 +688,23 @@ void main_loop(void)
 					paused = !paused;
 					fprintf(stderr, "goz: %s\n", paused ? "paused" : "resumed");
 				} else if(ev.key.keysym.sym == SDLK_LEFTBRACKET) {
-					if(engine_skip < 9) {
-						engine_skip++;
-						skip_left = 0;
-						fprintf(stderr,
-							"goz: engine_skip=%d (1/%d speed)\n",
-							engine_skip, engine_skip + 1);
-					}
+					/* Slower: 7/1 → … → 1/1 → 1/2 → … → 1/10 */
+					if(speed_num > 1)
+						speed_num--;
+					else if(speed_den < 10)
+						speed_den++;
+					skip_left = 0;
+					fprintf(stderr, "goz: speed %d/%d\n",
+						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_RIGHTBRACKET) {
-					if(engine_skip > 0) {
-						engine_skip--;
-						skip_left = 0;
-						fprintf(stderr,
-							"goz: engine_skip=%d (1/%d speed)\n",
-							engine_skip, engine_skip + 1);
-					}
+					/* Faster: 1/10 → … → 1/1 → 2/1 → … → 7/1 */
+					if(speed_den > 1)
+						speed_den--;
+					else if(speed_num < 7)
+						speed_num++;
+					skip_left = 0;
+					fprintf(stderr, "goz: speed %d/%d\n",
+						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_h) {
 					static const char *names[] = {
 						"combat (hide 08/11/A9)",
@@ -738,16 +745,20 @@ void main_loop(void)
 		frame_pace_begin();
 
 		/* Pause: freeze engine; keep last frame's sprites on screen.
-		 * engine_skip: 0=every frame, N=process 1 then skip N display frames. */
+		 * speed_num ticks per active present; skip_left = den-1 after. */
 		if(!paused) {
 			if(skip_left > 0) {
 				skip_left--;
 			} else {
-				goz_sync_from_ram();
-				apply_sdl_joystick();
-				main_loop_frame();
-				goz_sync_to_ram();
-				skip_left = engine_skip;
+				int t;
+
+				for(t = 0; t < speed_num; t++) {
+					goz_sync_from_ram();
+					apply_sdl_joystick();
+					main_loop_frame();
+					goz_sync_to_ram();
+				}
+				skip_left = speed_den - 1;
 			}
 		}
 
@@ -786,7 +797,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_star.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_nerb.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
@@ -804,7 +815,7 @@ int main(int argc, char *argv[])
 
 	fprintf(stderr,
 		"Dock harness: move RIGHT to X>=$8C to exit -> load_stage($87).\n"
-		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed, H=draw filter\n"
+		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed (1/10..7/1), H=draw filter\n"
 		"G=godmode (default ON; FUN_2349 always miss — Gear $2381 CLC). "
 		"Portal touch needs godmode OFF.\n");
 	fprintf(stderr, "goz: godmode %s\n",

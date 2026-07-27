@@ -568,6 +568,10 @@ byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
 void FUN_31fc(void); /* +$1F phase -> HSIZ/VSIZ lo breathe (guest $31FC) */
 void FUN_1fc1(byte score); /* like $1FC9 but $BC=1 -> FUN_3031 on hit */
 void ai_blob_7542(void); /* guest t$31 scale-blob AI $7542 */
+void ai_blob_7728(void); /* guest t$4E NERB breathe-blob AI $7728 */
+void ai_bubble_7898(void); /* guest t$52 NERB floor bubble AI $7898 */
+void ai_shroom_78f6(void); /* guest t$53 NERB ceiling/floor mushroom AI $78F6 */
+void ai_sucker_7ac5(void); /* guest t$67 NERB scale-sucker tube AI $7AC5 */
 void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
 byte FUN_325d(byte delta); /* circ-spawn t$56 neighbor; 1=SEC fail */
@@ -2662,6 +2666,18 @@ void FUN_165f(void)
 	case 0x7542:
 		ai_blob_7542(); /* t$31 scale blob — $31FC + bump + $1FC1 #$99 */
 		break;
+	case 0x7728:
+		ai_blob_7728(); /* t$4E NERB blob — X-2 + $31FC + bump + $1FC1 #$25 */
+		break;
+	case 0x7898:
+		ai_bubble_7898(); /* t$52 NERB bubble — Y-2 + jitter X */
+		break;
+	case 0x78F6:
+		ai_shroom_78f6(); /* t$53 NERB mushroom — VSIZ pulse + $1FE9 */
+		break;
+	case 0x7AC5:
+		ai_sucker_7ac5(); /* t$67 NERB sucker — proximity H/VSIZ grow */
+		break;
 	case 0x7534:
 		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
 		break;
@@ -2728,6 +2744,14 @@ void FUN_165f(void)
 			ai_blast_8b3b(); /* cart-loaded tmpl AI $8B3B */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x31)
 			ai_blob_7542(); /* cart overlay AI $7542 */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x4e)
+			ai_blob_7728();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x52)
+			ai_bubble_7898();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x53)
+			ai_shroom_78f6();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x67)
+			ai_sucker_7ac5();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
 			ai_crystal_7534(); /* cart overlay AI $7534 */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
@@ -6107,6 +6131,222 @@ void ai_blob_7542(void)
 	FUN_31fc();
 	FUN_2289();
 	FUN_1fc1(0x99);
+}
+
+/*
+ * ai_blob_7728 - guest t$4E @$7728 (NERB green breathe blob).
+ * If $0A!=0: X-2; always X-2; $31FC breathe; bump; $1FC1 #$25.
+ */
+void ai_blob_7728(void)
+{
+	if(DAT_000a != 0)
+		FUN_1b02(0xFE);
+	FUN_1b02(0xFE);
+	FUN_31fc();
+	FUN_2289();
+	FUN_1fc1(0x25);
+}
+
+/*
+ * ai_bubble_7898 - guest t$52 @$7898 (NERB floor bubbles).
+ * On player touch (FUN_2349): $1F -= 4 (soft Y shove). Always Y-2 (rise);
+ * X += (FUN_1FA0&3)-2 with INC if BMI → {-1,0,0,1}.
+ */
+void ai_bubble_7898(void)
+{
+	byte dx;
+
+	if(FUN_2349() != 0) {
+		DAT_001f = (char)(DAT_001f - 4);
+		g_ram[0x1f] = (byte)DAT_001f;
+	}
+	FUN_1afe(0xFE);
+	dx = (byte)((FUN_1fa0() & 3) - 2);
+	if((char)dx < 0)
+		dx = (byte)(dx + 1);
+	FUN_1b02(dx);
+}
+
+/* t$53 init tables (guest $3309 / $32FF / $32F5; NERB overlay). */
+static const byte s_shroom_0d[8] = {
+	0x34, 0x58, 0x6d, 0xb1, 0x00, 0x39, 0x72, 0xa1
+};
+static const byte s_shroom_0e[8] = {
+	0x00, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x01
+};
+static const byte s_shroom_1d[8] = {
+	0x0a, 0x11, 0x15, 0x22, 0x31, 0x3c, 0x47, 0x50
+};
+
+static byte shroom_tab8(ushort base, byte i, const byte *fallback)
+{
+	byte v = g_ram[(ushort)(base + i)];
+	/* Cold dump / unloaded overlay: use baked guest bytes. */
+	if(g_ram[0x32f5] == 0 && g_ram[0x3309] == 0)
+		return fallback[i & 7];
+	return v;
+}
+
+/*
+ * ai_shroom_78f6 - guest t$53 @$78F6 (NERB ceiling/floor mushrooms).
+ * +$1F==0: set 1, RNG pick VSIZ word (+$0D/+0E) + +$1D from tables.
+ * Else: pulse +$0D word ±1 via +$20 phase (bit4 flips sign); JMP $1FE9.
+ */
+void ai_shroom_78f6(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte idx;
+	byte dlo;
+	byte dhi;
+
+	if(obj[0x1f] == 0) {
+		obj[0x1f] = 1;
+		idx = (byte)(FUN_1fa0() & 7);
+		obj[0x0d] = shroom_tab8(0x3309, idx, s_shroom_0d);
+		obj[0x0e] = shroom_tab8(0x32FF, idx, s_shroom_0e);
+		obj[0x1d] = shroom_tab8(0x32F5, idx, s_shroom_1d);
+	} else if(obj[0x1f] != 1) {
+		/* Guest: force +$1F=1 and re-roll tables from mid-init. */
+		obj[0x1f] = 1;
+		idx = (byte)(FUN_1fa0() & 7);
+		obj[0x0d] = shroom_tab8(0x3309, idx, s_shroom_0d);
+		obj[0x0e] = shroom_tab8(0x32FF, idx, s_shroom_0e);
+		obj[0x1d] = shroom_tab8(0x32F5, idx, s_shroom_1d);
+	}
+
+	dlo = 1;
+	dhi = 0;
+	obj[0x20] = (byte)(obj[0x20] + 1);
+	if((obj[0x20] & 0x10) != 0) {
+		dlo = 0xFF;
+		dhi = 0xFF;
+	}
+	{
+		byte lo = obj[0x0d];
+		byte carry = CARRY1(lo, dlo);
+
+		obj[0x0d] = (byte)(lo + dlo);
+		obj[0x0e] = (byte)(obj[0x0e] + dhi + carry);
+	}
+	FUN_1fe9();
+}
+
+/*
+ * FUN_2193 / FUN_22dc / FUN_2314 — sucker helpers (guest knock / bite).
+ * FUN_217c lives later; local soft-shove matches its Phase 0 body.
+ */
+static void goz_soft_shove_y4(void)
+{
+	DAT_001f = (char)(DAT_001f - 4);
+	g_ram[0x1f] = (byte)DAT_001f;
+}
+
+/*
+ * FUN_2193 - guest $2193. Twin of $217C: $24A8 sector → ADC $21D8→$1E /
+ * $21D6→$1F. Phase 0: same soft −4 Y shove as FUN_217c (tables open).
+ */
+static void FUN_2193(void)
+{
+	goz_soft_shove_y4();
+}
+
+/*
+ * FUN_22dc - guest $22DC. Harsh sucker bite: FUN_1CAD #$06 ×4, force
+ * $67=2 / $10=2, arm player death flags (+$1F=1, f1|=4, $1B=1).
+ */
+static void FUN_22dc(void)
+{
+	ushort pl;
+	byte *p;
+	int i;
+
+	for(i = 0; i < 4; i++)
+		FUN_1cad(6);
+	DAT_0067 = 2;
+	DAT_0010 = 2;
+	g_ram[0x67] = 2;
+	g_ram[0x10] = 2;
+
+	pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		pl = goz_find_player();
+	if(pl == 0)
+		return;
+	p = GUEST_PTR(pl);
+	p[0x1f] = 1;
+	p[1] = (byte)(p[1] | 4);
+	DAT_001b = 1;
+	g_ram[0x1b] = 1;
+}
+
+/*
+ * FUN_2314 - guest $2314. If FUN_2349 hit: FUN_1CAD #0 + FUN_217C ×2.
+ */
+static void FUN_2314(void)
+{
+	if(FUN_2349() == 0)
+		return;
+	FUN_1cad(0);
+	goz_soft_shove_y4();
+	goz_soft_shove_y4();
+}
+
+/*
+ * ai_sucker_7ac5 - guest t$67 @$7AC5 (NERB tube sucker).
+ * Path @$1E; mouth proximity ($284C #$12 + $2349): grow HSIZ/VSIZ lo +6
+ * (same Suzy scale words t$4E breathes via $31FC), anim $276E(#$B7,#3),
+ * nested mouth boxes $1A/$16 with knock $2193×3 / bite $22DC; else laser
+ * $1FFF → score #$37 kill or $2314 contact.
+ */
+void ai_sucker_7ac5(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte hs;
+	byte hit;
+
+	if(DAT_000a != 0)
+		FUN_1b02(0xFE);
+	FUN_262f(0x1E);
+	goz_284c(0x12);
+	if(FUN_2349() != 0) {
+		/* Mouth: inflate both axes (Suzy SPRHSIZ/SPRVSIZ lo). */
+		hs = obj[0x0b];
+		if((byte)(hs + 6) >= hs) {
+			hs = (byte)(hs + 6);
+			obj[0x0b] = hs;
+			obj[0x0d] = hs;
+		}
+		FUN_276e(0xB7, 3);
+		FUN_1b02(1);
+		goz_284c(0x1A);
+		if(FUN_2349() != 0) {
+			FUN_2193();
+			FUN_2193();
+			FUN_2193();
+		}
+		goz_284c(0x16);
+		FUN_1b02(5);
+		hit = FUN_2349();
+		FUN_1b02(0xFB); /* undo the X+5 probe step */
+		if(hit != 0)
+			FUN_22dc();
+		goz_284c(0x0E);
+		(void)FUN_1fff();
+		return;
+	}
+
+	goz_284c(0x0E);
+	if(FUN_1fff() != 0) {
+		if(DAT_006a != 2) {
+			FUN_2269(0x37);
+			(void)FUN_3058();
+			FUN_1f93();
+			return;
+		}
+	}
+	FUN_2314();
+	FUN_2314();
+	FUN_2314();
 }
 
 /* t$56 orientation tables (guest $322B..$3255; XRXS overlay). */
