@@ -616,6 +616,8 @@ void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 / STAR $75E2 */
 void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
 void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
 void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
+void ai_hunter_63d5(void); /* guest t$0F hunter/chaser weapon @$63D5 */
+void ai_container_1e(void); /* guest t$1E triangle weapon case (cart AI) */
 void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
 void ai_station_774d(void); /* guest t$5C BRAN space station @$774D */
 void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
@@ -2613,6 +2615,9 @@ void FUN_165f(void)
 	case 0x65EC:
 		ai_sonic_65ec(); /* t$0D sonic beam pickup */
 		break;
+	case 0x63D5:
+		ai_hunter_63d5(); /* t$0F hunter/chaser addon */
+		break;
 	case 0x7F99:
 		ai_shot_7f99(); /* t$35 shot from twin */
 		break;
@@ -2623,7 +2628,8 @@ void FUN_165f(void)
 		ai_city_7756(); /* t$37 STAR floating city (solid) */
 		break;
 	case 0x7FEA:
-		ai_tentacle_7fea(); /* t$41 STAR eye + tentacle segments */
+	case 0x75F0:
+		ai_tentacle_7fea(); /* t$41 STAR @$7FEA / TENT @$75F0 */
 		break;
 	case 0x86A5:
 		ai_star_86a5(); /* t$3A STAR 8-way star turret */
@@ -2907,6 +2913,10 @@ void FUN_165f(void)
 				ai_twin_6681();
 			else if(type_id == 0x0d)
 				ai_sonic_65ec();
+			else if(type_id == 0x0f)
+				ai_hunter_63d5();
+			else if(type_id == 0x1e)
+				ai_container_1e();
 			else if(type_id == 0x35)
 				ai_shot_7f99();
 			else if(type_id == 0x37)
@@ -5599,6 +5609,207 @@ static void goz_28ed(byte dx, byte dy)
 }
 
 /*
+ * goz_28f5 - guest $28F5. Spring ($3D) toward ($F6)+ (dx,dy) via $2913.
+ * BMI on target X hi aborts. Used by t$0F to track container t$1E.
+ */
+static void goz_28f5(byte dx, byte dy)
+{
+	ushort base = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	byte *target;
+	byte *obj;
+
+	if(base < GOZ_POOL_BASE || base >= GOZ_POOL_END || DAT_00f7 == 0)
+		return;
+	if((g_ram[(ushort)(base + 8)] & 0x80) != 0)
+		return;
+	target = GUEST_PTR(base);
+	obj = GUEST_PTR(DAT_003d);
+	FUN_1b02(goz_2913(target, obj, dx, 7));
+	FUN_1afe(goz_2913(target, obj, dy, 9));
+}
+
+static void goz_242a(void);
+static void goz_2442(void);
+
+/*
+ * ai_hunter_63d5 - guest t$0F @$63D5 (hunter/chaser addon).
+ * Unclaimed: follow t$1E container with ±3 jitter ($28F5); if no case,
+ * FUN_1a28 claim ($73). Claimed: idle hover at player+(-10,-10) via $28ED
+ * (upper-left of ship); while hunting, $242A chase filtered enemies and
+ * $2F84 contact kill. Hover between bursts (+$22); B-fire ROF ($21AA)
+ * restarts hunt. +$23 hunt timer → $2D then hover.
+ */
+void ai_hunter_63d5(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte gate;
+	byte dx, dy;
+	byte t;
+	byte abs_dy;
+	ushort tgt;
+	ushort pl;
+	byte *player;
+	byte *target;
+
+	g_ram[0xdd] = 0;
+	FUN_1c55(1, 3);
+	gate = FUN_1a0e();
+	if(gate == 0) {
+		if(FUN_23ba(0x1e) != 0) {
+			FUN_1a28();
+			goto claimed;
+		}
+		dx = (byte)((FUN_1fa0() & 7) - 3);
+		dy = (byte)((FUN_1fa0() & 7) - 3);
+		goz_28f5(dx, dy);
+		return;
+	}
+	if(gate == 2)
+		return;
+
+claimed:
+	if((byte)DAT_001d != 0) {
+		FUN_35f7();
+		return;
+	}
+
+	/* Dock / fade → force hover path */
+	if(((byte)DAT_0062 | (byte)DAT_0013) != 0)
+		goto hover;
+
+	if(FUN_21aa() == 0 && obj[0x22] != 0)
+		goto hover;
+
+	obj[0x22] = 0;
+	DAT_00f6 = obj[0x20];
+	DAT_00f7 = (char)obj[0x21];
+	_DAT_00f6 = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+
+	if((DAT_0008 & 0x1f) == 0)
+		goto advance;
+
+	tgt = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	if(tgt != 0 && DAT_00f7 != 0 &&
+		g_ram[(ushort)(tgt + 2)] != 0xff)
+		goto have_target;
+
+retarget:
+	if(g_ram[0xdd] != 0)
+		goto hover;
+	g_ram[0xdd] = 1;
+	DAT_00f6 = DAT_003f;
+	DAT_00f7 = DAT_0040;
+	_DAT_00f6 = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+
+advance:
+	if(FUN_23a1() != 0)
+		goto retarget;
+have_target:
+	if(DAT_00f7 == 0 || (byte)DAT_00f7 == 0xff)
+		goto retarget;
+	obj[0x20] = DAT_00f6;
+	obj[0x21] = (byte)DAT_00f7;
+	tgt = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	t = g_ram[(ushort)(tgt + 2)];
+	if(t == 0xff)
+		goto retarget;
+	if(t < 0x0c)
+		goto advance;
+	if(t == 0x08)
+		goto advance;
+	if(t < 0x10)
+		goto advance;
+	if(t == 0x25 || t == 0x63)
+		goto advance;
+	if(g_ram[(ushort)(tgt + 8)] != 0)
+		goto advance;
+	if(g_ram[(ushort)(tgt + 7)] >= 0xa0)
+		goto advance;
+
+	pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		pl = goz_find_player();
+	if(pl == 0)
+		goto advance;
+	player = GUEST_PTR(pl);
+	target = GUEST_PTR(tgt);
+	{
+		short dy16 = (short)((player[9] | ((ushort)player[10] << 8)) -
+			(target[9] | ((ushort)target[10] << 8)));
+		abs_dy = (byte)((dy16 < 0) ? -dy16 : dy16);
+		if(abs_dy >= 0x46)
+			goto advance;
+	}
+
+	DAT_00f6 = (byte)tgt;
+	DAT_00f7 = (char)(tgt >> 8);
+	_DAT_00f6 = target;
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	goz_242a();
+	(void)FUN_2f84();
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+	{
+		byte timer = (byte)(obj[0x23] - 1);
+		obj[0x23] = timer;
+		if((char)timer < 0) {
+			obj[0x23] = 0x2d;
+			obj[0x22] = 1;
+		}
+	}
+	return;
+
+hover:
+	dx = 0xf6;
+	dy = 0xf6;
+	if(DAT_0013 != 0) {
+		dx = 0;
+		dy = 0;
+	}
+	if((byte)DAT_0010 != 0) {
+		FUN_1b02(2);
+		return;
+	}
+	goz_28ed(dx, dy);
+	if(obj[8] != 0)
+		goz_28ed(1, 0xf6);
+	(void)FUN_2f84();
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+	obj[0x22] = 1;
+	obj[0x23] = 0x2d;
+}
+
+/*
+ * ai_container_1e - guest t$1E (triangle weapon case; cart AI).
+ * If $73!=0 (t$0F already claimed) free. Else shimmer; laser kill →
+ * score $50 + $3031 + $1F93 (unless hit-class $6A==2). Miss: bump.
+ */
+void ai_container_1e(void)
+{
+	if(g_ram[0x73] != 0) {
+		FUN_35f7();
+		return;
+	}
+	if((DAT_0008 & 3) == 0)
+		FUN_1c55(1, 3);
+	if(FUN_1fff() != 0) {
+		if(DAT_006a != 2) {
+			FUN_2269(0x50);
+			(void)FUN_3031();
+			FUN_1f93();
+			return;
+		}
+	}
+	FUN_2289();
+}
+
+/*
  * ai_sonic_65ec - guest t$0D @$65EC (TREY sonic beam pickup).
  * Unclaimed ($71==0): FUN_2349 touch → claim FUN_1a28 ($71); else $1FFF.
  * Attached: spring float (+$11,-6) via $28ED×2; fire when not dock, B not
@@ -6403,6 +6614,26 @@ static void goz_2442(void)
 	dir = (byte)(g_ram[0xc4] & 7);
 	FUN_1b02((byte)(s_dx[dir] << 1));
 	FUN_1afe((byte)(s_dy[dir] << 1));
+}
+
+/*
+ * goz_242a - guest $242A. Temporarily ($3F)=($F6), JSR $2442 (chase
+ * toward F6 as if it were the player), restore $3F.
+ */
+static void goz_242a(void)
+{
+	byte slo = DAT_003f;
+	byte shi = (byte)DAT_0040;
+
+	DAT_003f = DAT_00f6;
+	DAT_0040 = (undefined1)DAT_00f7;
+	g_ram[0x3f] = DAT_003f;
+	g_ram[0x40] = (byte)DAT_0040;
+	goz_2442();
+	DAT_003f = slo;
+	DAT_0040 = (undefined1)shi;
+	g_ram[0x3f] = slo;
+	g_ram[0x40] = shi;
 }
 
 /*

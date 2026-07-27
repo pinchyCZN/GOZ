@@ -139,7 +139,7 @@ Index  Password  Table bytes   Notes
  15    ANEX      03 28         alien eye + tentacles (boss)
  16    BYTE      19 72         done
  17    XTNT      87 37         dump_ingame_xtnt.bin — dish t$34 / eye t$33
- 18    TENT      72 37
+ 18    TENT      72 37         dump_ingame_tent.bin — hunter t$0F / case t$1E
  19    BOXX      14 88
  20    STAB      67 01
  21    STYX      67 98
@@ -307,6 +307,15 @@ XTNT  idx 17         dump_ingame_xtnt.bin / dump_xtnt.bin
   t$33  pulsing eye          AI $8D8C — path @$09; only eye takes damage
                              ($60); signals dish via $23D4.
   t$63  shotgun bolt         AI $8E64 — same body as BASE $8B3B.
+
+TENT  idx 18         dump_ingame_tent.bin / dump_tent.bin
+  t$41  whip                 AI $75F0 — same body as STAR ai_tentacle_7fea
+                             (type fallback; reloc from $7FEA).
+  t$1E  triangle case        cart AI — frees if $73 (t$0F claimed); laser
+                             → $50 + open; holds chaser until broken.
+  t$0F  hunter/chaser addon  AI $63D5 — follows t$1E until claim ($73);
+                             idle hover player+(-10,-10); hunts via $242A
+                             + $2F84 contact; B-fire ROF restarts hunt.
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
