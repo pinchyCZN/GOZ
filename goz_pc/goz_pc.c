@@ -797,7 +797,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_nerb.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_trey.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

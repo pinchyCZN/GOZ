@@ -130,7 +130,7 @@ Index  Password  Table bytes   Notes
   6    ZORT      A4 57         city
   7    STAR      67 05         float city/turrents
   8    NERB      32 51         dump_ingame_nerb.bin
-  9    TREY      75 29
+  9    TREY      75 29         dump_trey.bin (dock); walker $5D/$5E mid-level
  10    BRAN      15 03
  11    RAZE      50 A2
  12    ROXX      54 88
@@ -240,6 +240,14 @@ NERB  idx 8          dump_ingame_nerb.bin
                              head AI relocates to $7F96 (tail $81B8). Host
                              must not map $7F96→column when type=$2F.
                              Mid-script spawn `2F CD 00` + $0A=5 park.
+
+TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
+  t$5D  walker head          AI ~$7BE8 — spawn t$5E once; fire latch +$21
+                             → t$45 at (-23,-1) dx=$F6; death +$20 rise
+  t$5E  walker legs          AI ~$7F52 — path @$0E, glue head (-4,+1) via
+                             $23EE; $6E arms fire; laser → head +$20=$0A
+  t$45  gravity shot         same cart AI as STAR ($288F floor); TREY
+                             reloc ~$855D — reuse ai_shot_7e16
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

@@ -573,6 +573,8 @@ void ai_bubble_7898(void); /* guest t$52 NERB floor bubble AI $7898 */
 void ai_shroom_78f6(void); /* guest t$53 NERB ceiling/floor mushroom AI $78F6 */
 void ai_sucker_7ac5(void); /* guest t$67 NERB scale-sucker tube AI $7AC5 */
 void ai_jelly_69(void); /* guest t$69 NERB onion+tentacle (cart AI) */
+void ai_robot_head_5d(void); /* guest t$5D TREY walker head */
+void ai_robot_legs_5e(void); /* guest t$5E TREY walker legs */
 void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
 void FUN_2784(byte y_lo, byte x_hi); /* like $276E but write child ($F6) */
@@ -648,6 +650,7 @@ void FUN_2385(void);
 byte FUN_23a1(void); /* follow ($F6)+3/+4; 0=CLC ok, 1=SEC null */
 void FUN_23b6(byte param_1);
 byte FUN_23ba(byte param_1); /* find type A ahead in list; 0=CLC found, 1=SEC miss */
+byte FUN_23ee(byte param_1); /* find type A via back-links; 0=CLC found, 1=SEC miss */
 void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
@@ -2618,6 +2621,9 @@ void FUN_165f(void)
 	case 0x7E16:
 		ai_shot_7e16(); /* t$45 shot from t$4B */
 		break;
+	case 0x855D:
+		ai_shot_7e16(); /* t$45 TREY relocate of same cart AI */
+		break;
 	case 0x8E6F:
 		ai_gun_8e6f(); /* t$42 STAR manned gun (fires t$35) */
 		break;
@@ -2679,6 +2685,12 @@ void FUN_165f(void)
 		break;
 	case 0x7AC5:
 		ai_sucker_7ac5(); /* t$67 NERB sucker — proximity H/VSIZ grow */
+		break;
+	case 0x7BE8:
+		ai_robot_head_5d(); /* t$5D TREY walker head */
+		break;
+	case 0x7F52:
+		ai_robot_legs_5e(); /* t$5E TREY walker legs */
 		break;
 	/* t$69 cart-relocated; no fixed dump PC — type fallback below. */
 	case 0x7534:
@@ -2771,6 +2783,10 @@ void FUN_165f(void)
 			ai_sucker_7ac5();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x69)
 			ai_jelly_69(); /* cart-loaded onion+tentacle */
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x5d)
+			ai_robot_head_5d();
+		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x5e)
+			ai_robot_legs_5e();
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
 			ai_crystal_7534(); /* cart overlay AI $7534 */
 		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
@@ -5596,6 +5612,91 @@ static void goz_1710(byte xmin_lo)
 }
 
 /*
+ * ai_robot_head_5d - guest t$5D (TREY walker head; cart ~$7BE8).
+ * +$1F!=0: spawn legs t$5E at (0,+1) once. +$20 death rise then score #$55.
+ * +$21 fire latch (from legs): spawn t$45 at (-23,-1), child +$1F=$F6, SFX.
+ * Bump + JMP $1FFF (laser on head alone does not kill — legs arm +$20).
+ */
+void ai_robot_head_5d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte t;
+
+	if(obj[0x1f] != 0) {
+		obj[0x1f] = 0;
+		if(FUN_1b34(0x5e, 0, 1) != 0) {
+			FUN_35f7();
+			return;
+		}
+	}
+
+	t = obj[0x20];
+	if(t != 0) {
+		t = (byte)(t - 1);
+		obj[0x20] = t;
+		if(t == 0) {
+			FUN_2269(0x55);
+			(void)FUN_3031();
+			FUN_1f93();
+			return;
+		}
+		FUN_1afe(3);
+	}
+
+	if(obj[0x21] != 0) {
+		obj[0x21] = 0;
+		if(FUN_1b42(0x45, 0xe9, 0xff) == 0) {
+			_DAT_00f6[0x1f] = 0xf6; /* X step -10 */
+			FUN_1cad(3);
+		}
+	}
+
+	FUN_2289();
+	(void)FUN_1fff();
+}
+
+/*
+ * ai_robot_legs_5e - guest t$5E (TREY walker legs; cart ~$7F52).
+ * $1710 cull; path @$0E; step SFX when $6E==2; glue head via $23EE+$1BAD
+ * at (-4,+1); $6E!=0 arms head +$21 fire; laser hit → head +$20=$0A + kill.
+ */
+void ai_robot_legs_5e(void)
+{
+	byte hit;
+
+	goz_1710(0xaf);
+	if(g_ram[(ushort)(DAT_003d + 4)] == 0xff)
+		return;
+
+	FUN_262f(0x0e);
+	if(g_ram[0x6e] == 2)
+		FUN_1cad(0);
+
+	FUN_2289();
+	hit = FUN_1fff();
+
+	if(FUN_23ee(0x5d) != 0) {
+		FUN_35f7();
+		return;
+	}
+
+	FUN_1bad();
+	FUN_1b19(1);
+	FUN_1b1d(0xfc);
+
+	if(g_ram[0x6e] != 0)
+		_DAT_00f6[0x21] = 1;
+
+	if(hit == 0)
+		return;
+
+	_DAT_00f6[0x20] = 0x0a;
+	FUN_2269(0x30);
+	(void)FUN_3031();
+	FUN_1f93();
+}
+
+/*
  * goz_284c - guest $284C. Copy type_rec[A..A+3] → object +$1B..+$1E.
  */
 static void goz_284c(byte a_off)
@@ -7796,6 +7897,38 @@ byte FUN_23ba(byte param_1)
 		if(FUN_23a1() != 0)
 			return 1;
 	}
+}
+
+/*
+ * FUN_23ee - guest $23EE. Find type A walking back-links from ($3D).
+ * $2391 then loop: match → CLC; type $07 → $239D continue; else SEC.
+ * Returns 0=CLC found ($F6 on match), 1=SEC miss. Used by t$5E → head.
+ */
+// FUN_23ee
+byte FUN_23ee(byte param_1)
+{
+	ushort cur;
+	byte t;
+	int guard;
+
+	DAT_00bf = param_1;
+	goz_2391();
+	if(DAT_00f7 == 0)
+		return 1;
+
+	for(guard = 0; guard < 64; guard++) {
+		cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		if(cur == 0 || cur < GOZ_POOL_BASE || cur >= GOZ_POOL_END)
+			return 1;
+		t = g_ram[(ushort)(cur + 2)];
+		if(t == DAT_00bf)
+			return 0;
+		if(t != 0x07)
+			return 1;
+		if(FUN_239d() != 0)
+			return 1;
+	}
+	return 1;
 }
 
 
