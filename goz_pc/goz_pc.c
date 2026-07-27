@@ -412,6 +412,20 @@ static void draw_live_object_rects(void)
 		/* ZORT ground row Y~$154 with cam $C8~$9D → sy~$B7; keep visible */
 		if(sx < -80 || sx > 240 || sy < -80 || sy > 220)
 			goto next;
+		/*
+		 * Port debug: logical FB is 160×102. Stream spawns often sit at
+		 * X~$C8 (just past the right edge) and floor Y can map to sy>H.
+		 * SDL clips both cases so rect+type-ID vanish even though the
+		 * GoObj is live — pin onto the FB edge (not a guest flip).
+		 */
+		if(sx >= LYNX_W)
+			sx = LYNX_W - 4;
+		if(sx < 0)
+			sx = 0;
+		if(sy >= LYNX_H)
+			sy = LYNX_H - 4;
+		if(sy < 0)
+			sy = 0;
 		obj_debug_rect(b, sx, sy, &r);
 		outline_only = 0;
 		dim_label = 0;

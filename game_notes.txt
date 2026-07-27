@@ -254,7 +254,16 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
   t$43  gun operator         AI $9148 — path+$0E; kill ($6A==3) scores #$55,
                              $23BA find t$42 set +$20=5, then $1F93.
   t$35  also gun shots       same AI $7F99 as twin spit (X-16).
-  t$4B  aim turret           AI $7C30 — different enemy; aims, spawns t$45.
+  t$4B  aim turret           AI $7C30 — different from t$42. Script: t$08
+                             spawner +$1F=$4B (after manned guns; Y=$BE→
+                             world ~$15B, lower than t$42). $248A/$24A8
+                             face via (+$19) table + $2772; fires t$45 when
+                             ($08&7)==3 and $C4 in 0..2 ($33A4). Points up
+                             when player above (C0=3). Spawn X~$C8 (off
+                             right of 160px FB) + low Y; no extra cart
+                             load/trigger. PC debug pins sx>=W / sy>=H to
+                             FB edges so type-ID is visible while they
+                             scroll in.
   t$45  aim-turret shot      AI $7E16 — bump, X+=+$1F, $288F(#$C8) then free.
   t$3D  wasp                 cart file $3E. dump_ingame2 AI@$931E. No shots;
                              X-2/frame (+extra if $0A), anim tmpl+$0B, bump,

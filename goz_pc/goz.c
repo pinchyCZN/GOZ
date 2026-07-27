@@ -5848,50 +5848,89 @@ void ai_ship_32(void)
 }
 
 /*
- * goz_24a8 - Phase 0 stand-in for guest $24A8 octant aim.
- * Sets $C4 from aimer ($3F) toward player. Guest folds through $2512/$251C;
- * we map to 0..5 so t$4B's $33A4 (2,3,4,FF…) selects up / up-right / right.
+ * goz_24a8 - guest $24A8 octant aim → $C4.
+ * $3F = aimer GoObj; $F1..$F4 = player reference (we use player xy).
+ * Fold: C0=3 if player above, C1=5 if player right; slope nudge on C4;
+ * then $251C[$C4+$C0] + $C1 → index into $2512 → $C4.
+ * t$4B fires only when final $C4 is 0..2 ($33A4; else $FF).
  */
 static void goz_24a8(void)
 {
 	ushort aim = (ushort)CONCAT11(g_ram[0x40], g_ram[0x3f]);
 	ushort pl;
-	short dx, dy;
-	byte c4;
+	ushort ax, ay, px, py;
+	byte c0, c1, c2, c3, c4;
+	byte abs_dx, abs_dy;
+	byte y;
 
 	pl = goz_find_player();
 	if(pl == 0 || aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
 		return;
 	}
-	dx = (short)((ushort)(g_ram[(ushort)(aim + 7)] |
-		((ushort)g_ram[(ushort)(aim + 8)] << 8)) -
-		(ushort)(g_ram[(ushort)(pl + 7)] |
-		((ushort)g_ram[(ushort)(pl + 8)] << 8)));
-	dy = (short)((ushort)(g_ram[(ushort)(aim + 9)] |
-		((ushort)g_ram[(ushort)(aim + 10)] << 8)) -
-		(ushort)(g_ram[(ushort)(pl + 9)] |
-		((ushort)g_ram[(ushort)(pl + 10)] << 8)));
-	/* Guest delta is aimer - player; shoot tables face up/right for 0..2 */
-	if(dy > 0x10)
-		c4 = 3; /* player below — $33A4→$FF, no shot */
-	else if(dx < -0x14)
-		c4 = 0;
-	else if(dx > 0x14)
-		c4 = 2;
-	else
-		c4 = 1;
-	g_ram[0xc4] = c4;
+
+	ax = (ushort)(g_ram[(ushort)(aim + 7)] |
+		((ushort)g_ram[(ushort)(aim + 8)] << 8));
+	ay = (ushort)(g_ram[(ushort)(aim + 9)] |
+		((ushort)g_ram[(ushort)(aim + 10)] << 8));
+	px = (ushort)(g_ram[(ushort)(pl + 7)] |
+		((ushort)g_ram[(ushort)(pl + 8)] << 8));
+	py = (ushort)(g_ram[(ushort)(pl + 9)] |
+		((ushort)g_ram[(ushort)(pl + 10)] << 8));
+
+	c0 = 0;
+	c1 = 0;
+	c4 = 1;
+
+	/* abs(aimer.x - player.x) → $C2; $C1=5 if aimer.x < player.x */
+	if(ax >= px) {
+		abs_dx = (byte)(ax - px);
+		if((ax - px) > 0xFF)
+			abs_dx = 0xFF;
+	} else {
+		c1 = 5;
+		abs_dx = (byte)(px - ax);
+		if((px - ax) > 0xFF)
+			abs_dx = 0xFF;
+	}
+	c2 = abs_dx;
+
+	/* abs(player.y - aimer.y) → $C3; $C0=3 if player above (py < ay) */
+	if(py >= ay) {
+		abs_dy = (byte)(py - ay);
+		if((py - ay) > 0xFF)
+			abs_dy = 0xFF;
+	} else {
+		c0 = 3;
+		abs_dy = (byte)(ay - py);
+		if((ay - py) > 0xFF)
+			abs_dy = 0xFF;
+	}
+	c3 = abs_dy;
+
+	/* Guest: LSR abs_dy CMP abs_dx → DEC $C4; else LSR abs_dx CMP abs_dy → INC */
+	if((byte)(c3 >> 1) >= c2)
+		c4 = (byte)(c4 - 1);
+	else if((byte)(c2 >> 1) >= c3)
+		c4 = (byte)(c4 + 1);
+
+	y = (byte)(c4 + c0);
+	y = (byte)(g_ram[(ushort)(0x251c + y)] + c1);
+	g_ram[0xc4] = g_ram[(ushort)(0x2512 + y)];
 }
 
-/* Guest $248A: $24A8 aim, then mode word from (+$19)[$C4] via $2772. */
+/*
+ * Guest $248A: $24A8 aim, then (+$19) face-table[$C4] → $2772.
+ * Spawn relocates tmpl+$02D1 → face words (dump: @$7DF5 for rec@$7C24).
+ */
 static void goz_248a(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 	ushort tab;
 	byte idx;
+	byte c4;
 
-	/* Aim from current turret (guest often leaves $3F=player; we set aimer) */
+	/* $24A8 reads aimer at $3F — set to this turret */
 	g_ram[0x3f] = (byte)DAT_003d;
 	g_ram[0x40] = (byte)(DAT_003d >> 8);
 	DAT_003f = (byte)DAT_003d;
@@ -5899,9 +5938,17 @@ static void goz_248a(void)
 	goz_24a8();
 
 	tab = (ushort)(obj[0x19] | ((ushort)obj[0x1a] << 8));
-	if(tab < 0x6000 || tab >= 0xA000)
-		return;
-	idx = (byte)(g_ram[0xc4] << 1);
+	/* Recover face table if +$19 was clobbered (path VM uses same bytes). */
+	if(tab < 0x6000 || tab >= 0xA000) {
+		tab = (ushort)((ushort)DAT_004a + 0x02d1 - 0x100);
+		if(tab < 0x6000 || tab >= 0xA000)
+			return;
+	}
+	c4 = g_ram[0xc4];
+	if(c4 > 7)
+		c4 = 7;
+	idx = (byte)(c4 << 1);
+	/* Guest: STA $49 then $48 (hi,lo) before $2772 */
 	g_ram[0x49] = g_ram[(ushort)(tab + idx)];
 	g_ram[0x48] = g_ram[(ushort)(tab + idx + 1)];
 	FUN_2772();
@@ -5916,6 +5963,20 @@ void ai_turret_7c30(void)
 {
 	byte idx;
 	byte pat;
+	static byte s_live_log;
+
+	/* Once: prove spawn reached AI (stderr). */
+	if(s_live_log == 0) {
+		byte *o = GUEST_PTR(DAT_003d);
+		int sx = (int)(short)(ushort)(o[7] | ((ushort)o[8] << 8));
+		int sy = (int)(short)(ushort)(o[9] | ((ushort)o[10] << 8)) -
+			(int)(byte)DAT_00c8;
+		s_live_log = 1;
+		fprintf(stderr,
+			"goz: t$4B live @%04X xy=%02X%02X,%02X%02X camC8=%02X -> scr %d,%d\n",
+			(unsigned)DAT_003d, o[8], o[7], o[10], o[9],
+			(unsigned)(byte)DAT_00c8, sx, sy);
+	}
 
 	goz_248a();
 	if((DAT_0008 & 7) != 3)
