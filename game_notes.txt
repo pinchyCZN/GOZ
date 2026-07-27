@@ -248,6 +248,9 @@ TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
                              $23EE; $6E arms fire; laser → head +$20=$0A
   t$44  floating eye         AI ~$7B16 — $1FC9 #$30; Y bob $3387[+$1F];
                              X-2; every ~15fr spit t$35 at (-20,+9)
+  t$38  static orb           cart file $39 — FUN_2289 contact; $1C55 pen
+                             churn + CTL0 $10/$20 flicker (TV static). No
+                             move/shoot. On-demand (type fallback).
   t$45  gravity shot         same cart AI as STAR ($288F floor); TREY
                              reloc ~$855D — reuse ai_shot_7e16
   t$35  eye spit             same as STAR twin spit (ai_shot_7f99); TREY

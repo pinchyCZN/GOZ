@@ -576,6 +576,7 @@ void ai_jelly_69(void); /* guest t$69 NERB onion+tentacle (cart AI) */
 void ai_robot_head_5d(void); /* guest t$5D TREY walker head */
 void ai_robot_legs_5e(void); /* guest t$5E TREY walker legs */
 void ai_eye_44(void); /* guest t$44 TREY floating eye (fires t$35) */
+void ai_static_38(void); /* guest t$38 TREY static orb hazard */
 void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
 void FUN_2784(byte y_lo, byte x_hi); /* like $276E but write child ($F6) */
@@ -2766,97 +2767,101 @@ void FUN_165f(void)
 		break;
 	default:
 		/*
-		 * t$11 template AI is $7BC5 (JMP $1750). If the type-table word
-		 * is wrong/unrelocated (PC logs have shown $7F5C), still run the
-		 * guest crawl so queue ships are not frozen scenery.
+		 * Cart-relocated / unmapped AI PCs: dispatch by GoObj type (+$02).
+		 * t$11 template AI is $7BC5 (JMP $1750); if the type-table word is
+		 * wrong/unrelocated (PC logs have shown $7F5C), still run the guest
+		 * crawl so queue ships are not frozen scenery.
 		 */
-		if(g_ram[(ushort)(DAT_003d + 2)] == 0x11)
-			ai_queue_1750();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x7c)
-			ai_gate_7a77();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x09)
-			ai_sign_67a3();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x63)
-			ai_blast_8b3b(); /* cart-loaded tmpl AI $8B3B */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x31)
-			ai_blob_7542(); /* cart overlay AI $7542 */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x4e)
-			ai_blob_7728();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x52)
-			ai_bubble_7898();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x53)
-			ai_shroom_78f6();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x67)
-			ai_sucker_7ac5();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x69)
-			ai_jelly_69(); /* cart-loaded onion+tentacle */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x5d)
-			ai_robot_head_5d();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x5e)
-			ai_robot_legs_5e();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x44)
-			ai_eye_44();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x56)
-			ai_crystal_7534(); /* cart overlay AI $7534 */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3b)
-			ai_eye_75bd();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3c)
-			ai_arm_778d();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2f)
-			ai_dragon_75d8();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x30)
-			ai_tail_77fa();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2d)
-			ai_hostile_7906();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x21)
-			ai_eye_8439();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x0c)
-			ai_twin_6681();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x35)
-			ai_shot_7f99();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x37)
-			ai_city_7756();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x41)
-			ai_tentacle_7fea();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3e)
-			ai_missile_3e(); /* cart-loaded; AI addr varies */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x32)
-			ai_ship_32(); /* cart file $33; AI addr varies */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x4b)
-			ai_turret_7c30();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x45)
-			ai_shot_7e16();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x42)
-			ai_gun_8e6f();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x43)
-			ai_gunner_9148();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3d)
-			ai_wasp_3d();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x3a)
-			ai_star_86a5();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x39)
-			ai_shot_39(); /* cart-loaded from t$3A */
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2b)
-			ai_missile_794e();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x2c)
-			ai_shooter_79b9();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6a)
-			ai_solid_7ac6();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6b)
-			ai_scenery_7b72();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6c)
-			ai_break_7c71();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6f)
-			ai_break_7fec();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x71)
-			ai_break_81f7();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x6e ||
-			g_ram[(ushort)(DAT_003d + 2)] == 0x72)
-			ai_column_7f96();
-		else if(g_ram[(ushort)(DAT_003d + 2)] == 0x73 ||
-			g_ram[(ushort)(DAT_003d + 2)] == 0x74 ||
-			g_ram[(ushort)(DAT_003d + 2)] == 0x70)
-			ai_pipe_1fe9();
+		{
+			byte type_id = g_ram[(ushort)(DAT_003d + 2)];
+
+			if(type_id == 0x11)
+				ai_queue_1750();
+			else if(type_id == 0x7c)
+				ai_gate_7a77();
+			else if(type_id == 0x09)
+				ai_sign_67a3();
+			else if(type_id == 0x63)
+				ai_blast_8b3b(); /* cart-loaded tmpl AI $8B3B */
+			else if(type_id == 0x31)
+				ai_blob_7542(); /* cart overlay AI $7542 */
+			else if(type_id == 0x4e)
+				ai_blob_7728();
+			else if(type_id == 0x52)
+				ai_bubble_7898();
+			else if(type_id == 0x53)
+				ai_shroom_78f6();
+			else if(type_id == 0x67)
+				ai_sucker_7ac5();
+			else if(type_id == 0x69)
+				ai_jelly_69(); /* cart-loaded onion+tentacle */
+			else if(type_id == 0x5d)
+				ai_robot_head_5d();
+			else if(type_id == 0x5e)
+				ai_robot_legs_5e();
+			else if(type_id == 0x44)
+				ai_eye_44();
+			else if(type_id == 0x38)
+				ai_static_38();
+			else if(type_id == 0x56)
+				ai_crystal_7534(); /* cart overlay AI $7534 */
+			else if(type_id == 0x3b)
+				ai_eye_75bd();
+			else if(type_id == 0x3c)
+				ai_arm_778d();
+			else if(type_id == 0x2f)
+				ai_dragon_75d8();
+			else if(type_id == 0x30)
+				ai_tail_77fa();
+			else if(type_id == 0x2d)
+				ai_hostile_7906();
+			else if(type_id == 0x21)
+				ai_eye_8439();
+			else if(type_id == 0x0c)
+				ai_twin_6681();
+			else if(type_id == 0x35)
+				ai_shot_7f99();
+			else if(type_id == 0x37)
+				ai_city_7756();
+			else if(type_id == 0x41)
+				ai_tentacle_7fea();
+			else if(type_id == 0x3e)
+				ai_missile_3e(); /* cart-loaded; AI addr varies */
+			else if(type_id == 0x32)
+				ai_ship_32(); /* cart file $33; AI addr varies */
+			else if(type_id == 0x4b)
+				ai_turret_7c30();
+			else if(type_id == 0x45)
+				ai_shot_7e16();
+			else if(type_id == 0x42)
+				ai_gun_8e6f();
+			else if(type_id == 0x43)
+				ai_gunner_9148();
+			else if(type_id == 0x3d)
+				ai_wasp_3d();
+			else if(type_id == 0x3a)
+				ai_star_86a5();
+			else if(type_id == 0x39)
+				ai_shot_39(); /* cart-loaded from t$3A */
+			else if(type_id == 0x2b)
+				ai_missile_794e();
+			else if(type_id == 0x2c)
+				ai_shooter_79b9();
+			else if(type_id == 0x6a)
+				ai_solid_7ac6();
+			else if(type_id == 0x6b)
+				ai_scenery_7b72();
+			else if(type_id == 0x6c)
+				ai_break_7c71();
+			else if(type_id == 0x6f)
+				ai_break_7fec();
+			else if(type_id == 0x71)
+				ai_break_81f7();
+			else if(type_id == 0x6e || type_id == 0x72)
+				ai_column_7f96();
+			else if(type_id == 0x73 || type_id == 0x74 || type_id == 0x70)
+				ai_pipe_1fe9();
+		}
 		break;
 	}
 	return;
@@ -5559,6 +5564,21 @@ void ai_eye_44(void)
 		return;
 	obj[0x20] = 0x0e;
 	(void)FUN_1b42(0x35, 0xec, 0x09);
+}
+
+/*
+ * ai_static_38 - guest t$38 (TREY static orb; cart file $39).
+ * Stationary hazard: FUN_2289 contact damage; FUN_1c55(1,$0F) pen churn;
+ * XOR SPRCTL0 bits $10/$20 from (rng<<3) — TV-static flicker. No move/shoot.
+ * On-demand load (not in TREY preload) — type-id dispatch only.
+ */
+void ai_static_38(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_2289();
+	FUN_1c55(1, 0x0f);
+	obj[0] = (byte)(obj[0] ^ (byte)((FUN_1fa0() << 3) & 0x30));
 }
 
 /*
