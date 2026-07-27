@@ -6503,20 +6503,21 @@ void ai_ship_32(void)
 /*
  * goz_24a8 - guest $24A8 octant aim → $C4.
  *
- * Guest $248A (t$4B): ($3F) = player object XY; $1B78 builds $F1..$F4 from
- * the *current* object ($3D) via $1167/$11A3 (screen box → center).
- *   X: C1=5 if player.x < target_center.x
- *   Y: C0=3 if target_center.y < player.y  (target higher on screen)
- * Swapping those roles mirrors octants (player-left fires +$1F=+6 instead
- * of -6). Off-screen target ($11A3 $EC!=0) → $C4=0 like guest.
+ * Guest: aim-toward object is ($3F); aim-from is ($3D) via $1B78/$11A3.
+ * Normally $3F is the player (turrets). t$0F hunter JSR $242A swaps $3F
+ * to the hunt target first — must honor ($3F), not goz_find_player(), or
+ * the chaser homes on the ship.
+ *   X: C1=5 if aim.x < from_center.x
+ *   Y: C0=3 if from_center.y < aim.y
+ * Off-screen from-obj ($11A3 $EC!=0) → $C4=0 like guest.
  *
- * $251C[$C4+$C0]+$C1 → $2512 → $C4. t$4B fires when $33A4[$C4]!=$FF.
- * Returns 1=SEC fail (off-screen / no player), 0=CLC ok.
+ * $251C[$C4+$C0]+$C1 → $2512 → $C4.
+ * Returns 1=SEC fail (off-screen / no aim obj), 0=CLC ok.
  */
 static byte goz_24a8(void)
 {
-	ushort target = DAT_003d;
-	ushort pl;
+	ushort from = DAT_003d;
+	ushort aim;
 	ushort ax, ay;
 	ushort fx, fy;
 	byte c0, c1, c2, c3, c4;
@@ -6524,18 +6525,20 @@ static byte goz_24a8(void)
 	byte y;
 	byte mid;
 
-	pl = goz_find_player();
-	if(pl == 0)
-		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
-	if(pl == 0 || target < GOZ_POOL_BASE || target >= GOZ_POOL_END) {
+	/* Guest reads ($3F) directly; fall back only if unset/invalid. */
+	aim = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END ||
+		g_ram[(ushort)(aim + 4)] == 0xff)
+		aim = goz_find_player();
+	if(aim == 0 || from < GOZ_POOL_BASE || from >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
 		return 1;
 	}
 
 	/* Guest $1B78: $1167 → $11A3 on $3D; SEC if $0371 ($EC) != 0 */
-	DAT_0041 = target;
-	g_ram[0x41] = (byte)target;
-	g_ram[0x42] = (byte)(target >> 8);
+	DAT_0041 = from;
+	g_ram[0x41] = (byte)from;
+	g_ram[0x42] = (byte)(from >> 8);
 	FUN_11a3();
 	if(DAT_00ec != 0) {
 		g_ram[0xc4] = 0;
@@ -6546,17 +6549,17 @@ static byte goz_24a8(void)
 	fy = (ushort)(mid + 0x9d);
 	fx = (ushort)(DAT_00eb + ((byte)(DAT_00e9 - DAT_00eb) >> 1));
 
-	/* Guest ($3F) = player */
-	ax = (ushort)(g_ram[(ushort)(pl + 7)] |
-		((ushort)g_ram[(ushort)(pl + 8)] << 8));
-	ay = (ushort)(g_ram[(ushort)(pl + 9)] |
-		((ushort)g_ram[(ushort)(pl + 10)] << 8));
+	/* Guest ($3F) = aim-toward object */
+	ax = (ushort)(g_ram[(ushort)(aim + 7)] |
+		((ushort)g_ram[(ushort)(aim + 8)] << 8));
+	ay = (ushort)(g_ram[(ushort)(aim + 9)] |
+		((ushort)g_ram[(ushort)(aim + 10)] << 8));
 
 	c0 = 0;
 	c1 = 0;
 	c4 = 1;
 
-	/* abs(player.x - F1) → $C2; $C1=5 if player.x < F1 */
+	/* abs(aim.x - F1) → $C2; $C1=5 if aim.x < F1 */
 	if(ax >= fx) {
 		abs_dx = (byte)(ax - fx);
 		if((ax - fx) > 0xFF)
@@ -6569,7 +6572,7 @@ static byte goz_24a8(void)
 	}
 	c2 = abs_dx;
 
-	/* abs(F3 - player.y) → $C3; $C0=3 if F3 < player.y */
+	/* abs(F3 - aim.y) → $C3; $C0=3 if F3 < aim.y */
 	if(fy >= ay) {
 		abs_dy = (byte)(fy - ay);
 		if((fy - ay) > 0xFF)
@@ -6640,9 +6643,9 @@ static void goz_242a(void)
  * Guest $248A: $24A8 aim, then (+$19) face-table[$C4] → $2772.
  * Spawn relocates tmpl+$02D1 → face words (dump: @$7DF5 for rec@$7C24).
  *
- * Guest does NOT write $3F here ($248A = JSR $24A8 only). $24A8 reads
- * player at ($3F) and target center from $1B78/$11A3 on current $3D.
- * PC keeps $3F as the ship pointer; goz_24a8 uses goz_find_player() + $1B78.
+ * Guest does NOT write $3F here ($248A = JSR $24A8 only). $24A8 aims
+ * ($3D) toward ($3F); in normal play $3F is the player. $242A can
+ * temporarily point $3F at another object (hunter chase).
  */
 static void goz_248a(void)
 {
