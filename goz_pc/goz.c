@@ -5849,65 +5849,81 @@ void ai_ship_32(void)
 
 /*
  * goz_24a8 - guest $24A8 octant aim → $C4.
- * Guest: aimer = ($3F); player ref = $F1..$F4 from JSR $1B78 (hitbox).
- * PC: aimer = current GoObj ($3D) — callers invoke this from that object's
- * AI. Player = goz_find_player() / $3F (must remain the ship pointer).
- * Fold: C0=3 if player above, C1=5 if player right; slope nudge on C4;
- * then $251C[$C4+$C0] + $C1 → index into $2512 → $C4.
- * t$4B fires only when final $C4 is 0..2 ($33A4; else $FF).
+ *
+ * Guest $248A (t$4B): ($3F) = player object XY; $1B78 builds $F1..$F4 from
+ * the *current* object ($3D) via $1167/$11A3 (screen box → center).
+ *   X: C1=5 if player.x < target_center.x
+ *   Y: C0=3 if target_center.y < player.y  (target higher on screen)
+ * Swapping those roles mirrors octants (player-left fires +$1F=+6 instead
+ * of -6). Off-screen target ($11A3 $EC!=0) → $C4=0 like guest.
+ *
+ * $251C[$C4+$C0]+$C1 → $2512 → $C4. t$4B fires when $33A4[$C4]!=$FF.
  */
 static void goz_24a8(void)
 {
-	ushort aim = DAT_003d;
+	ushort target = DAT_003d;
 	ushort pl;
-	ushort ax, ay, px, py;
+	ushort ax, ay;
+	ushort fx, fy;
 	byte c0, c1, c2, c3, c4;
 	byte abs_dx, abs_dy;
 	byte y;
+	byte mid;
 
 	pl = goz_find_player();
 	if(pl == 0)
 		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
-	if(pl == 0 || aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END) {
+	if(pl == 0 || target < GOZ_POOL_BASE || target >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
 		return;
 	}
 
-	ax = (ushort)(g_ram[(ushort)(aim + 7)] |
-		((ushort)g_ram[(ushort)(aim + 8)] << 8));
-	ay = (ushort)(g_ram[(ushort)(aim + 9)] |
-		((ushort)g_ram[(ushort)(aim + 10)] << 8));
-	px = (ushort)(g_ram[(ushort)(pl + 7)] |
+	/* Guest $1B78: $1167 → $11A3 on $3D; SEC if $0371 ($EC) != 0 */
+	DAT_0041 = target;
+	g_ram[0x41] = (byte)target;
+	g_ram[0x42] = (byte)(target >> 8);
+	FUN_11a3();
+	if(DAT_00ec != 0) {
+		g_ram[0xc4] = 0;
+		return;
+	}
+	/* $F3:$F4 = mid(top,bot) + $9D; $F1 = mid(left,right); $F2 = 0 */
+	mid = (byte)(DAT_00e8 + ((byte)(DAT_00ea - DAT_00e8) >> 1));
+	fy = (ushort)(mid + 0x9d);
+	fx = (ushort)(DAT_00eb + ((byte)(DAT_00e9 - DAT_00eb) >> 1));
+
+	/* Guest ($3F) = player */
+	ax = (ushort)(g_ram[(ushort)(pl + 7)] |
 		((ushort)g_ram[(ushort)(pl + 8)] << 8));
-	py = (ushort)(g_ram[(ushort)(pl + 9)] |
+	ay = (ushort)(g_ram[(ushort)(pl + 9)] |
 		((ushort)g_ram[(ushort)(pl + 10)] << 8));
 
 	c0 = 0;
 	c1 = 0;
 	c4 = 1;
 
-	/* abs(aimer.x - player.x) → $C2; $C1=5 if aimer.x < player.x */
-	if(ax >= px) {
-		abs_dx = (byte)(ax - px);
-		if((ax - px) > 0xFF)
+	/* abs(player.x - F1) → $C2; $C1=5 if player.x < F1 */
+	if(ax >= fx) {
+		abs_dx = (byte)(ax - fx);
+		if((ax - fx) > 0xFF)
 			abs_dx = 0xFF;
 	} else {
 		c1 = 5;
-		abs_dx = (byte)(px - ax);
-		if((px - ax) > 0xFF)
+		abs_dx = (byte)(fx - ax);
+		if((fx - ax) > 0xFF)
 			abs_dx = 0xFF;
 	}
 	c2 = abs_dx;
 
-	/* abs(player.y - aimer.y) → $C3; $C0=3 if player above (py < ay) */
-	if(py >= ay) {
-		abs_dy = (byte)(py - ay);
-		if((py - ay) > 0xFF)
+	/* abs(F3 - player.y) → $C3; $C0=3 if F3 < player.y */
+	if(fy >= ay) {
+		abs_dy = (byte)(fy - ay);
+		if((fy - ay) > 0xFF)
 			abs_dy = 0xFF;
 	} else {
 		c0 = 3;
-		abs_dy = (byte)(ay - py);
-		if((ay - py) > 0xFF)
+		abs_dy = (byte)(ay - fy);
+		if((ay - fy) > 0xFF)
 			abs_dy = 0xFF;
 	}
 	c3 = abs_dy;
@@ -5928,9 +5944,8 @@ static void goz_24a8(void)
  * Spawn relocates tmpl+$02D1 → face words (dump: @$7DF5 for rec@$7C24).
  *
  * Guest does NOT write $3F here ($248A = JSR $24A8 only). $24A8 reads
- * aimer at ($3F) and player ref from $F1..$F4 (via $1B78 / $036x).
- * PC: aimer is always the current GoObj ($3D) when AI calls this — do
- * not clobber ZP $3F/$40 (player ptr); that glued t$03 to the turret.
+ * player at ($3F) and target center from $1B78/$11A3 on current $3D.
+ * PC keeps $3F as the ship pointer; goz_24a8 uses goz_find_player() + $1B78.
  */
 static void goz_248a(void)
 {
@@ -6876,10 +6891,12 @@ void FUN_1f93(void)
  * FUN_288f - guest $288F. thresh = A+$9D; +$22 += $0200; integrate Y;
  * if Y>=thresh: clamp, negate vel, return $D4!=0.
  *
- * Guest below-thresh path is JMP $1B02 with A=$F6 (X-10). That stacks on
- * update_objects' scroll X-1 and ejects the chain (~11px/frame) while Y is
- * still climbing to thresh. Phase 0: omit the X-10; keep Y bounce only.
- * Re-verify vs Gear before restoring.
+ * Guest below-thresh path is JMP $1B02 A=$F6 (X-10). Relative to a scrolled
+ * parent that is wrong for t$45: +$1F is only +3/+6 on the L→R octants, so
+ * X-10 forces every pattern left and collapses the retail fan (left turret
+ * L→R 45°, below straight up, front R→L 45°) into “all R→L”. Same omit as
+ * t$2D chain (scroll already applied in update_objects). Re-check on Gear
+ * if a case needs the literal X-10.
  *
  * Dump chain stores per-enemy +$22 phases ($3E00..$0200) — that IS the
  * sine offset. Do not wipe vel or the rainbow freezes into a rigid slide.
