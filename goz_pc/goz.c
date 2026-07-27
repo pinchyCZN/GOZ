@@ -619,6 +619,7 @@ void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
 void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
 void ai_station_774d(void); /* guest t$5C BRAN space station @$774D */
 void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
+void ai_rock_7537(void); /* guest t$2A ROXX rock @$7537 */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2650,6 +2651,9 @@ void FUN_165f(void)
 	case 0x7716:
 		ai_hostile_7716(); /* t$66 solo */
 		break;
+	case 0x7591:
+		ai_hostile_7716(); /* t$66 RAZE relocate */
+		break;
 	case 0x761F:
 		ai_hostile_761f(); /* t$5F */
 		break;
@@ -2727,6 +2731,9 @@ void FUN_165f(void)
 	/* t$69 cart-relocated; no fixed dump PC — type fallback below. */
 	case 0x7534:
 		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
+		break;
+	case 0x7537:
+		ai_rock_7537(); /* t$2A ROXX rock — float/still + split */
 		break;
 	case 0x75BD:
 		ai_eye_75bd(); /* t$3B ANEX eye — park $0A + spawn arms */
@@ -2829,6 +2836,8 @@ void FUN_165f(void)
 				ai_static_38();
 			else if(type_id == 0x5f)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
+			else if(type_id == 0x66)
+				ai_hostile_7716(); /* cart-reloc; BASE @$7716 / RAZE @$7591 */
 			else if(type_id == 0x36)
 				ai_frog_36();
 			else if(type_id == 0x5c)
@@ -2837,6 +2846,8 @@ void FUN_165f(void)
 				ai_brain_7633();
 			else if(type_id == 0x56)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
+			else if(type_id == 0x2a)
+				ai_rock_7537(); /* ROXX reloc; same body @$7537 */
 			else if(type_id == 0x3b)
 				ai_eye_75bd();
 			else if(type_id == 0x3c)
@@ -8328,6 +8339,105 @@ void ai_station_774d(void)
 	}
 
 	FUN_2289();
+}
+
+/*
+ * ai_rock_7537 - guest t$2A @$7537 (ROXX rock).
+ * Script arm +$22: clear, pick Yvel from $339F[rand&3], Xvel=(rand&1)-1
+ * (0=still, $FF=float left). Hit via $1FFF: gen +$1F==4 → explode+$50+free;
+ * else spawn sibling t$2A, perturb ±vels, INC gen both, shrink H/VSIZ +
+ * extents ($33BF/$33C3/$33C8), flip CTL0 bits, score $25, optional t$07 FX.
+ * Alive: bump + apply +$20/+ $21.
+ */
+void ai_rock_7537(void)
+{
+	static const byte s_rock_yvel[4] = { 0xff, 0x00, 0x00, 0x01 };
+	static const byte s_rock_hsiz_lo[5] = { 0xfe, 0xcc, 0x99, 0x80, 0x66 };
+	static const byte s_rock_hsiz_hi[5] = { 0x66, 0x00, 0x00, 0x00, 0x00 };
+	static const byte s_rock_ext[5] = { 0x0b, 0x08, 0x07, 0x05, 0x02 };
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte *child;
+	byte gen;
+	byte i;
+	byte d;
+	byte a;
+
+	if(obj[0x22] != 0) {
+		obj[0x22] = 0;
+		obj[0x21] = s_rock_yvel[FUN_1fa0() & 3];
+		obj[0x20] = (byte)((FUN_1fa0() & 1) - 1);
+	}
+
+	if(FUN_1fff() != 0) {
+		if(obj[0x1f] == 4) {
+			(void)FUN_3058();
+			FUN_2269(0x50);
+			FUN_35f7();
+			return;
+		}
+
+		if(FUN_1b34(0x2a, 0, 0) != 0) {
+			DAT_00f6 = (byte)DAT_003d;
+			DAT_00f7 = (char)(DAT_003d >> 8);
+			_DAT_00f6 = GUEST_PTR(DAT_003d);
+			g_ram[0xf6] = DAT_00f6;
+			g_ram[0xf7] = (byte)DAT_00f7;
+		}
+		child = _DAT_00f6;
+
+		d = (byte)((FUN_1fa0() & 7) - 3);
+		DAT_0046 = d;
+		g_ram[0x46] = d;
+		a = obj[0x20];
+		obj[0x20] = (byte)(a + d);
+		child[0x20] = (byte)(a - d);
+
+		d = (byte)((FUN_1fa0() & 7) - 3);
+		DAT_0046 = d;
+		g_ram[0x46] = d;
+		a = obj[0x21];
+		obj[0x21] = (byte)(a + d);
+		child[0x21] = (byte)(a - d);
+
+		gen = (byte)(obj[0x1f] + 1);
+		obj[0x1f] = gen;
+		child[0x1f] = gen;
+		if(gen > 4)
+			gen = 4;
+
+		a = s_rock_hsiz_lo[gen];
+		obj[0x0b] = a;
+		child[0x0b] = a;
+		obj[0x0d] = a;
+		child[0x0d] = a;
+		a = s_rock_hsiz_hi[gen];
+		obj[0x0c] = a;
+		child[0x0c] = a;
+		obj[0x0e] = a;
+		child[0x0e] = a;
+
+		a = s_rock_ext[gen];
+		for(i = 0; i < 4; i++) {
+			obj[(ushort)(0x1b + i)] = a;
+			child[(ushort)(0x1b + i)] = a;
+		}
+
+		obj[0] = (byte)(obj[0] ^ (byte)((FUN_1fa0() << 2) & 0x30));
+		child[0] = (byte)(child[0] ^ (byte)((FUN_1fa0() << 2) & 0x30));
+
+		(void)FUN_1cad(0);
+		FUN_2269(0x25);
+
+		FUN_3420(7);
+		if(DAT_00f7 != 0) {
+			FUN_1bad();
+			_DAT_00f6[0x20] = 1;
+		}
+	}
+
+	FUN_2289();
+	FUN_1b02(obj[0x20]);
+	FUN_1afe(obj[0x21]);
 }
 
 /*

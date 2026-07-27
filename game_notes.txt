@@ -132,8 +132,8 @@ Index  Password  Table bytes   Notes
   8    NERB      32 51         dump_ingame_nerb.bin
   9    TREY      75 29         dump_trey.bin (dock); walker $5D/$5E mid-level
  10    BRAN      15 03         dump_ingame_bran.bin — frog t$36
- 11    RAZE      50 A2
- 12    ROXX      54 88
+ 11    RAZE      50 A2         dump_ingame_raze.bin — t$66 @$7591
+ 12    ROXX      54 88         dump_ingame_roxx.bin — rocks t$2A
  13    YARB      90 51
  14    BETA      12 70
  15    ANEX      03 28         alien eye + tentacles (boss)
@@ -211,7 +211,7 @@ BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet — used early
               dumps / dump_level1-style probes)
   t$2D  sine-chain hostile   AI $7906 + path VM $262F
   t$5F  stream hostile       AI $761F
-  t$66  solo ship            AI $7716
+  t$66  solo ship            AI $7716 (RAZE reloc $7591 — same body)
   t$63  fast R→L blast       AI $8B3B
   t$09  ENTER PORTAL sign    AI $67A3 ($0A park, touch→fade; needs godmode OFF)
   t$7C  portal gate visual   AI $7A77
@@ -273,6 +273,16 @@ BRAN  idx 10         dump_ingame_bran.bin
   t$5B  brain                AI $7633 — needs $0A; path @$0E; pulse $BD;
                              8-way t$39 (+$20=$FF immortal-ish)
   t$39  brain shot           BRAN @$7C76 — reuse ai_shot_39
+
+RAZE  idx 11         dump_ingame_raze.bin
+  t$66  solo ship            AI $7591 — same as BASE ai_hostile_7716;
+                             type fallback (addr was only $7716)
+
+ROXX  idx 12         dump_ingame_roxx.bin / dump_roxx.bin
+  t$2A  rock                 AI $7537 — +$22 arms still/float (Xvel 0/$FF,
+                             Yvel $339F); laser splits into smaller t$2A
+                             (gen +$1F, scale LUTs $33BF/$33C3/$33C8);
+                             gen==4 → explode +$50. Type fallback.
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
