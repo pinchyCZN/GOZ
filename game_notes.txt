@@ -134,7 +134,7 @@ Index  Password  Table bytes   Notes
  10    BRAN      15 03         dump_ingame_bran.bin — frog t$36
  11    RAZE      50 A2         dump_ingame_raze.bin — t$66 @$7591
  12    ROXX      54 88         dump_ingame_roxx.bin — rocks t$2A
- 13    YARB      90 51
+ 13    YARB      90 51         dump_ingame_yarb.bin — twin eyes t$68
  14    BETA      12 70
  15    ANEX      03 28         alien eye + tentacles (boss)
  16    BYTE      19 72
@@ -283,6 +283,14 @@ ROXX  idx 12         dump_ingame_roxx.bin / dump_roxx.bin
                              Yvel $339F); laser splits into smaller t$2A
                              (gen +$1F, scale LUTs $33BF/$33C3/$33C8);
                              gen==4 → explode +$50. Type fallback.
+  t$2E  bee                  AI $7B56 — tiny; $1FFF chips +$1F (kill +$10);
+                             $1C55(1,2) shimmer; $28ED spring to player +
+                             jitter (X $1E..$3D, Y ±~$10). No bump.
+
+YARB  idx 13         dump_ingame_yarb.bin / dump_yarb.bin
+  t$68  twin eyes + tube     AI $89D4 — paired (+$1F=0): path @$09 walk,
+                             bump; laser → spawn flying eye + convert self
+                             (+$1F=1 / $FF, diag Y±1 X-5 via $1FC9 #$40).
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)

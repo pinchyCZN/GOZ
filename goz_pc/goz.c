@@ -620,6 +620,8 @@ void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
 void ai_station_774d(void); /* guest t$5C BRAN space station @$774D */
 void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
 void ai_rock_7537(void); /* guest t$2A ROXX rock @$7537 */
+void ai_bee_7b56(void); /* guest t$2E ROXX bee @$7B56 */
+void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2735,6 +2737,12 @@ void FUN_165f(void)
 	case 0x7537:
 		ai_rock_7537(); /* t$2A ROXX rock — float/still + split */
 		break;
+	case 0x7b56:
+		ai_bee_7b56(); /* t$2E ROXX bee swarm */
+		break;
+	case 0x89d4:
+		ai_eyes_89d4(); /* t$68 YARB twin eyes + tube */
+		break;
 	case 0x75BD:
 		ai_eye_75bd(); /* t$3B ANEX eye — park $0A + spawn arms */
 		break;
@@ -2848,6 +2856,10 @@ void FUN_165f(void)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
 			else if(type_id == 0x2a)
 				ai_rock_7537(); /* ROXX reloc; same body @$7537 */
+			else if(type_id == 0x2e)
+				ai_bee_7b56(); /* ROXX bee; AI @$7B56 */
+			else if(type_id == 0x68)
+				ai_eyes_89d4(); /* YARB twin eyes; AI @$89D4 */
 			else if(type_id == 0x3b)
 				ai_eye_75bd();
 			else if(type_id == 0x3c)
@@ -8339,6 +8351,73 @@ void ai_station_774d(void)
 	}
 
 	FUN_2289();
+}
+
+/*
+ * ai_eyes_89d4 - guest t$68 @$89D4 (YARB twin eyes on green tube).
+ * +$1F==0 (paired): path @$09 (step/walk), bump, laser → score $10,
+ * spawn sibling t$68 at (0,+8) as flying eye (+$1F=1, +$1D=6, SPRIMAGE
+ * tmpl+$02D4), convert self to other flying eye (+$1F=$FF, same image).
+ * +$1F!=0 (split eye): Y+=(+$1F) so +1 or -1, X+=$FB, $1FC9 #$40, bump.
+ */
+void ai_eyes_89d4(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x1f] == 0) {
+		FUN_262f(0x09);
+		FUN_2289();
+		if(FUN_1fff() == 0)
+			return;
+		FUN_2269(0x10);
+		if(FUN_1b42(0x68, 0, 8) == 0) {
+			_DAT_00f6[0x1f] = 1;
+			_DAT_00f6[0x1d] = 6;
+			FUN_2784(0xd4, 2);
+		}
+		obj[0x1f] = 0xff;
+		obj[0x1d] = 6;
+		FUN_276e(0xd4, 2);
+		return;
+	}
+
+	FUN_1afe(obj[0x1f]);
+	FUN_1b02(0xfb);
+	FUN_1fc9(0x40);
+	FUN_2289();
+}
+
+/*
+ * ai_bee_7b56 - guest t$2E @$7B56 (ROXX pixel bee).
+ * Laser $1FFF: DEC +$1F; on wrap explode+$10+free; else JSR $307F (RTS stub
+ * in dumps). Alive: pen churn $1C55(1,2), then $28ED spring toward player
+ * with jitter — X=(rand&$1F)+$1E, Y=(rand&$1F)-$10 (ADC leaves C clear so
+ * SBC #$0F acts as -$10). No FUN_2289.
+ */
+void ai_bee_7b56(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte dx;
+	byte dy;
+	byte hp;
+
+	if(FUN_1fff() != 0) {
+		hp = (byte)(obj[0x1f] - 1);
+		obj[0x1f] = hp;
+		if((char)hp < 0) {
+			(void)FUN_3058();
+			FUN_2269(0x10);
+			FUN_35f7();
+			return;
+		}
+		/* Guest JSR $307F — entry is RTS in every dump we have. */
+	}
+
+	FUN_1c55(1, 2);
+	/* ADC #$1E of (rand&$1F) never sets C → SBC #$0F == minus $10. */
+	dx = (byte)((FUN_1fa0() & 0x1f) + 0x1e);
+	dy = (byte)((FUN_1fa0() & 0x1f) - 0x10);
+	goz_28ed(dx, dy);
 }
 
 /*
