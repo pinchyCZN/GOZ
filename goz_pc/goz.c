@@ -616,6 +616,9 @@ void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 / STAR $75E2 */
 void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
 void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
 void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
+void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
+byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
+byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
 void ai_city_7756(void); /* guest t$37 STAR city solid AI $7756 */
 void ai_tentacle_7fea(void); /* guest t$41 STAR eye/tentacle AI $7FEA */
@@ -2651,6 +2654,9 @@ void FUN_165f(void)
 	case 0x8B3B:
 		ai_blast_8b3b(); /* t$63 fast R→L meteor/blast */
 		break;
+	case 0x8722:
+		ai_frog_36(); /* t$36 BRAN cannon frog */
+		break;
 	case 0x7BC5:
 	case 0x1750:
 	case 0x87C2:
@@ -2809,6 +2815,8 @@ void FUN_165f(void)
 				ai_static_38();
 			else if(type_id == 0x5f)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
+			else if(type_id == 0x36)
+				ai_frog_36();
 			else if(type_id == 0x56)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
 			else if(type_id == 0x3b)
@@ -8109,6 +8117,147 @@ byte FUN_23ee(byte param_1)
 			return 1;
 	}
 	return 1;
+}
+
+/*
+ * FUN_23d4 - guest $23D4. Like $23EE but keep walking back-links until
+ * type A matches (does not abort on non-$07). t$36 body - mouth.
+ * Returns 0=CLC found, 1=SEC miss.
+ */
+// FUN_23d4
+byte FUN_23d4(byte param_1)
+{
+	ushort cur;
+	int guard;
+
+	DAT_00bf = param_1;
+	goz_2391();
+	if(DAT_00f7 == 0)
+		return 1;
+
+	for(guard = 0; guard < 64; guard++) {
+		cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		if(cur == 0 || cur < GOZ_POOL_BASE || cur >= GOZ_POOL_END)
+			return 1;
+		if(g_ram[(ushort)(cur + 2)] == DAT_00bf)
+			return 0;
+		if(FUN_239d() != 0)
+			return 1;
+	}
+	return 1;
+}
+
+/*
+ * FUN_1bf5 - guest $1BF5. flags1 (+$01) |= $04 (mouth vulnerable latch FX).
+ */
+static void FUN_1bf5(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	obj[1] = (byte)(obj[1] | 4);
+}
+
+/*
+ * FUN_1bfe - guest $1BFE. A=score, Y=hp field. RNG>=$C8 skip (CLC).
+ * If HP==0: SEC (already dead). Else DEC HP, score, optional $3058 sparks.
+ * Returns 1=SEC (kill), 0=CLC (still alive / skipped).
+ */
+// FUN_1bfe
+byte FUN_1bfe(byte score, byte hp_off)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte hp;
+
+	if(FUN_1fa0() >= 0xc8)
+		return 0;
+	hp = obj[hp_off];
+	if(hp == 0)
+		return 1;
+	obj[hp_off] = (byte)(hp - 1);
+	FUN_2269(score);
+	if(FUN_3058() != 0)
+		return 0;
+	/* Spark offsets on explosion child ($F6) */
+	FUN_1b19((byte)((FUN_1fa0() & 0x31) - 0x10));
+	FUN_1b1d((byte)((FUN_1fa0() & 0x31) - 0x10));
+	return 0;
+}
+
+/*
+ * ai_frog_36 - guest t$36 @$8722 (BRAN cannon frog; cart file $37).
+ * Dual sprite: body (+$1F=1) + mouth (+$1F=2) at (0,+7).
+ * Mouth path sets +$20; laser while +$20==1 latches +$20=$08 (open kill).
+ * Body only chips HP (+$21) via $1BFE while mouth latched; fires t$5F when
+ * path $6E==$10. Closed mouth: bump only.
+ */
+void ai_frog_36(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st = obj[0x1f];
+
+	if(st == 0) {
+		obj[0x1f] = 1;
+		if(FUN_1b42(0x36, 0, 7) != 0) {
+			FUN_35f7();
+			return;
+		}
+		_DAT_00f6[0x1f] = 2;
+		_DAT_00f6[0x1c] = 0x0a;
+		_DAT_00f6[0x1d] = 0x11;
+		obj[0x11] = 0x48;
+		obj[0x12] = 0x9a;
+		/* fall through as body */
+	} else {
+		st = (byte)(st - 1);
+		if(st != 0)
+			goto frog_mouth;
+	}
+
+	/* body (+$1F==1) */
+	FUN_1c55(5, 7);
+	if(FUN_23d4(0x36) != 0)
+		return;
+
+	if(_DAT_00f6[0x20] == 0x08) {
+		(void)FUN_1fff();
+		if(FUN_1bfe(0x10, 0x21) == 0)
+			return;
+		if(FUN_23d4(0x36) != 0)
+			return;
+		FUN_362a();
+		FUN_2269(0x50);
+		(void)FUN_3031();
+		FUN_1f93();
+		return;
+	}
+
+	FUN_262f(0x33);
+	(void)FUN_1fff();
+	FUN_2289();
+	if(FUN_23d4(0x36) != 0)
+		return;
+	FUN_1bad();
+	FUN_1b19(7);
+	if(g_ram[0x6e] != 0x10)
+		return;
+	FUN_1cad(0x0c);
+	(void)FUN_1b42(0x5f, 4, 0x1e);
+	return;
+
+frog_mouth:
+	/* mouth (+$1F==2) */
+	if(obj[0x20] == 0x08)
+		return;
+	FUN_262f(0x0b);
+	if(g_ram[0x6e] != 0)
+		obj[0x20] = g_ram[0x6e];
+	if(obj[0x20] != 1)
+		return;
+	if(FUN_1fff() == 0)
+		return;
+	obj[0x20] = 0x08;
+	(void)FUN_3031();
+	FUN_1bf5();
 }
 
 

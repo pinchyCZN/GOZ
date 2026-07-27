@@ -131,7 +131,7 @@ Index  Password  Table bytes   Notes
   7    STAR      67 05         float city/turrents
   8    NERB      32 51         dump_ingame_nerb.bin
   9    TREY      75 29         dump_trey.bin (dock); walker $5D/$5E mid-level
- 10    BRAN      15 03
+ 10    BRAN      15 03         dump_ingame_bran.bin — frog t$36
  11    RAZE      50 A2
  12    ROXX      54 88
  13    YARB      90 51
@@ -261,6 +261,12 @@ TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
                              reloc ~$855D — reuse ai_shot_7e16
   t$35  eye spit             same as STAR twin spit (ai_shot_7f99); TREY
                              on-demand ~$7F19
+
+BRAN  idx 10         dump_ingame_bran.bin
+  t$36  cannon frog          AI $8722 — body(+1F=1)+mouth(+1F=2); mouth
+                             path +$20; laser on open(+20==1)→latch $08;
+                             body chips +$21 only then; fire t$5F if $6E=$10.
+  t$5F  frog missile         reuse ai_hostile_761f (type fallback)
 
 XRXS  idx 35         dump_level_xrxs.bin
   t$56  grow crystals        AI $7534 (orient/scale tables, $1FC9)
