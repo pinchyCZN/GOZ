@@ -5849,14 +5849,16 @@ void ai_ship_32(void)
 
 /*
  * goz_24a8 - guest $24A8 octant aim → $C4.
- * $3F = aimer GoObj; $F1..$F4 = player reference (we use player xy).
+ * Guest: aimer = ($3F); player ref = $F1..$F4 from JSR $1B78 (hitbox).
+ * PC: aimer = current GoObj ($3D) — callers invoke this from that object's
+ * AI. Player = goz_find_player() / $3F (must remain the ship pointer).
  * Fold: C0=3 if player above, C1=5 if player right; slope nudge on C4;
  * then $251C[$C4+$C0] + $C1 → index into $2512 → $C4.
  * t$4B fires only when final $C4 is 0..2 ($33A4; else $FF).
  */
 static void goz_24a8(void)
 {
-	ushort aim = (ushort)CONCAT11(g_ram[0x40], g_ram[0x3f]);
+	ushort aim = DAT_003d;
 	ushort pl;
 	ushort ax, ay, px, py;
 	byte c0, c1, c2, c3, c4;
@@ -5864,6 +5866,8 @@ static void goz_24a8(void)
 	byte y;
 
 	pl = goz_find_player();
+	if(pl == 0)
+		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
 	if(pl == 0 || aim < GOZ_POOL_BASE || aim >= GOZ_POOL_END) {
 		g_ram[0xc4] = 0;
 		return;
@@ -5922,6 +5926,11 @@ static void goz_24a8(void)
 /*
  * Guest $248A: $24A8 aim, then (+$19) face-table[$C4] → $2772.
  * Spawn relocates tmpl+$02D1 → face words (dump: @$7DF5 for rec@$7C24).
+ *
+ * Guest does NOT write $3F here ($248A = JSR $24A8 only). $24A8 reads
+ * aimer at ($3F) and player ref from $F1..$F4 (via $1B78 / $036x).
+ * PC: aimer is always the current GoObj ($3D) when AI calls this — do
+ * not clobber ZP $3F/$40 (player ptr); that glued t$03 to the turret.
  */
 static void goz_248a(void)
 {
@@ -5930,11 +5939,6 @@ static void goz_248a(void)
 	byte idx;
 	byte c4;
 
-	/* $24A8 reads aimer at $3F — set to this turret */
-	g_ram[0x3f] = (byte)DAT_003d;
-	g_ram[0x40] = (byte)(DAT_003d >> 8);
-	DAT_003f = (byte)DAT_003d;
-	DAT_0040 = (byte)(DAT_003d >> 8);
 	goz_24a8();
 
 	tab = (ushort)(obj[0x19] | ((ushort)obj[0x1a] << 8));
@@ -5963,20 +5967,14 @@ void ai_turret_7c30(void)
 {
 	byte idx;
 	byte pat;
-	static byte s_live_log;
 
-	/* Once: prove spawn reached AI (stderr). */
-	if(s_live_log == 0) {
-		byte *o = GUEST_PTR(DAT_003d);
-		int sx = (int)(short)(ushort)(o[7] | ((ushort)o[8] << 8));
-		int sy = (int)(short)(ushort)(o[9] | ((ushort)o[10] << 8)) -
-			(int)(byte)DAT_00c8;
-		s_live_log = 1;
-		fprintf(stderr,
-			"goz: t$4B live @%04X xy=%02X%02X,%02X%02X camC8=%02X -> scr %d,%d\n",
-			(unsigned)DAT_003d, o[8], o[7], o[10], o[9],
-			(unsigned)(byte)DAT_00c8, sx, sy);
-	}
+	/*
+	 * Keep-alive like other fixtures (t$37): spawn X~$C8 is past the
+	 * right edge of the 160px view; without $65, any 1662 edge glitch
+	 * frees them before they crawl in. Guest AI has no INC $65 — port
+	 * needs it so floor turrets survive the approach.
+	 */
+	DAT_0065 = (char)(DAT_0065 + 1);
 
 	goz_248a();
 	if((DAT_0008 & 7) != 3)
@@ -5990,7 +5988,9 @@ void ai_turret_7c30(void)
 	idx = g_ram[0xc4];
 	pat = g_ram[(ushort)(0x33a4 + idx)];
 	if(pat == 0xff) {
-		FUN_362a(); /* free the just-spawned child at $F6 */
+		/* Only free the just-spawned shot — never the turret at $3D. */
+		if(DAT_00f7 != 0 && _DAT_00f6[2] == 0x45)
+			FUN_362a();
 		goto turret_hit;
 	}
 	_DAT_00f6[0x1f] = g_ram[(ushort)(0x33ac + pat)];
@@ -7774,28 +7774,36 @@ void ai_player_7402(void)
 
 /*
  * player_attach_parts_2d7e - guest $2D7E (JMP'd from player AI tails).
- * $3D must be the player. Copies player HPOS/VPOS onto part ptrs then
- * applies fixed offsets:
- *   $58 t$03: X-4 (rear kill volume / exhaust contact)
- *   $52 t$02: X+$17 (or +$16 if $0A&4) — nose/laser part
- *   $56 t$04: X-1, Y-5 (or Y-4 if $B2!=0) — shield part
+ * Guest asm (dump): does not touch $3D/$3F — assumes $3D is already the
+ * player. Copies ($3D) xy → ($F6) via $1BAD, then signed deltas:
+ *   $58/$59 t$03: X-4 ($FC)
+ *   $52/$53 t$02: X+$17 (or +$16 if $0A&4)
+ *   $56/$57 t$04: X-1 ($FF), Y-5 ($FB) or Y-4 ($FC) if $B2!=0
+ *   last delta is JMP $1B19 (tail-call)
  */
 static void player_attach_parts_2d7e(void)
 {
 	ushort saved = DAT_003d;
-	ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
 	byte nose;
 
-	if(pl >= GOZ_POOL_BASE && pl < GOZ_POOL_END)
-		DAT_003d = pl;
-	else if(DAT_003d < GOZ_POOL_BASE || DAT_003d >= GOZ_POOL_END) {
+	/* Guest: no $3F retarget — $3D is the ship when player AI JMP's here. */
+	if(saved < GOZ_POOL_BASE || saved >= GOZ_POOL_END)
 		return;
+	if(g_ram[(ushort)(saved + 2)] != 0x01) {
+		/* Safety if ever called off player AI: resolve ship, don't use
+		 * a clobbered $3F aimer. */
+		ushort pl = goz_find_player();
+		if(pl == 0)
+			return;
+		DAT_003d = pl;
 	}
 
 	if(DAT_0058 >= GOZ_POOL_BASE && DAT_0058 < GOZ_POOL_END) {
 		DAT_00f6 = (byte)DAT_0058;
 		DAT_00f7 = (char)(DAT_0058 >> 8);
 		_DAT_00f6 = GUEST_PTR(DAT_0058);
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
 		FUN_1bad();
 		FUN_1b1d(0xFC); /* X-4 */
 	}
@@ -7803,6 +7811,8 @@ static void player_attach_parts_2d7e(void)
 		DAT_00f6 = (byte)DAT_0052;
 		DAT_00f7 = (char)(DAT_0052 >> 8);
 		_DAT_00f6 = GUEST_PTR(DAT_0052);
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
 		FUN_1bad();
 		nose = 0x17;
 		if((DAT_000a & 4) != 0)
@@ -7813,8 +7823,11 @@ static void player_attach_parts_2d7e(void)
 		DAT_00f6 = (byte)DAT_0056;
 		DAT_00f7 = (char)(DAT_0056 >> 8);
 		_DAT_00f6 = GUEST_PTR(DAT_0056);
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
 		FUN_1bad();
 		FUN_1b1d(0xFF); /* X-1 */
+		/* Guest: LDA #$FB / LDX $B2 / BEQ / LDA #$FC / JMP $1B19 */
 		FUN_1b19(DAT_00b2 != 0 ? (byte)0xFC : (byte)0xFB);
 	}
 
@@ -7822,6 +7835,8 @@ static void player_attach_parts_2d7e(void)
 	DAT_00f6 = (byte)saved;
 	DAT_00f7 = (char)(saved >> 8);
 	_DAT_00f6 = GUEST_PTR(saved);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
 }
 
 /*

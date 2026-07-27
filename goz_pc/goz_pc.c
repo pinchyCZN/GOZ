@@ -46,6 +46,7 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
+/* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
 void goz_godmode_toggle(void);
 
@@ -340,20 +341,39 @@ static void draw_hex_nibble(int x, int y, byte nib, Uint8 cr, Uint8 cg, Uint8 cb
 	}
 }
 
-/* Two-digit hex type id (no prefix), e.g. 2D / 09 / A9. */
-static void draw_type_id(int cx, int cy, byte t, int dim)
+/* Two-digit hex type id. Prefer just above the sprite; if that would sit
+ * off the top of the FB, put it under the sprite (clamped into the FB).
+ * Only called for sprites that intersect the screen. */
+static void draw_type_id(int cx, int top_y, int bot_y, byte t, int dim)
 {
 	int x = cx - 3; /* 3+1+3 wide, centered on cx */
-	int y = cy - 6; /* sit just above the sprite center / rect top */
+	int y = top_y - 6; /* sit just above the rect top */
 	Uint8 fg = dim ? 160 : 255;
 
 	if(y < 0)
+		y = bot_y; /* ID would be off top — draw under the sprite */
+	if(y + 5 > LYNX_H)
+		y = LYNX_H - 5;
+	if(y < 0)
 		y = 0;
+	if(x < 0)
+		x = 0;
+	if(x + 7 > LYNX_W)
+		x = LYNX_W - 8;
+
 	/* Dark underlay then digits for contrast on any fill color. */
 	draw_hex_nibble(x + 1, y + 1, (byte)(t >> 4), 0, 0, 0);
 	draw_hex_nibble(x + 5, y + 1, (byte)(t & 0x0f), 0, 0, 0);
 	draw_hex_nibble(x, y, (byte)(t >> 4), fg, fg, fg);
 	draw_hex_nibble(x + 4, y, (byte)(t & 0x0f), fg, fg, fg);
+}
+
+/* True if rect overlaps the Lynx FB (fully on-screen or straddling an edge). */
+static int rect_intersects_fb(const SDL_Rect *r)
+{
+	return r->w > 0 && r->h > 0 &&
+		r->x < LYNX_W && (r->x + r->w) > 0 &&
+		r->y < LYNX_H && (r->y + r->h) > 0;
 }
 
 /* Non-combat props that crowd BASE before the portal. */
@@ -395,12 +415,14 @@ static void draw_live_object_rects(void)
 		t = g_ram[(ushort)(b + 2)];
 		if(t == 0xff)
 			break;
-		/* Player drawn in draw_player_rect; parts $02/$04-$06 drawn here */
-		if(t == 0x01 || t == 0x03)
+		/* Player drawn in draw_player_rect; t$03 exhaust volume drawn below
+		 * for debug (retail SKIP — flame is in t$01 art). */
+		if(t == 0x01)
 			goto next;
 		/* Suzy SPRCTL1 bit2 = SKIP: still in list, not painted (Gear).
-		 * t$02 laser / t$04 shield clear it when active. */
-		if((g_ram[(ushort)(b + 1)] & 4) != 0)
+		 * t$02 laser / t$04 shield clear it when active.
+		 * Debug: always show t$03 so we can verify $2D7E glue. */
+		if(t != 0x03 && (g_ram[(ushort)(b + 1)] & 4) != 0)
 			goto next;
 		/* Combat focus: drop queue / spawner / list-head marker */
 		if(g_draw_filter == 0 && draw_is_clutter(t))
@@ -408,25 +430,19 @@ static void draw_live_object_rects(void)
 		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
 		guest_xy_to_fb(x, y, &sx, &sy);
-		/* Cull obvious off-screen (signed guest xy after cam) */
-		/* ZORT ground row Y~$154 with cam $C8~$9D → sy~$B7; keep visible */
-		if(sx < -80 || sx > 240 || sy < -80 || sy > 220)
-			goto next;
-		/*
-		 * Port debug: logical FB is 160×102. Stream spawns often sit at
-		 * X~$C8 (just past the right edge) and floor Y can map to sy>H.
-		 * SDL clips both cases so rect+type-ID vanish even though the
-		 * GoObj is live — pin onto the FB edge (not a guest flip).
-		 */
-		if(sx >= LYNX_W)
-			sx = LYNX_W - 4;
-		if(sx < 0)
-			sx = 0;
-		if(sy >= LYNX_H)
-			sy = LYNX_H - 4;
-		if(sy < 0)
-			sy = 0;
 		obj_debug_rect(b, sx, sy, &r);
+		/* Make floor turrets obvious in the bottom clutter */
+		if(t == 0x4B) {
+			if(r.w < 16)
+				r.w = 16;
+			if(r.h < 16)
+				r.h = 16;
+			r.x = sx - r.w / 2;
+			r.y = sy - r.h / 2;
+		}
+		/* No off-screen pin: only draw if the sprite intersects the FB. */
+		if(!rect_intersects_fb(&r))
+			goto next;
 		outline_only = 0;
 		dim_label = 0;
 		switch(t) {
@@ -554,7 +570,7 @@ static void draw_live_object_rects(void)
 			SDL_RenderDrawRect(g_renderer, &r);
 		else
 			SDL_RenderFillRect(g_renderer, &r);
-		draw_type_id(r.x + r.w / 2, r.y, t, dim_label);
+		draw_type_id(r.x + r.w / 2, r.y, r.y + r.h, t, dim_label);
 	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}
@@ -601,7 +617,7 @@ static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
 	SDL_RenderFillRect(g_renderer, &r);
 	SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
 	SDL_RenderDrawRect(g_renderer, &r);
-	draw_type_id(sx, r.y, 0x01, 0);
+	draw_type_id(sx, r.y, r.y + r.h, 0x01, 0);
 
 	/* Debug: shield ring when $BE==1. */
 	if(DAT_00be != 0) {

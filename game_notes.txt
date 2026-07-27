@@ -195,6 +195,9 @@ Shared (every stage — not level-unique)
   t$01  player           AI $7402; attach parts JMP $2D7E
   t$02  nose / laser     AI $738A
   t$03  rear kill volume AI $7376 (SKIP; exhaust contact via FUN_2f84)
+                             PC debug draw shows type ID despite SKIP.
+                             $2D7E glue matches guest; do not point $3F at
+                             aimers ($248A must not clobber player $3F).
   t$04  shield part      AI $71B3
   t$05  B-bomb           AI $7053
   t$06  anti-cull part   AI $6F3D
@@ -256,14 +259,14 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
   t$35  also gun shots       same AI $7F99 as twin spit (X-16).
   t$4B  aim turret           AI $7C30 — different from t$42. Script: t$08
                              spawner +$1F=$4B (after manned guns; Y=$BE→
-                             world ~$15B, lower than t$42). $248A/$24A8
-                             face via (+$19) table + $2772; fires t$45 when
-                             ($08&7)==3 and $C4 in 0..2 ($33A4). Points up
-                             when player above (C0=3). Spawn X~$C8 (off
-                             right of 160px FB) + low Y; no extra cart
-                             load/trigger. PC debug pins sx>=W / sy>=H to
-                             FB edges so type-ID is visible while they
-                             scroll in.
+                             world ~$15B, under floating city t$37). Level
+                             has upper/lower paths around the city; turrets
+                             are the lower-path threat. $248A/$24A8 face via
+                             (+$19)+$2772; fires t$45 when ($08&7)==3 and
+                             $C4 in 0..2. Shots arc (up then gravity via
+                             $288F #$C8). scrY=Y-cam — BELOW path → near
+                             bottom; ABOVE path (cam high) → mid near city.
+                             PC: INC $65 keep-alive; draw uses real cam.
   t$45  aim-turret shot      AI $7E16 — bump, X+=+$1F, $288F(#$C8) then free.
   t$3D  wasp                 cart file $3E. dump_ingame2 AI@$931E. No shots;
                              X-2/frame (+extra if $0A), anim tmpl+$0B, bump,
