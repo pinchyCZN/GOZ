@@ -153,13 +153,13 @@ Index  Password  Table bytes   Notes
  29    EBYX      21 98         done
  30    TRYX      75 98         done
  31    RATT      50 77         done
- 32    ZAXX      A0 88
- 33    SNEX      63 28
- 34    TERA      72 50
+ 32    ZAXX      A0 88         done
+ 33    SNEX      63 28         done
+ 34    TERA      72 50         tera
  35    XRXS      85 86         grow crystals
- 36    EYES      29 26
- 37    YARR      90 55
- 38    NEAT      32 07
+ 36    EYES      29 26         done
+ 37    YARR      90 55         done
+ 38    NEAT      32 07         
  39    SRYX      65 98
  40    ZYRB      A9 51
  41    NYET      39 27

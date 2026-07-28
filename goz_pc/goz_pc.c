@@ -543,6 +543,8 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 140; cb = 80; break;
 		case 0x4F: /* TRAX floor tank */
 			cr = 180; cg = 200; cb = 60; break;
+		case 0x86: /* SNEX rear-turret truck */
+			cr = 200; cg = 120; cb = 40; break;
 		case 0x51: /* EBYX tracked howitzer */
 			cr = 200; cg = 180; cb = 40; break;
 		case 0x50: /* EBYX howitzer shell */
@@ -850,7 +852,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_tryx.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_yarr.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

@@ -657,6 +657,7 @@ void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_vmissile_7d45(void); /* guest t$60 NEXA/TRAX vertical missile */
 void ai_tank_77ba(void); /* guest t$4F TRAX floor tank @$77BA */
+void ai_truck_777e(void); /* guest t$86 SNEX rear-turret truck @$777E */
 void ai_howitzer_7829(void); /* guest t$51 EBYX tracked howitzer @$7829 */
 void ai_shell_7a03(void); /* guest t$50 EBYX arcing shell @$7A03 */
 void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
@@ -2725,6 +2726,9 @@ void FUN_165f(void)
 	case 0x77BA:
 		ai_tank_77ba(); /* t$4F TRAX floor tank */
 		break;
+	case 0x777E:
+		ai_truck_777e(); /* t$86 SNEX rear-turret truck */
+		break;
 	case 0x7829:
 		ai_howitzer_7829(); /* t$51 EBYX tracked howitzer */
 		break;
@@ -2895,7 +2899,8 @@ void FUN_165f(void)
 	case 0x755D:
 	case 0x75A5:
 	case 0x7593:
-		ai_floor_755d(); /* t$29 mid divider — EBYX/TRAX/TRYX */
+	case 0x7569:
+		ai_floor_755d(); /* t$29 mid divider — EBYX/TRAX/TRYX/SNEX */
 		break;
 	case 0x7C92:
 		ai_bar_7c92(); /* t$94 metal bar (TRYX stationary / later oscillates) */
@@ -2992,6 +2997,8 @@ void FUN_165f(void)
 				ai_vmissile_7d45();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
+			else if(type_id == 0x86)
+				ai_truck_777e();
 			else if(type_id == 0x51)
 				ai_howitzer_7829();
 			else if(type_id == 0x50)
@@ -7666,6 +7673,72 @@ void ai_tank_77ba(void)
 	}
 
 	FUN_1fc9(0x59);
+	FUN_2289();
+}
+
+/*
+ * ai_truck_777e - guest t$86 @$777E (SNEX rear-turret truck).
+ * Once: +$1F=1, X=$FFF6. Travels on t$29 floor via +$20 (stream=$02).
+ * Stun +$21: while Xhi==0 and +$21!=0, only DEC +$21 every other
+ * frame (stops forward roll). Xhi!=0 clears stun.
+ * Palette $1C37(4,6) if +$20>=0 else $1C55; X+=+$20.
+ * RNG < +$22: FUN_1b42(t$45, $D4, $EE); child +$1F=$FB (rear),
+ * +$23=$A7; SFX $0C.
+ * Laser $1FFF: only hit_class $03 chips — score $02, SFX $00, INC +$21;
+ * at +$21>=$0F score $83 + $3031 + $1F93. Other weapons / miss → bump.
+ * Explains "default weapons can't destroy" (need class-3 / exhaust?).
+ */
+void ai_truck_777e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte stun;
+
+	if(obj[0x1f] == 0) {
+		obj[0x1f] = 1;
+		obj[7] = 0xf6;
+		obj[8] = 0xff;
+	}
+
+	if(obj[8] != 0) {
+		obj[0x21] = 0;
+	} else {
+		stun = obj[0x21];
+		if(stun != 0) {
+			if((DAT_0008 & 1) == 0) {
+				obj[0x21] = (byte)(stun - 1);
+			}
+			goto truck_hit;
+		}
+	}
+
+	if((signed char)obj[0x20] < 0)
+		FUN_1c55(4, 6);
+	else
+		FUN_1c37(4, 6);
+
+	FUN_1b02(obj[0x20]);
+
+	if(FUN_1fa0() < obj[0x22]) {
+		if(FUN_1b42(0x45, 0xd4, 0xee) == 0) {
+			_DAT_00f6[0x1f] = 0xfb;
+			_DAT_00f6[0x23] = 0xa7;
+			(void)FUN_1cad(0x0c);
+		}
+	}
+
+truck_hit:
+	if(FUN_1fff() != 0 && DAT_006a == 3) {
+		FUN_2269(0x02);
+		(void)FUN_1cad(0x00);
+		stun = (byte)(obj[0x21] + 1);
+		obj[0x21] = stun;
+		if(stun >= 0x0f) {
+			FUN_2269(0x83);
+			(void)FUN_3031();
+			FUN_1f93();
+			return;
+		}
+	}
 	FUN_2289();
 }
 
