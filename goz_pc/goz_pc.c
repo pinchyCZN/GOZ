@@ -567,6 +567,8 @@ static void draw_live_object_rects(void)
 			cr = 160; cg = 160; cb = 180; break;
 		case 0x93: /* BOTZ probe arm */
 			cr = 220; cg = 180; cb = 100; break;
+		case 0x96: /* final twin-brain boss */
+			cr = 255; cg = 60; cb = 120; break;
 		case 0x9A: /* BOTZ ambient/music stub */
 			cr = 80; cg = 80; cb = 100;
 			outline_only = 1;
@@ -899,7 +901,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_botz.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_zeta.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
@@ -916,8 +918,8 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"ZETA harness (dump_ingame_zeta.bin). Space=pause, Esc quit, [/]=speed, H=draw filter\n"
-		"G=godmode (default ON). Portal/boss touch needs godmode OFF to take damage.\n");
+		"Final boss harness (dump_final_boss.bin). Space=pause, Esc quit, [/]=speed, H=draw filter\n"
+		"G=godmode (default ON). t$96 twin brain; spawns cart t$2D balls.\n");
 	fprintf(stderr, "goz: godmode %s\n",
 		goz_godmode_get() ? "ON" : "OFF");
 	main_loop();

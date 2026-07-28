@@ -652,6 +652,7 @@ void ai_near_90(void); /* guest t$90 NEAR jaw body @$8815 */
 void ai_botz_91(void); /* guest t$91 BOTZ probe head @$763C */
 void ai_botz_92(void); /* guest t$92 BOTZ probe body @$7824 */
 void ai_botz_93(void); /* guest t$93 BOTZ probe arm @$7A86 */
+void ai_final_96(void); /* guest t$96 final twin-brain boss @$7508 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2802,6 +2803,9 @@ void FUN_165f(void)
 	case 0x7A86:
 		ai_botz_93(); /* t$93 BOTZ probe arm */
 		break;
+	case 0x7508:
+		ai_final_96(); /* t$96 final twin-brain boss */
+		break;
 	case 0x7DB2:
 		ai_hostile_7716(); /* t$66 BOTZ reloc of solo ship */
 		break;
@@ -3117,6 +3121,8 @@ void FUN_165f(void)
 				ai_botz_92();
 			else if(type_id == 0x93)
 				ai_botz_93();
+			else if(type_id == 0x96)
+				ai_final_96();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -9508,50 +9514,70 @@ byte FUN_1cad(byte param_1)
 
 
 
+/*
+ * FUN_2203 - guest $2203. Place laser impact tip (t$06 @ $54) from hit X
+ * $6B and glue its Y to the nose part (t$02 @ $52).
+ *
+ * While B-hold laser ($68&3==1) and not dying: keep $6B from FUN_1fff.
+ * Else force $6B=$C8 (park tip far right / off).
+ * Then: tip.X=$6B; if tip.X < nose.X → retry with $6B=$C8; else
+ * nose+$0C=(tip-nose)/2, clear tip SKIP, tip.Y=nose.Y, tip.Xhi=0, $6B=$C8.
+ *
+ * Prior PC port inverted the SBC carry test (Ghidra), so a tip ahead of
+ * the nose never reached the Y copy — tip stuck at first contact Y while
+ * the ship moved (ZETA eye hold-laser, etc.).
+ */
 void FUN_2203(void)
-
 {
-	byte bVar1;
+	byte tip_x;
+	byte nose_x;
+	byte diff;
 	int guard;
 
 	DAT_00e6 = DAT_0021;
 	DAT_00e7 = DAT_0022;
-	/* Skip force DAT_006b=200 when (flags&3)==1 && !DAT_001b && DAT_0067!=2 */
-	if((((DAT_0068 & 3) == 1) && (DAT_001b == 0)) && (DAT_0067 != 2)) {
-		goto LAB_2221;
+	g_ram[0xe6] = (byte)DAT_00e6;
+	g_ram[0xe7] = (byte)DAT_00e7;
+
+	if(!(((DAT_0068 & 3) == 1) && (DAT_001b == 0) && (DAT_0067 != 2))) {
+		DAT_006b = 200;
+		g_ram[0x6b] = 200;
 	}
-LAB_221d:
-	DAT_006b = 200;
-LAB_2221:
-	/* CMP #$C9 / BCS LAB_221d */
-	if(0xc8 < DAT_006b) {
-		goto LAB_221d;
-	}
-	/* Phase 0: unsynced DAT_0052/54 were 0 -> compare always branched to
-	   LAB_221d forever (SDL never polled). Require live object ptrs. */
-	if(DAT_0052 < GOZ_POOL_BASE || DAT_0054 < GOZ_POOL_BASE) {
+
+	if(DAT_0052 < GOZ_POOL_BASE || DAT_0054 < GOZ_POOL_BASE)
+		return;
+
+	for(guard = 0; guard < 16; guard++) {
+		if(DAT_006b >= 0xc9) {
+			DAT_006b = 200;
+			g_ram[0x6b] = 200;
+		}
+
+		tip_x = DAT_006b;
+		g_ram[(ushort)(DAT_0054 + 7)] = tip_x;
+
+		nose_x = g_ram[(ushort)(DAT_0052 + 7)];
+		/* Guest: SEC SBC tip-nose / BCC → repark $6B=$C8 */
+		if(tip_x < nose_x) {
+			DAT_006b = 200;
+			g_ram[0x6b] = 200;
+			continue;
+		}
+
+		diff = (byte)((tip_x - nose_x) >> 1);
+		g_ram[(ushort)(DAT_0052 + 0x0c)] = diff;
+
+		g_ram[(ushort)(DAT_0054 + 1)] =
+			(byte)(g_ram[(ushort)(DAT_0054 + 1)] & 0xfb);
+		g_ram[(ushort)(DAT_0054 + 9)] =
+			g_ram[(ushort)(DAT_0052 + 9)];
+		g_ram[(ushort)(DAT_0054 + 10)] =
+			g_ram[(ushort)(DAT_0052 + 10)];
+		DAT_006b = 200;
+		g_ram[0x6b] = 200;
+		g_ram[(ushort)(DAT_0054 + 8)] = 0;
 		return;
 	}
-	g_ram[(ushort)(DAT_0054 + 7)] = DAT_006b;
-	guard = 0;
-	for(;;) {
-		bVar1 = DAT_006b - g_ram[(ushort)(DAT_0052 + 7)];
-		/* SBC borrow -> LAB_221d */
-		if(((g_ram[(ushort)(DAT_0052 + 7)] & (~DAT_006b | bVar1) | bVar1 & ~DAT_006b) & 0x80) != 0) {
-			break;
-		}
-		DAT_006b = 200;
-		if(++guard > 8) {
-			return;
-		}
-	}
-	g_ram[(ushort)(DAT_0052 + 0xc)] = bVar1 >> 1;
-	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] & 0xfb;
-	g_ram[(ushort)(DAT_0054 + 9)] = g_ram[(ushort)(DAT_0052 + 9)];
-	g_ram[(ushort)(DAT_0054 + 10)] = g_ram[(ushort)(DAT_0052 + 10)];
-	DAT_006b = 200;
-	g_ram[(ushort)(DAT_0054 + 8)] = 0;
-	return;
 }
 
 
@@ -10947,6 +10973,131 @@ void ai_botz_93(void)
 	lo = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) + idx)];
 	hi = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) + idx + 1)];
 	FUN_276e(lo, hi);
+}
+
+/*
+ * ai_final_96 - guest t$96 @$7508 (final twin-brain boss, stage $39).
+ * Anti-cull + $0A=$07. +$1F!=0: stub (DEC A; at 0 FUN_2326 — bypasses
+ * godmode). Death +$21: debris; at 0 fade $13/$AD, $2F=$05, free twin + self.
+ * Alive: path @$13 → +$22; Y<$BB arms chase (+$23); twin sync X+1;
+ * even frames spawn cart-loaded t$2D chain balls; HP +$20 laser (exhaust
+ * throttled); bump; if $10&&!$82 write ending $7C..$7F.
+ */
+void ai_final_96(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte r;
+	ushort saved;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+	DAT_000a = 7;
+	g_ram[0x0a] = 7;
+
+	n = obj[0x1f];
+	if(n != 0) {
+		/* Guest: DEC A / BNE RTS / JSR $2326 — does not STA back. */
+		n = (byte)(n - 1);
+		if(n == 0)
+			FUN_2326();
+		return;
+	}
+
+	n = obj[0x21];
+	if(n != 0) {
+		n = (byte)(n - 1);
+		obj[0x21] = n;
+		if(n == 0) {
+			DAT_0013 = 0x12;
+			g_ram[0x13] = 0x12;
+			DAT_00ad = 0xb0;
+			g_ram[0xad] = 0xb0;
+			DAT_002f = 5;
+			g_ram[0x2f] = 5;
+			if(FUN_23d4(0x96) == 0)
+				FUN_362a();
+			FUN_35f7();
+			return;
+		}
+		if(FUN_3031() == 0) {
+			FUN_1b19((byte)((FUN_1fa0() & 0x1f) ^ 0xff));
+			r = (byte)(FUN_1fa0() & 0x3f);
+			/* guest SEC before SBC #$20 */
+			FUN_1b1d((byte)(r - 0x20));
+		}
+		FUN_2269(0x99);
+		/* fall through — guest continues after score */
+	}
+
+	if(obj[0x23] != 0) {
+		(void)FUN_1cad(0x0d);
+		goz_2458();
+	} else {
+		FUN_262f(0x13);
+		if(g_ram[0x6e] != 0)
+			obj[0x22] = g_ram[0x6e];
+	}
+
+	if(obj[9] < 0xbb)
+		obj[0x23] = 1;
+
+	(void)FUN_23d4(0x96);
+	FUN_1bad();
+	FUN_1b1d(1);
+
+	if(obj[0x22] != 0 && obj[0x23] == 0 && (DAT_0008 & 1) == 0) {
+		ushort child;
+
+		saved = DAT_003d;
+		DAT_003d = (ushort)CONCAT11((byte)DAT_0040, DAT_003f);
+		FUN_3420(0x2d);
+		DAT_003d = saved;
+		child = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		/* FUN_3420 leaves $F7=tmpl on alloc fail — require live t$2D slot. */
+		if(child >= GOZ_POOL_BASE && child < GOZ_POOL_END &&
+			g_ram[(ushort)(child + 2)] == 0x2d &&
+			g_ram[(ushort)(child + 4)] != 0xff) {
+			_DAT_00f6 = GUEST_PTR(child);
+			FUN_1bad();
+			r = (byte)(FUN_1fa0() & 0x1f);
+			FUN_1b1d((byte)(r - 0x10));
+			FUN_1b19(0xfb);
+			_DAT_00f6[0x24] = 1;
+			(void)FUN_23d4(0x96);
+			do {
+				r = (byte)(FUN_1fa0() & 0x0f);
+			} while(r == 0);
+			r = (byte)(r | 0x60);
+			obj[0x12] = r;
+			_DAT_00f6[0x12] = r;
+		}
+	}
+
+	goz_284c(0x0b);
+	if(DAT_0010 == 0 && FUN_1fff() != 0) {
+		if(DAT_006a != 2 || (DAT_0008 & 7) == 0) {
+			FUN_2269(0x99);
+			(void)FUN_3031();
+			(void)FUN_1cad(0x0a);
+			n = (byte)(obj[0x20] - 1);
+			obj[0x20] = n;
+			if(n == 0)
+				obj[0x21] = 0x1e;
+		}
+	}
+
+	goz_284c(0x0f);
+	(void)FUN_1fff();
+	FUN_2289();
+
+	if(DAT_0010 != 0 && DAT_0082 == 0) {
+		g_ram[0x7f] = 0x0a;
+		g_ram[0x7e] = 0x02;
+		g_ram[0x7d] = 0x07;
+		DAT_007c = 0;
+		g_ram[0x7c] = 0;
+	}
 }
 
 /*
