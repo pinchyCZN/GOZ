@@ -569,6 +569,8 @@ void FUN_31fc(byte phase_off); /* INC (obj+Y)&$0F → H/VSIZ lo breathe */
 void FUN_1fc1(byte score); /* like $1FC9 but $BC=1 -> FUN_3031 on hit */
 void ai_blob_7542(void); /* guest t$31 scale-blob AI $7542 */
 void ai_blob_7728(void); /* guest t$4E NERB breathe-blob AI $7728 */
+void ai_urchin_7619(void); /* guest t$40 STAB sea-urchin AI $7619 */
+void ai_spike_759b(void); /* guest t$3F STAB urchin spike AI $759B */
 void ai_bubble_7898(void); /* guest t$52 NERB floor bubble AI $7898 */
 void ai_shroom_78f6(void); /* guest t$53 NERB ceiling/floor mushroom AI $78F6 */
 void ai_sucker_7ac5(void); /* guest t$67 NERB scale-sucker tube AI $7AC5 */
@@ -2723,7 +2725,14 @@ void FUN_165f(void)
 		ai_blob_7542(); /* t$31 scale blob — $31FC + bump + $1FC1 #$99 */
 		break;
 	case 0x7728:
-		ai_blob_7728(); /* t$4E NERB blob — X-2 + $31FC + bump + $1FC1 #$25 */
+	case 0x7813:
+		ai_blob_7728(); /* t$4E NERB/STAB blob (STAB reloc @$7813) */
+		break;
+	case 0x7619:
+		ai_urchin_7619(); /* t$40 STAB urchin */
+		break;
+	case 0x759B:
+		ai_spike_759b(); /* t$3F STAB spike */
 		break;
 	case 0x7898:
 		ai_bubble_7898(); /* t$52 NERB bubble — Y-2 + jitter X */
@@ -2857,6 +2866,10 @@ void FUN_165f(void)
 				ai_blob_7542(); /* cart overlay AI $7542 */
 			else if(type_id == 0x4e)
 				ai_blob_7728();
+			else if(type_id == 0x40)
+				ai_urchin_7619();
+			else if(type_id == 0x3f)
+				ai_spike_759b();
 			else if(type_id == 0x52)
 				ai_bubble_7898();
 			else if(type_id == 0x53)
@@ -6826,6 +6839,7 @@ void ai_blob_7542(void)
 /*
  * ai_blob_7728 - guest t$4E @$7728 (NERB green breathe blob).
  * If $0A!=0: X-2; always X-2; $31FC breathe; bump; $1FC1 #$25.
+ * STAB relocates same body to @$7813.
  */
 void ai_blob_7728(void)
 {
@@ -6835,6 +6849,87 @@ void ai_blob_7728(void)
 	FUN_31fc(0x1f);
 	FUN_2289();
 	FUN_1fc1(0x25);
+}
+
+/*
+ * ai_urchin_7619 - guest t$40 @$7619 (STAB sea urchin).
+ * INC $65; X jitter (rng&3)-2; free if X page-neg and Xlo<$28.
+ * ~40%: toggle SPRCTL0 HFLIP ($20). Bump; $1FC9 #$30.
+ * ~40%: spawn t$3F via $1B42 at X=±(rng&$0F) (sign from HFLIP), Y=0;
+ * copy parent SPRCTL0 onto spike so diagonal matches spike-side; SFX #4.
+ */
+void ai_urchin_7619(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte flags;
+	byte xoff;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	FUN_1b02((byte)((FUN_1fa0() & 3) - 2));
+	if((obj[8] & 0x80) != 0 && obj[7] < 0x28) {
+		FUN_35f7();
+		return;
+	}
+
+	if(FUN_1fa0() < 0x64)
+		obj[0] = (byte)(obj[0] ^ (byte)(FUN_1fa0() & 0x20));
+
+	FUN_2289();
+	FUN_1fc9(0x30);
+
+	if(FUN_1fa0() >= 0x64)
+		return;
+
+	flags = obj[0];
+	xoff = (byte)(FUN_1fa0() & 0x0f);
+	if((flags & 0x20) != 0)
+		xoff = (byte)(0 - xoff);
+
+	if(FUN_1b42(0x3f, xoff, 0) != 0)
+		return;
+	_DAT_00f6[0] = flags;
+	(void)FUN_1cad(4);
+}
+
+/*
+ * ai_spike_759b - guest t$3F @$759B (STAB urchin spike).
+ * INC $65; Y-band cull; step diagonal from SPRCTL0:
+ *   bit5 HFLIP → X −5 else +5; bit4 VFLIP → Y +5 else −5
+ * (urchin only toggles HFLIP, so spikes fly up-left / up-right from
+ * the spiked shell side). Bump; $1FC9 #$07.
+ */
+void ai_spike_759b(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte flags;
+	byte step;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	if(obj[10] == 0) {
+		if(obj[9] < 0x8e) {
+			FUN_35f7();
+			return;
+		}
+	} else if(obj[9] >= 0x71) {
+		FUN_35f7();
+		return;
+	}
+
+	flags = obj[0];
+	step = 5;
+	if((flags & 0x20) != 0)
+		step = 0xfb;
+	FUN_1b02(step);
+	step = 5;
+	if((flags & 0x10) == 0)
+		step = 0xfb;
+	FUN_1afe(step);
+	FUN_2289();
+	FUN_1fc9(7);
 }
 
 /*

@@ -493,6 +493,12 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 100; cb = 180; break;
 		case 0x3E: /* STAR long R→L missile */
 			cr = 255; cg = 220; cb = 60; break;
+		case 0x40: /* STAB sea urchin */
+			cr = 180; cg = 120; cb = 255; break;
+		case 0x3F: /* STAB urchin spike */
+			cr = 255; cg = 200; cb = 255; break;
+		case 0x4E: /* NERB/STAB breathe blob */
+			cr = 80; cg = 220; cb = 120; break;
 		case 0x3A: /* STAR 8-way star turret */
 			cr = 255; cg = 200; cb = 80; break;
 		case 0x39: /* STAR turret shot */
@@ -806,7 +812,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_boxx.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_stab.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

@@ -141,7 +141,7 @@ Index  Password  Table bytes   Notes
  17    XTNT      87 37         dump_ingame_xtnt.bin — dish t$34 / eye t$33
  18    TENT      72 37         dump_ingame_tent.bin — hunter t$0F / case t$1E
  19    BOXX      14 88         dump_ingame_boxx — crates t$77 / BG t$12
- 20    STAB      67 01
+ 20    STAB      67 01         dump_ingame_stab.bin — urchin t$40 / spike t$3F
  21    STYX      67 98
  22    NEST      32 67
  23    NEXA      32 80         dump only so far (see PC status)
@@ -398,6 +398,15 @@ BOXX  idx 19         dump_ingame_boxx / dump_boxx.bin
                              SPRIMAGE $77DD; at HP≥$54 damaged via
                              $276E($F5,3)→$7A5D; HP≥$5A → $3031+$40+$1F93.
                              Hit: +1 if $6A=2/4 else +$0C; chip $3058.
+
+STAB  idx 20         dump_ingame_stab.bin / dump_stab.bin
+  t$40  sea urchin           AI $7619 — X jitter; toggles SPRCTL0 HFLIP;
+                             $1FC9 #$30; spawns t$3F with parent flip
+                             copied so spikes match shell side.
+  t$3F  urchin spike         AI $759B — diagonal step from CTL0 bits
+                             (HFLIP→X±5, VFLIP→Y±5; urchin uses HFLIP
+                             only → up-left/up-right); $1FC9 #$07.
+  t$4E  breathe blob         AI $7813 (reloc of NERB $7728) — already wired.
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
