@@ -163,14 +163,14 @@ Index  Password  Table bytes   Notes
  39    SRYX      65 98         done
  40    ZYRB      A9 51         done
  41    NYET      39 27         done
- 42    STAX      67 08
- 43    XRAY      85 09
- 44    NYXX      39 88
- 45    ZEST      A2 67
+ 42    STAX      67 08         done
+ 43    XRAY      85 09         done
+ 44    NYXX      39 88         done
+ 45    ZEST      A2 67         done
  46    ZYBX      A9 18         scale blobs (idx $2E)
  47    BARE      10 52         dragon boss
- 48    BREX      15 28
- 49    BROT      15 47
+ 48    BREX      15 28         done
+ 49    BROT      15 47         
  50    SNAX      63 08
  51    ZETA      A2 70
  52    NEAR      32 05

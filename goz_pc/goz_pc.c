@@ -582,6 +582,12 @@ static void draw_live_object_rects(void)
 			break;
 		case 0x57: /* TRYX/ZAXX mountain solid */
 			cr = 120; cg = 100; cb = 70; break;
+		case 0x58: /* BROT vertical crystal barrier */
+			cr = 140; cg = 220; cb = 255; break;
+		case 0x61: /* YARB/BROT plant stack segment */
+			cr = 80; cg = 200; cb = 100; break;
+		case 0x62: /* YARB/BROT omelet (plant fruit) */
+			cr = 180; cg = 255; cb = 80; break;
 		case 0x29: /* EBYX/TRAX mid-screen floor divider */
 			cr = 160; cg = 160; cb = 180; break;
 		case 0x94: /* TRYX metal bar / later vertical crusher */
@@ -863,7 +869,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_stax.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_ingame_brot.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

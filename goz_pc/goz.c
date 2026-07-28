@@ -608,6 +608,7 @@ void ai_platform_7a91(void); /* guest t$54 NYET dish platform @$7A91 → $1FE9 *
 void ai_barrier_7f6d(void); /* guest t$23/$24 STAX barriers @$7F6D/@$8030 */
 void ai_hold_89d2(void); /* guest t$22 end-gate scroll hold @$89D2 */
 void ai_mountain_8581(void); /* guest t$57 mountain solid — TRYX @$8581 / ZAXX @$78B7 */
+void ai_crystal_79de(void); /* guest t$58 BROT crystal barrier @$79DE → $1FE9 */
 void ai_floor_755d(void); /* guest t$29 EBYX/TRAX mid divider — @$755D / @$75A5 */
 void ai_bar_7c92(void); /* guest t$94 TRYX metal bar solid @$7C92 */
 void ai_scenery_7b72(void); /* guest t$6B ZORT green tower AI $7B72 */
@@ -638,8 +639,8 @@ void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
 void ai_tent_85(void); /* guest t$85 NEST floor tentacle @$75CE */
 void ai_fuzz_84(void); /* guest t$84 NEST bouncing fuzz ball @$781C */
 void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
-void ai_plant_76a8(void); /* guest t$61 YARB plant @$76A8 */
-void ai_omelet_7999(void); /* guest t$62 YARB omelet @$7999 */
+void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
+void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
 void ai_eye_8d8c(void); /* guest t$33 XTNT pulsing eye @$8D8C */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
@@ -2863,10 +2864,12 @@ void FUN_165f(void)
 		ai_coil_7fc6(); /* t$65 YARB coil */
 		break;
 	case 0x76a8:
-		ai_plant_76a8(); /* t$61 YARB plant stack */
+	case 0x8CD7:
+		ai_plant_76a8(); /* t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 		break;
 	case 0x7999:
-		ai_omelet_7999(); /* t$62 YARB omelet */
+	case 0x8F8C:
+		ai_omelet_7999(); /* t$62 omelet — YARB @$7999 / BROT @$8F8C */
 		break;
 	case 0x8a9e:
 		ai_dish_8a9e(); /* t$34 XTNT megaphone dish */
@@ -2908,6 +2911,9 @@ void FUN_165f(void)
 	case 0x8581:
 	case 0x78B7:
 		ai_mountain_8581(); /* t$57 mountain — TRYX @$8581 / ZAXX @$78B7 */
+		break;
+	case 0x79DE:
+		ai_crystal_79de(); /* t$58 BROT vertical crystal barrier */
 		break;
 	case 0x755D:
 	case 0x75A5:
@@ -3118,6 +3124,8 @@ void FUN_165f(void)
 				ai_hold_89d2();
 			else if(type_id == 0x57)
 				ai_mountain_8581();
+			else if(type_id == 0x58)
+				ai_crystal_79de();
 			else if(type_id == 0x29)
 				ai_floor_755d();
 			else if(type_id == 0x94)
@@ -7118,7 +7126,8 @@ void ai_bubble_7898(void)
 	FUN_1b02(dx);
 }
 
-/* t$53 init tables (guest $3309 / $32FF / $32F5; NERB overlay). */
+/* t$53 / t$58 init tables (guest $3309 / $32FF / $32F5; NERB/BROT overlay).
+ * At least 10 entries used (t$58 +$1F=$0A → idx 9 → +$1D=$93, vs=$0300). */
 static const byte s_shroom_0d[8] = {
 	0x34, 0x58, 0x6d, 0xb1, 0x00, 0x39, 0x72, 0xa1
 };
@@ -7132,7 +7141,7 @@ static const byte s_shroom_1d[8] = {
 static byte shroom_tab8(ushort base, byte i, const byte *fallback)
 {
 	byte v = g_ram[(ushort)(base + i)];
-	/* Cold dump / unloaded overlay: use baked guest bytes. */
+	/* Cold dump / unloaded overlay: use baked guest bytes (idx 0..7 only). */
 	if(g_ram[0x32f5] == 0 && g_ram[0x3309] == 0)
 		return fallback[i & 7];
 	return v;
@@ -8672,6 +8681,35 @@ void ai_mountain_8581(void)
 }
 
 /*
+ * ai_crystal_79de - guest t$58 @$79DE (BROT vertical crystal barrier).
+ * Looks mountain-like; indestructible solid via JMP $1FE9.
+ * +$1F==0: already sized — solid only.
+ * +$1F!=0: one-shot VSIZ/+ $1D from tables $3309/$32FF/$32F5 (same family
+ *   as NERB t$53; index 0..9+ used — e.g. +$1F=$0A → idx 9 → vs=$0300),
+ *   then clear +$1F. Bit7 set → RNG idx &7 instead of DEC.
+ * Cart @$F898; pair often same X, split Y (ceiling/floor pillars).
+ */
+void ai_crystal_79de(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte idx;
+	byte n;
+
+	n = obj[0x1f];
+	if(n != 0) {
+		if((signed char)n < 0)
+			idx = (byte)(FUN_1fa0() & 7);
+		else
+			idx = (byte)(n - 1);
+		obj[0x0d] = shroom_tab8(0x3309, idx, s_shroom_0d);
+		obj[0x0e] = shroom_tab8(0x32FF, idx, s_shroom_0e);
+		obj[0x1d] = shroom_tab8(0x32F5, idx, s_shroom_1d);
+		obj[0x1f] = 0;
+	}
+	FUN_1fe9();
+}
+
+/*
  * ai_bar_7c92 - guest t$94 @$7C92 (TRYX metal bar / later crushers).
  * +$23!=0: skip motion (TRYX stationary gap under t$29).
  * +$23==0: oscillate — DEC +$21; on underflow reload +$21←+$20, negate
@@ -9656,11 +9694,13 @@ void ai_station_774d(void)
 }
 
 /*
- * ai_plant_76a8 - guest t$61 @$76A8 (YARB plant).
+ * ai_plant_76a8 - guest t$61 (YARB @$76A8 / BROT @$8CD7).
  * +$20 bit7 clear: every other frame spawn stacked t$61 at (-5,-19) while
  * +$1F>0; child +$1F=parent-1, parent |=$80 done; child +$20=1 or 3.
  * +$20 bit7 set + bit0: once, spawn t$62 omelet at (-9,-7) unless bit1.
  * Stack builds upward from the base — missing AI left a lone bottom sprite.
+ * BROT loads the same cart body at a high overlay; mid-stage type slots may
+ * be empty until that bank is present (Gear ID view often misses them).
  */
 void ai_plant_76a8(void)
 {
@@ -9722,7 +9762,7 @@ static void omelet_wreck(void)
 }
 
 /*
- * ai_omelet_7999 - guest t$62 @$7999 (YARB green omelet).
+ * ai_omelet_7999 - guest t$62 (YARB @$7999 / BROT @$8F8C).
  * +$20==0 grow on plant (scale via +$21); laser kill +$30 → wreck.
  * At grow $10: spawn chase sibling (+$20=2), self → burst shell (+$20=1).
  * +$20==1: bump + laser → wreck (no score).
