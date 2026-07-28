@@ -654,6 +654,8 @@ void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_vmissile_7d45(void); /* guest t$60 NEXA/TRAX vertical missile */
 void ai_tank_77ba(void); /* guest t$4F TRAX floor tank @$77BA */
+void ai_howitzer_7829(void); /* guest t$51 EBYX tracked howitzer @$7829 */
+void ai_shell_7a03(void); /* guest t$50 EBYX arcing shell @$7A03 */
 void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
 void ai_fractal_7869(void); /* guest t$5A SEBB Game-of-Life boss @$7869 */
 void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
@@ -2720,6 +2722,12 @@ void FUN_165f(void)
 	case 0x77BA:
 		ai_tank_77ba(); /* t$4F TRAX floor tank */
 		break;
+	case 0x7829:
+		ai_howitzer_7829(); /* t$51 EBYX tracked howitzer */
+		break;
+	case 0x7A03:
+		ai_shell_7a03(); /* t$50 EBYX arcing shell */
+		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
 		break;
@@ -2969,6 +2977,10 @@ void FUN_165f(void)
 				ai_vmissile_7d45();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
+			else if(type_id == 0x51)
+				ai_howitzer_7829();
+			else if(type_id == 0x50)
+				ai_shell_7a03();
 			else if(type_id == 0x59)
 				ai_spinner_7909();
 			else if(type_id == 0x5a)
@@ -7633,6 +7645,86 @@ void ai_tank_77ba(void)
 	}
 
 	FUN_1fc9(0x59);
+	FUN_2289();
+}
+
+/*
+ * ai_howitzer_7829 - guest t$51 @$7829 (EBYX tracked howitzer).
+ * Once: +$1F=1, X=$FFEF (enter from left). Palette $1C55(4,6);
+ * X+=+$20 (stream sets +$20=$02). Two independent RNG<$0C fire rolls:
+ *   (1) FUN_1b42(t$50, $18, $F7) → child +$1F=1, SFX $04
+ *   (2) FUN_1b42(t$50, $F5, $FA) → +$1F stays 0, SFX $04
+ * Laser $1FFF: hit and $6A!=3 → score $53, $3031, $1F93; else bump.
+ */
+void ai_howitzer_7829(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[0x1f] == 0) {
+		obj[0x1f] = 1;
+		obj[7] = 0xef;
+		obj[8] = 0xff;
+	}
+
+	FUN_1c55(4, 6);
+	FUN_1b02(obj[0x20]);
+
+	if(FUN_1fa0() < 0x0c) {
+		if(FUN_1b42(0x50, 0x18, 0xf7) == 0) {
+			_DAT_00f6[0x1f] = 1;
+			(void)FUN_1cad(0x04);
+		}
+	}
+
+	if(FUN_1fa0() < 0x0c) {
+		if(FUN_1b42(0x50, 0xf5, 0xfa) == 0)
+			(void)FUN_1cad(0x04);
+	}
+
+	if(FUN_1fff() != 0) {
+		if(DAT_006a != 3) {
+			FUN_2269(0x53);
+			(void)FUN_3031();
+			FUN_1f93();
+			return;
+		}
+	}
+	FUN_2289();
+}
+
+/*
+ * ai_shell_7a03 - guest t$50 @$7A03 (EBYX howitzer shell).
+ * Motion by +$1F (set at spawn):
+ *   0: SPRIMAGE type_rec+$0169; X+5, Y-5
+ *   1: SPRIMAGE type_rec+$015F; X+10, Y-3
+ *  >=2: SPRIMAGE +$0169; X-5; Y +5 if VFLIP else Y-5
+ * Then $1FC9 #$05; JMP $2289. (Guest has no +accel gravity — lob is
+ * fixed-step; two spawn modes give the up-then-across look.)
+ */
+void ai_shell_7a03(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte mode = obj[0x1f];
+	byte dy;
+
+	if(mode == 0) {
+		FUN_276e(0x69, 1);
+		FUN_1b02(5);
+		FUN_1afe(0xfb);
+	} else if(mode == 1) {
+		FUN_276e(0x5f, 1);
+		FUN_1b02(0x0a);
+		FUN_1afe(0xfd);
+	} else {
+		FUN_276e(0x69, 1);
+		FUN_1b02(0xfb);
+		dy = 5;
+		if((obj[0] & 0x10) == 0)
+			dy = 0xfb;
+		FUN_1afe(dy);
+	}
+
+	FUN_1fc9(0x05);
 	FUN_2289();
 }
 
