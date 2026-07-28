@@ -270,8 +270,9 @@ static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 
 /*
  * Debug rect from SPRHSIZ/SPRVSIZ 8.8 ($0100 = scale 1.0).
- * ~8px per 1.0 unit; clamp so nothing exceeds 1/4 Lynx width (extents
- * were covering the whole dock screen).
+ * ~8px per 1.0 unit. Width capped so dock clutter stays readable; height
+ * uses the full Lynx FB so background tiles (huge VSIZ) stay tall strips
+ * instead of being squashed into squares.
  */
 static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
 {
@@ -280,6 +281,7 @@ static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
 	int w = (hs + 0x80) >> 8; /* round 8.8 -> int scale */
 	int h = (vs + 0x80) >> 8;
 	int max_w = LYNX_W / 4;
+	int max_h = LYNX_H;
 
 	if(w < 1)
 		w = 1;
@@ -289,8 +291,8 @@ static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
 	h *= 8;
 	if(w > max_w)
 		w = max_w;
-	if(h > max_w)
-		h = max_w;
+	if(h > max_h)
+		h = max_h;
 	r->x = sx - w / 2;
 	r->y = sy - h / 2;
 	r->w = w;
@@ -527,6 +529,13 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x6A: /* ZORT ground / grey strip */
 			cr = 140; cg = 140; cb = 150; break;
+		case 0x12: /* BOXX (and peers) tall BG tile strip */
+			cr = 90; cg = 90; cb = 110;
+			outline_only = 1;
+			dim_label = 1;
+			break;
+		case 0x77: /* BOXX destructible crate */
+			cr = 220; cg = 160; cb = 60; break;
 		case 0x6B: /* ZORT green tower (scenery) */
 			cr = 60; cg = 200; cb = 80; break;
 		case 0x6C: /* ZORT breakable (green chip / wreck) */
@@ -797,7 +806,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_trey.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_boxx.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
