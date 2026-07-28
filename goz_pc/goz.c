@@ -654,6 +654,7 @@ void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_vmissile_7d45(void); /* guest t$60 NEXA vertical missile @$7D45 */
 void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
+void ai_fractal_7869(void); /* guest t$5A SEBB Game-of-Life boss @$7869 */
 void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
 void ai_emitter_7ad8(void); /* guest t$1F SEBB beam emitter @$7AD8 */
 byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
@@ -2716,6 +2717,9 @@ void FUN_165f(void)
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
 		break;
+	case 0x7869:
+		ai_fractal_7869(); /* t$5A SEBB Game-of-Life boss */
+		break;
 	case 0x7C58:
 		ai_vbeam_7c58(); /* t$20 SEBB vertical beam */
 		break;
@@ -2959,6 +2963,8 @@ void FUN_165f(void)
 				ai_vmissile_7d45();
 			else if(type_id == 0x59)
 				ai_spinner_7909();
+			else if(type_id == 0x5a)
+				ai_fractal_7869();
 			else if(type_id == 0x20)
 				ai_vbeam_7c58();
 			else if(type_id == 0x1f)
@@ -7575,6 +7581,129 @@ void ai_vmissile_7d45(void)
 	FUN_1c55(4, 6);
 	FUN_2289();
 	FUN_1fc9(0x23);
+}
+
+/*
+ * ai_fractal_7869 - guest t$5A @$7869 (SEBB midway boss).
+ * Controller (+$1F!=0): park scroll $0A=5; 16×16 board at page
+ * ($36AD+1); first time seed 5 cells via +$24 lo; then Conway-like
+ * scan — neighbor sum 3, or 2+alive → FUN_347d(t$5A) child at grid
+ * xy (no motion). +$22 generation budget; extinct or exhausted →
+ * score $90, STZ $0A, free.
+ * Cell (+$1F==0): bump; $1FC9 #$40; after +$21&$08 gate mark board
+ * [+$20]=1 and free — appear/disappear in place (fractal grid).
+ */
+void ai_fractal_7869(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte *board;
+	byte *child;
+	byte d2, sum, n, lo, hi;
+	byte offs[8] = {0xef, 0xf0, 0xf1, 0xff, 0x01, 0x0f, 0x10, 0x11};
+	int i;
+
+	if(obj[0x1f] == 0) {
+		/* Ephemeral grid cell */
+		FUN_2289();
+		FUN_1fc9(0x40);
+		if((obj[0x21] & DAT_0008) != 0)
+			return;
+		g_ram[0xf6] = 0;
+		DAT_00f6 = 0;
+		hi = (byte)(g_ram[0x36ad] + 1);
+		g_ram[0xf7] = hi;
+		DAT_00f7 = (char)hi;
+		_DAT_00f6 = GUEST_PTR((ushort)((ushort)hi << 8));
+		_DAT_00f6[obj[0x20]] = 1;
+		FUN_35f7();
+		return;
+	}
+
+	/* Controller: optional multi-page clear when +$1F>1 (guest BNE) */
+	n = obj[0x1f];
+	g_ram[0x5d] = 0;
+	hi = (byte)(g_ram[0x36ad] + 1);
+	g_ram[0x5e] = hi;
+	obj[1] = (byte)(obj[1] | 4);
+	n = (byte)(n - 1);
+	if(n != 0) {
+		board = GUEST_PTR((ushort)((ushort)hi << 8));
+		for(i = 0; i < 0x100; i++)
+			board[i] = 0;
+		return;
+	}
+
+	DAT_000a = 5;
+	g_ram[0x0a] = 5;
+
+	if((obj[0x21] & DAT_0008) != 0)
+		return;
+
+	g_ram[0xd2] = 0;
+	g_ram[0xd3] = 0;
+
+	if((signed char)obj[0x23] >= 0) {
+		/* Seed pattern once; +$24 = board lo within page */
+		obj[0x23] = 0xff;
+		lo = obj[0x24];
+		board = GUEST_PTR((ushort)(lo | ((ushort)hi << 8)));
+		board[0x10] = 1;
+		board[0x00] = 1;
+		board[0x20] = 1;
+		board[0x01] = 1;
+		board[0x0f] = 1;
+		g_ram[0x5d] = 0;
+	}
+
+	board = GUEST_PTR((ushort)((ushort)hi << 8));
+	g_ram[0x5d] = 0;
+	g_ram[0x5e] = hi;
+
+	/* Full-page cellular scan */
+	do {
+		d2 = g_ram[0xd2];
+		sum = 0;
+		for(i = 0; i < 8; i++) {
+			sum = (byte)(sum + board[(byte)(d2 + offs[i])]);
+		}
+		if(sum == 3 || (sum == 2 && board[d2] != 0)) {
+			FUN_347d(0x5a);
+			if(DAT_00f7 != 0) {
+				child = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+				child[0x21] = obj[0x21];
+				child[0x20] = d2;
+				/* Y from low nibble: n*12 + $9D (16-bit) */
+				n = (byte)(d2 & 0x0f);
+				n = (byte)(n + n + n);
+				n = (byte)(n << 2);
+				{
+					ushort y = (ushort)(n + 0x9d);
+					child[9] = (byte)y;
+					child[10] = (byte)(y >> 8);
+				}
+				/* X from high nibble: n*10 */
+				n = (byte)((d2 >> 4) & 0x0f);
+				n = (byte)(n + n + n + n + n);
+				n = (byte)(n << 1);
+				child[7] = n;
+				child[8] = 0;
+				g_ram[0xd3] = 1;
+			}
+		}
+		d2 = (byte)(d2 + 1);
+		g_ram[0xd2] = d2;
+	} while(d2 != 0);
+
+	n = (byte)(obj[0x22] - 1);
+	if(n != 0) {
+		obj[0x22] = n;
+		if(g_ram[0xd3] != 0)
+			return;
+	}
+	FUN_2269(0x90);
+	DAT_000a = 0;
+	g_ram[0x0a] = 0;
+	FUN_35f7();
 }
 
 /*

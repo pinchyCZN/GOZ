@@ -543,6 +543,8 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 140; cb = 80; break;
 		case 0x59: /* SEBB vertical spinner */
 			cr = 255; cg = 100; cb = 200; break;
+		case 0x5A: /* SEBB Game-of-Life boss cell */
+			cr = 255; cg = 220; cb = 40; break;
 		case 0x20: /* SEBB thin vertical beam */
 			cr = 255; cg = 60; cb = 60; break;
 		case 0x1F: /* SEBB beam emitter */
