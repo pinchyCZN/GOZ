@@ -818,18 +818,22 @@ void main_loop_frame(void)
 	/* Dock: X>=$8C sets $85/$1C; finish guest $0F53 epilogue + load. */
 	goz_dock_exit_to_stage();
 
-	/* Guest $052B..$0544 — $13 fade (portal touch sets $13=$12, $1B=1) */
+	/* Guest $052B..$0544 — $13 fade: JSR $0954 / $0DE7 / $07C3.
+	 * Ending: $AD bit5 ($20) → $0DE7 $0F3C then load_stage($05).
+	 * Host: portal with $1B and no bit5 still uses FUN_0f53 dock-stay
+	 * (avoids nested $0DE7 LAB_0E3F under SDL).
+	 */
 	if(DAT_0013 != 0) {
 		if((byte)DAT_0013 == 0x10)
 			FUN_0968(0);
 		DAT_0013 = (char)(DAT_0013 - 1);
 		if(DAT_0013 == 0) {
 			FUN_0954();
-			if(DAT_001b != 0) {
+			if(DAT_001b != 0 && (DAT_00ad & 0x20) == 0 &&
+				(g_ram[0xad] & 0x20) == 0) {
 				/*
-				 * Portal (t$09): guest JSR $0DE7 nests dock $85-wait.
-				 * Host: FUN_0f53 dock-stay. $2F already from sign+$20;
-				 * $0D79 copies it to $87 for fly-out.
+				 * Portal (t$09) without $AD bit5: dock-stay; fly-out via
+				 * goz_dock_exit_to_stage when X>=$8C.
 				 */
 				byte dest = DAT_002f;
 				FUN_0f53();
@@ -843,6 +847,7 @@ void main_loop_frame(void)
 				DAT_001b = 0;
 				DAT_0013 = 0;
 			} else {
+				/* Death / ending ($AD bit5) / clear-$1B: guest $0DE7+$07C3 */
 				FUN_0de7();
 				load_stage();
 			}
@@ -1332,14 +1337,36 @@ void load_stage(void)
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
 	/*
-	 * Guest STZ $06..$2C. Mirror C shadows so frame-end goz_sync_to_ram
-	 * cannot restore a stale $0E=1 (script $FF) and block a real reload.
+	 * Guest STZ $06..$2C is one ZP image. Host keeps C shadows for several
+	 * of those bytes — must clear them too or sync_to_ram restores stale
+	 * values after this fill (seen: $0A=7 from t$96 parks FUN_1766 forever
+	 * via bit0, so stage $05 script never spawns ending objects).
 	 */
+	DAT_0008 = 0;
+	DAT_000a = 0;
+	DAT_000b = 0;
 	DAT_000e = 0;
 	DAT_0010 = 0;
+	DAT_0011 = 0;
+	DAT_0012 = 0;
 	DAT_0013 = 0;
+	DAT_0014 = 0;
 	DAT_001b = 0;
 	DAT_001c = 0;
+	DAT_001e = 0;
+	DAT_001f = 0;
+	DAT_0020 = 0;
+	DAT_0021 = 0;
+	DAT_0022 = 0;
+	DAT_0023 = 0;
+	DAT_0028 = 0;
+	g_ram[0x08] = 0;
+	g_ram[0x0a] = 0;
+	g_ram[0x0b] = 0;
+	g_ram[0x0e] = 0;
+	g_ram[0x10] = 0;
+	g_ram[0x13] = 0;
+	g_ram[0x1b] = 0;
 	DAT_00e6 = 1;
 	DAT_00e7 = 1;
 	DAT_0043 = 1;
@@ -1838,9 +1865,15 @@ void FUN_0de7(void)
 {
 	byte bVar1;
 	char cVar2;
+	byte ad;
 
 	DAT_00b0 = DAT_00af;
 	DAT_0083 = 0;
+	/* Ending bit5 lives in $AD — keep C shadow and RAM aligned. */
+	ad = (byte)(DAT_00ad | g_ram[0xad]);
+	DAT_00ad = ad;
+	g_ram[0xad] = ad;
+
 	if((4 < DAT_002f) && (DAT_002f != 4)) {
 		FUN_225e(5);
 		DAT_00df = 0;
@@ -1866,7 +1899,11 @@ void FUN_0de7(void)
 		g_ram[(ushort)(byte)(cVar2 + 0x7c)] = g_ram[(ushort)(byte)(cVar2 + 0x74)];
 		cVar2 = cVar2 + -1;
 	} while(-1 < cVar2);
-	if((DAT_00ad & 0x20) == 0) {
+	/* Re-read after dock load_stage (does not clear $AD). */
+	ad = (byte)(DAT_00ad | g_ram[0xad]);
+	DAT_00ad = ad;
+	g_ram[0xad] = ad;
+	if((ad & 0x20) == 0) {
 LAB_0e3f:
 		FUN_0f9d();
 		if(DAT_0088 != 0) {
@@ -9684,16 +9721,35 @@ void FUN_2269(byte param_1)
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
+/*
+ * FUN_2326 - guest $2326. Lock player: $1B=1, player +$1F=1, SKIP on
+ * player and parts ($54 tip / $56 shield / $52 nose). Uses ZP $3F, not $F6.
+ */
 void FUN_2326(void)
 
 {
+	ushort pl = (ushort)CONCAT11((byte)DAT_0040, DAT_003f);
+	byte *player;
+
 	DAT_001b = 1;
-	g_ram[(ushort)(_DAT_003f + 0x1f)] = 1;
-	g_ram[(ushort)(_DAT_003f + 1)] = g_ram[(ushort)(_DAT_003f + 1)] | 4;
-	g_ram[(ushort)(DAT_0054 + 1)] = g_ram[(ushort)(DAT_0054 + 1)] | 4;
-	g_ram[(ushort)(DAT_0056 + 1)] = g_ram[(ushort)(DAT_0056 + 1)] | 4;
-	g_ram[(ushort)(DAT_0052 + 1)] = g_ram[(ushort)(DAT_0052 + 1)] | 4;
-	return;
+	g_ram[0x1b] = 1;
+
+	if(pl >= GOZ_POOL_BASE && pl < GOZ_POOL_END) {
+		player = GUEST_PTR(pl);
+		player[0x1f] = 1;
+		player[1] = (byte)(player[1] | 4);
+		_DAT_003f = player;
+	}
+
+	if(DAT_0054 >= GOZ_POOL_BASE && DAT_0054 < GOZ_POOL_END)
+		g_ram[(ushort)(DAT_0054 + 1)] =
+			(byte)(g_ram[(ushort)(DAT_0054 + 1)] | 4);
+	if(DAT_0056 >= GOZ_POOL_BASE && DAT_0056 < GOZ_POOL_END)
+		g_ram[(ushort)(DAT_0056 + 1)] =
+			(byte)(g_ram[(ushort)(DAT_0056 + 1)] | 4);
+	if(DAT_0052 >= GOZ_POOL_BASE && DAT_0052 < GOZ_POOL_END)
+		g_ram[(ushort)(DAT_0052 + 1)] =
+			(byte)(g_ram[(ushort)(DAT_0052 + 1)] | 4);
 }
 
 
@@ -13921,6 +13977,7 @@ void goz_sync_from_ram(void)
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
 	DAT_009a = (char)g_ram[0x9a];
+	DAT_00ad = g_ram[0xad];
 	DAT_00ae = g_ram[0xae];
 	DAT_00be = g_ram[0xbe];
 	DAT_0093 = g_ram[0x93];
@@ -13958,7 +14015,8 @@ void goz_sync_from_ram(void)
 	DAT_006b = g_ram[0x6b];
 
 	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
-	_DAT_003f = _DAT_00f6;
+	/* Guest $3F/$40 is the player — never alias to $F6 (last child). */
+	_DAT_003f = GUEST_PTR(CONCAT11((byte)DAT_0040, DAT_003f));
 	DAT_004c = g_ram[0x4c];
 	DAT_004d = (char)g_ram[0x4d];
 	_DAT_004c = GUEST_PTR(CONCAT11(DAT_004d, DAT_004c));
@@ -14000,6 +14058,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x8b] = (byte)DAT_008b;
 	g_ram[0x9a] = (byte)DAT_009a;
 	g_ram[0xa3] = DAT_00a3;
+	g_ram[0xad] = DAT_00ad;
 	g_ram[0xae] = (byte)DAT_00ae;
 	g_ram[0xbe] = DAT_00be;
 	g_ram[0x93] = (byte)DAT_0093;
