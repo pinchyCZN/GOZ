@@ -518,6 +518,7 @@ byte FUN_0bdb(byte param_1, undefined1 param_2);
 void FUN_0c4b(void);
 void FUN_0d6c(void);
 static void goz_host_finish_dock_exit_wait(void);
+static void goz_host_enter_dock_from_portal(void);
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -795,8 +796,9 @@ static byte goz_next_playable_stage(byte cur)
  *   else INC $10 / JSR $0954 / STZ $10 / DEC $82 / BMI $0DC2
  *        else $2F=$84 / $0F53 / $07C3 / STZ $13
  * Guest $0F53 nests wait-for-$85 then epilogue+$07C3. Host cannot nest
- * that under SDL — FUN_0f53 enters dock and returns with $62=1; fly-out
- * is goz_dock_exit_to_stage() (same epilogue + load_stage($87)).
+ * that under SDL — portal uses goz_host_enter_dock_from_portal (upper
+ * bay); $10/lives uses FUN_0f53 (tube). Fly-out is goz_dock_exit_to_stage()
+ * (same epilogue + load_stage($87)).
  * Script $FF sets $0E=1 and $10=$13 — stop stream and start that coda.
  */
 void main_loop_tick(void);
@@ -819,9 +821,12 @@ void main_loop_frame(void)
 	goz_dock_exit_to_stage();
 
 	/* Guest $052B..$0544 — $13 fade: JSR $0954 / $0DE7 / $07C3.
-	 * Ending: $AD bit5 ($20) → $0DE7 $0F3C then load_stage($05).
-	 * Host: portal with $1B and no bit5 still uses FUN_0f53 dock-stay
-	 * (avoids nested $0DE7 LAB_0E3F under SDL).
+	 * Portal (t$09): $1B=1, no $AD bit5 → $0DE7 dock stay (upper bay
+	 * clamps from $0D79). Ending bit5 → $0DE7 $0F3C then load_stage.
+	 * Host cannot nest $0DE7 LAB_0E3F under SDL — portal uses
+	 * goz_host_enter_dock_from_portal (upper stay); fly-out via
+	 * goz_dock_exit_to_stage when X>=$8C. FUN_0f53 is the $10/lives
+	 * tube path only, not portal.
 	 */
 	if(DAT_0013 != 0) {
 		if((byte)DAT_0013 == 0x10)
@@ -832,11 +837,11 @@ void main_loop_frame(void)
 			if(DAT_001b != 0 && (DAT_00ad & 0x20) == 0 &&
 				(g_ram[0xad] & 0x20) == 0) {
 				/*
-				 * Portal (t$09) without $AD bit5: dock-stay; fly-out via
-				 * goz_dock_exit_to_stage when X>=$8C.
+				 * Portal (t$09): upper-bay dock stay (guest $0DE7), not
+				 * FUN_0f53 tube. Fly-out via goz_dock_exit_to_stage.
 				 */
 				byte dest = DAT_002f;
-				FUN_0f53();
+				goz_host_enter_dock_from_portal();
 				if(DAT_0087 == 0 && dest == 0) {
 					byte n = goz_next_playable_stage((byte)DAT_0084);
 					DAT_0087 = n;
@@ -1783,6 +1788,85 @@ static void goz_host_finish_dock_exit_wait(void)
 	DAT_001c = 1;
 	g_ram[0x85] = 1;
 	g_ram[0x1c] = 1;
+}
+
+/*
+ * goz_host_enter_dock_from_portal - host stand-in for guest portal fade
+ * → $0DE7 dock stay (not FUN_0f53).
+ *
+ * Guest $052B: $0954 / $0DE7 / $07C3. $0DE7 calls $0D79 (upper clamps
+ * $89=$C0/$8A=$75/$8B=$1C) then nests LAB_0E3F until $85 fly-out.
+ * FUN_0f53 is only the $10/lives path: it switches to tube clamps via
+ * $0D6C and was wrongly used for portal — ship snapped into the lower
+ * tube. Host: run $0D79 entry, keep upper clamps, return $62=1 so
+ * main_loop can fly the bay; goz_dock_exit_to_stage on X>=$8C.
+ * dump_after_boss_dock: $89/$8A/$8B = C0/75/1C, player Y~$B1.
+ */
+static void goz_host_enter_dock_from_portal(void)
+{
+	ushort pl;
+	char cVar2;
+	byte ad;
+
+	DAT_00b0 = DAT_00af;
+	DAT_0083 = 0;
+	ad = (byte)(DAT_00ad | g_ram[0xad]);
+	DAT_00ad = ad;
+	g_ram[0xad] = ad;
+
+	FUN_0d79();
+
+	/* Keep C + RAM clamps on upper bay (sync_from_ram can otherwise
+	 * restore a prior tube $89/$8A/$8B from g_ram). */
+	DAT_0089 = 0xc0;
+	DAT_008a = 0x75;
+	DAT_008b = 0x1c;
+	g_ram[0x89] = 0xc0;
+	g_ram[0x8a] = 0x75;
+	g_ram[0x8b] = 0x1c;
+
+	/* Guest $0E17: AD bit6 → find next t$01 and FUN_362a (add-on handoff). */
+	if((DAT_00ad & 0x40) != 0) {
+		DAT_003d = CONCAT11(DAT_0040, DAT_003f);
+		FUN_23ba(1);
+		FUN_362a();
+	}
+	cVar2 = 3;
+	do {
+		g_ram[(ushort)(byte)(cVar2 + 0x7c)] = g_ram[(ushort)(byte)(cVar2 + 0x74)];
+		cVar2 = cVar2 + -1;
+	} while(-1 < cVar2);
+
+	/* Upper bay stay — do NOT FUN_0d6c / do NOT set $15 (elevator arm). */
+	DAT_0015 = 0;
+	DAT_0085 = 0;
+	DAT_001c = 0;
+	DAT_000e = 0;
+	DAT_0010 = 0;
+	DAT_009a = 0;
+	DAT_0014 = 0;
+	DAT_0067 = 0;
+	DAT_0062 = 1;
+	DAT_0068 = (byte)((DAT_fcb0 ^ 0xFF) & 3);
+	g_ram[0x15] = 0;
+	g_ram[0x62] = 1;
+	g_ram[0x85] = 0;
+	g_ram[0x1c] = 0;
+	g_ram[0x0e] = 0;
+	g_ram[0x10] = 0;
+	g_ram[0x14] = 0;
+	g_ram[0x68] = DAT_0068;
+
+	pl = goz_find_player();
+	if(pl != 0) {
+		DAT_003f = (byte)pl;
+		DAT_0040 = (byte)(pl >> 8);
+		DAT_003d = pl;
+		g_ram[0x3f] = DAT_003f;
+		g_ram[0x40] = DAT_0040;
+		_DAT_003f = GUEST_PTR(pl);
+		g_ram[(ushort)(pl + 0x1f)] = 0;
+	}
 }
 
 
@@ -13821,9 +13905,10 @@ int goz_load_rom(const char *path)
 
 
 /*
- * goz_dock_exit_to_stage - host stand-in for guest FUN_0f53 $85-wait wake.
+ * goz_dock_exit_to_stage - host stand-in for guest dock $85-wait wake.
  *
- * After portal/death, FUN_0f53 leaves $62=1 in dock (no nested wait).
+ * Portal: goz_host_enter_dock_from_portal leaves $62=1 in upper bay
+ * (guest $0DE7 LAB_0E3F). Lives/$10: FUN_0f53 leaves $62=1 in tube.
  * When player_dock_clamps sets $85/$1C (X>=$8C), run guest epilogue
  * ($2F/$84←$87, $62=0) + load_stage. Skips nested FUN_0f94 settle.
  * Guest: $0F3C..$0F52 then caller JSR $07C3.

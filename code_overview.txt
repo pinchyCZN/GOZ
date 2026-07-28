@@ -1500,6 +1500,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   coda, not rich gate AI. load_stage mirrors STZ $06..$2C into C
   DAT_000e/$10/$13/$1B/$1C so sync_to_ram cannot restore $0E=1.
 
+2026-07 portal upper bay vs tube (fixed):
+  Guest fade $052B always JSR $0DE7 (upper clamps $0D79 C0/75/1C), never
+  $0F53. $0F53 is $10/lives only and JMP $0F16 → $0D6C tube E6/D4/39.
+  Host had routed portal ($1B, no AD bit5) to FUN_0f53 → ship snapped into
+  lower tube. Fix: goz_host_enter_dock_from_portal ($0D79 stay, no $0D6C);
+  FUN_0f53 remains tube path. dump_after_boss_dock confirms upper C0/75/1C.
+
 2026-07 dock log gap + next-stage heuristic:
   PC compare log only snapped while $2F=$04, so dock ($2F=0) never
   appeared — last snap was mid $10 coda ($0E=1 $10=09) still on BASE.
