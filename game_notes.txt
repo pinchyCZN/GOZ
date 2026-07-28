@@ -145,8 +145,8 @@ Index  Password  Table bytes   Notes
  21    STYX      67 98         dump_ingame_styx.bin — drip rock t$82 / acid t$83
  22    NEST      32 67         dump_ingame_nest.bin — tent t$85 / fuzz t$84
  23    NEXA      32 80         dump_ingame_nexa.bin — vert missile t$60
- 24    ZEBA      A2 10
- 25    SEBB      62 11
+ 24    ZEBA      A2 10         done
+ 25    SEBB      62 11         dump_ingame_sebb.bin — spinner t$59
  26    ROXY      54 89
  27    SZZZ      6A AA
  28    TRAX      75 08
@@ -429,6 +429,14 @@ NEXA  idx 23         dump_ingame_nexa.bin / dump_nexa.bin
                              +$1F>=0 (down); up uses same sprite unflipped;
                              $1C55(4,6); bump; $1FC9 #$23.
   t$5F / t$77                Reloc @$7C8E / @$7683 — already wired.
+
+SEBB  idx 25         dump_ingame_sebb.bin / dump_sebb.bin
+  t$59  vertical spinner     AI $7909 — +$1F signed Y step; bounce via
+                             peer t$59 ahead/behind ($23BA/$23D4) when
+                             Y within ~6px ($117F); miss clears +$1F.
+                             4-frame spin $3397/$339B→$2772; HP +$20;
+                             laser dmg $0A (1 if $6A==2; skip if $6A==4);
+                             kill → $60+$3031+$1F93. Solid $2289.
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;

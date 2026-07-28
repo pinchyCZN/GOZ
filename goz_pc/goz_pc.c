@@ -537,6 +537,8 @@ static void draw_live_object_rects(void)
 			cr = 100; cg = 140; cb = 255; break;
 		case 0x60: /* NEXA vertical missile */
 			cr = 255; cg = 140; cb = 80; break;
+		case 0x59: /* SEBB vertical spinner */
+			cr = 255; cg = 100; cb = 200; break;
 		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
 		case 0x68: /* YARB/NEST twin eyes */
@@ -826,7 +828,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_nexa.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_sebb.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

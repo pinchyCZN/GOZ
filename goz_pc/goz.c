@@ -653,6 +653,8 @@ void ai_wasp_3d(void); /* guest t$3D STAR wasp (cart file $3E) */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_vmissile_7d45(void); /* guest t$60 NEXA vertical missile @$7D45 */
+void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
+byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
@@ -2255,7 +2257,34 @@ byte FUN_1156(void)
 	return bVar1 ^ 0xff | DAT_0046;
 }
 
+/*
+ * FUN_117f - guest $117F. Compare Y of ($3D) vs ($F6).
+ * Returns 1=SEC if |dY| < 6 (hi==0 && lo<6, or hi==$FF && lo>=$FA),
+ * else 0=CLC. Used by t$59 to bounce off peer/path markers.
+ */
+// FUN_117f
+byte FUN_117f(void)
+{
+	byte *cur = GUEST_PTR(DAT_003d);
+	byte *peer = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	ushort diff;
+	byte hi;
 
+	diff = (ushort)((cur[9] | ((ushort)cur[10] << 8)) -
+			(peer[9] | ((ushort)peer[10] << 8)));
+	DAT_0046 = (byte)diff;
+	hi = (byte)(diff >> 8);
+	if(hi == 0) {
+		if(DAT_0046 >= 6)
+			return 0;
+		return 1;
+	}
+	if(hi != 0xff)
+		return 0;
+	if(DAT_0046 < 0xfa)
+		return 0;
+	return 1;
+}
 
 /*
  * FUN_11a3 - load object extents from ($41) into $E8..$EB and clip to
@@ -2682,6 +2711,9 @@ void FUN_165f(void)
 	case 0x7D45:
 		ai_vmissile_7d45(); /* t$60 NEXA vertical missile */
 		break;
+	case 0x7909:
+		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
+		break;
 	case 0x8B3B:
 	case 0x8E64:
 		ai_blast_8b3b(); /* t$63 blast — BASE @$8B3B / XTNT @$8E64 */
@@ -2917,6 +2949,8 @@ void FUN_165f(void)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
 			else if(type_id == 0x60)
 				ai_vmissile_7d45();
+			else if(type_id == 0x59)
+				ai_spinner_7909();
 			else if(type_id == 0x66)
 				ai_hostile_7716(); /* cart-reloc; BASE @$7716 / RAZE @$7591 */
 			else if(type_id == 0x36)
@@ -7519,6 +7553,69 @@ void ai_vmissile_7d45(void)
 	FUN_1c55(4, 6);
 	FUN_2289();
 	FUN_1fc9(0x23);
+}
+
+/*
+ * ai_spinner_7909 - guest t$59 @$7909 (SEBB spinning vertical path).
+ * +$1F = signed Y step. While non-zero: find peer t$59 ahead ($23BA) and
+ * behind ($23D4); if missing, STZ +$1F (path end / lone). If found and
+ * Y within ~6px ($117F), negate +$1F. Then $1AFE(+$1F).
+ * Spin: ($08>>1) [& inverted if +$1F<0] &3 → $3397/$339B → $2772.
+ * Occasional X+1 when ($0A&4)==0 and ($08&1). HP +$20; laser $1FFF:
+ * dmg $0A (or 1 if $6A==2; none if $6A==4), $3058; <0 → score $60,
+ * $3031, $1F93. Always $2289 bump.
+ */
+void ai_spinner_7909(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte frame;
+	byte dmg;
+	signed char hp;
+
+	if(obj[0x1f] != 0) {
+		if(FUN_23ba(0x59) != 0) {
+			obj[0x1f] = 0;
+		} else {
+			if(FUN_117f() != 0)
+				obj[0x1f] = (byte)(-(signed char)obj[0x1f]);
+			if(FUN_23d4(0x59) != 0) {
+				obj[0x1f] = 0;
+			} else {
+				if(FUN_117f() != 0)
+					obj[0x1f] = (byte)(-(signed char)obj[0x1f]);
+				FUN_1afe(obj[0x1f]);
+			}
+		}
+	}
+
+	frame = (byte)(DAT_0008 >> 1);
+	if((signed char)obj[0x1f] < 0)
+		frame ^= 0xff;
+	frame &= 3;
+	g_ram[0x48] = g_ram[(ushort)(0x3397 + frame)];
+	g_ram[0x49] = g_ram[(ushort)(0x339b + frame)];
+	FUN_2772();
+
+	if((DAT_000a & 4) == 0 && (DAT_0008 & 1) != 0)
+		FUN_1b02(1);
+
+	if(FUN_1fff() != 0) {
+		dmg = 0x0a;
+		if(DAT_006a != 4) {
+			if(DAT_006a == 2)
+				dmg = 1;
+			(void)FUN_3058();
+			hp = (signed char)(obj[0x20] - dmg);
+			obj[0x20] = (byte)hp;
+			if(hp < 0) {
+				FUN_2269(0x60);
+				(void)FUN_3031();
+				FUN_1f93();
+				return;
+			}
+		}
+	}
+	FUN_2289();
 }
 
 /*
