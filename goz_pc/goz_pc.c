@@ -569,6 +569,30 @@ static void draw_live_object_rects(void)
 			cr = 220; cg = 180; cb = 100; break;
 		case 0x96: /* final twin-brain boss */
 			cr = 255; cg = 60; cb = 120; break;
+		case 0x27: /* ending ship rear half */
+			cr = 180; cg = 200; cb = 220; break;
+		case 0x28: /* ending welcome-home text */
+			cr = 255; cg = 255; cb = 180; break;
+		case 0x49: /* ending blue lake */
+			cr = 40; cg = 100; cb = 220;
+			outline_only = 1;
+			break;
+		case 0x78: /* ending lake scenery */
+		case 0x7A:
+			cr = 60; cg = 140; cb = 80;
+			outline_only = 1;
+			break;
+		case 0x79: /* ending rising planet */
+			cr = 200; cg = 120; cb = 255; break;
+		case 0x7B: /* ending lake sparkle */
+			cr = 180; cg = 255; cb = 255; break;
+		case 0x7E: /* ending fireworks */
+			cr = 255; cg = 160; cb = 40; break;
+		case 0x80: /* ending portal color panel */
+			cr = 120; cg = 80; cb = 255; break;
+		case 0x81: /* ending sun quadrant */
+			cr = 255; cg = 200; cb = 40; break;
+		case 0x9D: /* ending ambient/music stub */
 		case 0x9A: /* BOTZ ambient/music stub */
 			cr = 80; cg = 80; cb = 100;
 			outline_only = 1;
@@ -898,10 +922,10 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_zeta.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_final_boss.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_ending.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

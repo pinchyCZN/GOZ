@@ -653,6 +653,14 @@ void ai_botz_91(void); /* guest t$91 BOTZ probe head @$763C */
 void ai_botz_92(void); /* guest t$92 BOTZ probe body @$7824 */
 void ai_botz_93(void); /* guest t$93 BOTZ probe arm @$7A86 */
 void ai_final_96(void); /* guest t$96 final twin-brain boss @$7508 */
+void ai_ending_27(void); /* guest t$27 ending ship half @$760A */
+void ai_ending_28(void); /* guest t$28 welcome-home text (cart-loaded) */
+void ai_ending_79(void); /* guest t$79 rising planet @$82A7 */
+void ai_ending_7b(void); /* guest t$7B lake sparkle @$8228 */
+void ai_ending_7e(void); /* guest t$7E fireworks (cart-loaded) */
+void ai_ending_80(void); /* guest t$80 portal color panel @$7DF5 */
+void ai_ending_81(void); /* guest t$81 sun quadrant @$83AF */
+void ai_ending_9d(void); /* guest t$9D ending ambient @$7A60 -> $3286 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2806,6 +2814,24 @@ void FUN_165f(void)
 	case 0x7508:
 		ai_final_96(); /* t$96 final twin-brain boss */
 		break;
+	case 0x760A:
+		ai_ending_27(); /* t$27 ending ship half */
+		break;
+	case 0x82A7:
+		ai_ending_79(); /* t$79 rising planet */
+		break;
+	case 0x8228:
+		ai_ending_7b(); /* t$7B lake sparkle */
+		break;
+	case 0x7DF5:
+		ai_ending_80(); /* t$80 portal color panel */
+		break;
+	case 0x83AF:
+		ai_ending_81(); /* t$81 sun quadrant */
+		break;
+	case 0x7A60:
+		ai_ending_9d(); /* t$9D ending ambient -> $3286 */
+		break;
 	case 0x7DB2:
 		ai_hostile_7716(); /* t$66 BOTZ reloc of solo ship */
 		break;
@@ -3123,6 +3149,22 @@ void FUN_165f(void)
 				ai_botz_93();
 			else if(type_id == 0x96)
 				ai_final_96();
+			else if(type_id == 0x27)
+				ai_ending_27();
+			else if(type_id == 0x28)
+				ai_ending_28(); /* cart-loaded; AI PC varies */
+			else if(type_id == 0x79)
+				ai_ending_79();
+			else if(type_id == 0x7b)
+				ai_ending_7b();
+			else if(type_id == 0x7e)
+				ai_ending_7e(); /* cart-loaded; AI PC varies */
+			else if(type_id == 0x80)
+				ai_ending_80();
+			else if(type_id == 0x81)
+				ai_ending_81();
+			else if(type_id == 0x9d)
+				ai_ending_9d();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -11101,6 +11143,405 @@ void ai_final_96(void)
 }
 
 /*
+ * goz_3128 - guest $3128. A → HSIZ/VSIZ words as (A<<4) at +$0B/+0D.
+ */
+static void goz_3128(byte a)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort w = (ushort)((ushort)a << 4);
+
+	obj[0x0b] = (byte)w;
+	obj[0x0c] = (byte)(w >> 8);
+	obj[0x0d] = (byte)w;
+	obj[0x0e] = (byte)(w >> 8);
+}
+
+/*
+ * goz_31fc - guest $31FC. INC +Y & $0F; HSIZ/VSIZ lo from $3213/$321B.
+ */
+static void goz_31fc(byte y_off)
+{
+	static const byte tab_hsiz[16] = {
+		0x00, 0x0a, 0x0f, 0x1e, 0x32, 0x46, 0x5a, 0x64,
+		0x64, 0x5a, 0x46, 0x32, 0x1e, 0x0f, 0x0a, 0x00
+	};
+	static const byte tab_vsiz[16] = {
+		0x64, 0x5a, 0x46, 0x32, 0x1e, 0x0f, 0x0a, 0x00,
+		0x00, 0x0a, 0x0f, 0x1e, 0x32, 0x46, 0x5a, 0x64
+	};
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n = (byte)((obj[y_off] + 1) & 0x0f);
+
+	obj[y_off] = n;
+	obj[0x0b] = tab_hsiz[n];
+	obj[0x0d] = tab_vsiz[n];
+}
+
+/*
+ * goz_3182 - guest $3182. Walk from player to t$49 lake, spawn t$7B after
+ * it; copy xy, set child +$1F=A and +$0F=Y; place Y between lake and $CF.
+ */
+static void goz_3182(byte a_e3, byte y_e4)
+{
+	byte *obj;
+	byte *child;
+	ushort saved;
+	ushort y;
+	ushort mid;
+	byte i;
+
+	g_ram[0xe3] = a_e3;
+	g_ram[0xe4] = y_e4;
+	saved = DAT_003d;
+	DAT_003d = (ushort)CONCAT11((byte)DAT_0040, DAT_003f);
+	g_ram[0x3d] = (byte)DAT_003d;
+	g_ram[0x3e] = (byte)(DAT_003d >> 8);
+
+	for(i = 0; i < 0x40; i++) {
+		obj = GUEST_PTR(DAT_003d);
+		if(obj[2] == 0x49)
+			break;
+		FUN_366b();
+	}
+	if(GUEST_PTR(DAT_003d)[2] != 0x49) {
+		DAT_003d = saved;
+		g_ram[0x3d] = (byte)saved;
+		g_ram[0x3e] = (byte)(saved >> 8);
+		return;
+	}
+
+	FUN_3420(0x7b);
+	if(DAT_00f7 == 0 || a_e3 == 0) {
+		if(DAT_00f7 != 0) {
+			child = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+			child[9] = 0xf7;
+		}
+		DAT_003d = saved;
+		g_ram[0x3d] = (byte)saved;
+		g_ram[0x3e] = (byte)(saved >> 8);
+		return;
+	}
+
+	DAT_003d = saved;
+	g_ram[0x3d] = (byte)saved;
+	g_ram[0x3e] = (byte)(saved >> 8);
+	_DAT_00f6 = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	FUN_1bad();
+	child = _DAT_00f6;
+	child[0x1f] = a_e3;
+
+	obj = GUEST_PTR(DAT_003d);
+	y = (ushort)(obj[9] | ((ushort)obj[10] << 8));
+	/* guest: $CF - Y, ASR, + $CF → child Y (floor dy to 5 if neg) */
+	{
+		int dy = (int)0xcf - (int)y;
+
+		if(dy < 0)
+			dy = 5;
+		mid = (ushort)(0xcf + (dy >> 1));
+		child[9] = (byte)mid;
+		child[10] = (byte)(mid >> 8);
+	}
+	child[0x0f] = y_e4;
+}
+
+/*
+ * ai_ending_27 - guest t$27 @$760A (ending ship rear half).
+ * First frame: $1D, FUN_2326, $0A=$07. Shrink H/VSIZ + path @$0C until
+ * +$20 arms coda: welcome t$28 at +$21=$1E, fireworks t$7E while >=$3C.
+ */
+void ai_ending_27(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	if(DAT_001d == 0) {
+		DAT_001d = 1;
+		g_ram[0x1d] = 1;
+		FUN_2326();
+		DAT_000a = 7;
+		g_ram[0x0a] = 7;
+	}
+	FUN_1c55(4, 6);
+
+	if(obj[0x20] != 0) {
+		/* guest $75B4 */
+		if(DAT_009b != 0) {
+			FUN_35f7();
+			return;
+		}
+		n = (byte)(obj[0x21] + 1);
+		obj[0x21] = n;
+		if(n == 0x1e) {
+			(void)goz_32b6(0x28);
+			return;
+		}
+		if(n < 0x3c)
+			return;
+		if(FUN_1fa0() >= 0x19)
+			return;
+		if(goz_32b6(0x7e) != 0)
+			return;
+		_DAT_00f6[0x21] = (byte)((FUN_1fa0() & 3) ^ 0xff);
+		_DAT_00f6[0x20] = (byte)((FUN_1fa0() & 3) - 2);
+		_DAT_00f6[0x0f] = (byte)(FUN_1fa0() & 0x0f);
+		_DAT_00f6[0x22] = (byte)((FUN_1fa0() & 0x0f) + 0x1e);
+		return;
+	}
+
+	g_ram[0x7c] = 0;
+	g_ram[0x7d] = 0;
+	g_ram[0x7e] = 0;
+	g_ram[0x7f] = 0;
+	DAT_007c = 0;
+
+	n = (byte)(obj[0x0b] - 1);
+	obj[0x0b] = n;
+	obj[0x0d] = n;
+	if(n != 0) {
+		FUN_262f(0x0c);
+		return;
+	}
+	if((obj[0] & 0x20) != 0)
+		FUN_35f7();
+	else
+		obj[0x20] = 1;
+}
+
+/*
+ * ai_ending_28 - guest t$28 (welcome-home text; cart-loaded).
+ * Pen cycle +$1F breathe; even frames spawn sparkles and rise Y-1.
+ */
+void ai_ending_28(void)
+{
+	FUN_1c55(1, 3);
+	goz_31fc(0x1f);
+	if((DAT_0008 & 1) != 0)
+		return;
+	goz_3182(0x0a, 6);
+	FUN_1afe(0xff);
+}
+
+/*
+ * ai_ending_79 - guest t$79 @$82A7 (planet rising in sky).
+ * Every 8 frames Y-1; X+12 then X-12 (net 0) with pen pulse.
+ */
+void ai_ending_79(void)
+{
+	if((DAT_0008 & 7) == 0)
+		FUN_1afe(0xff);
+	FUN_1b02(0x0c);
+	goz_3182(0x11, 0x0f);
+	FUN_1b02(0xf4);
+}
+
+/*
+ * ai_ending_7b - guest t$7B @$8228 (lake sparkle).
+ * +$1F countdown wander via $246A/$2472; at 0 re-roll X/Y in lake band.
+ */
+void ai_ending_7b(void)
+{
+	static const char tab_dx[8] = { 0, 2, 3, 2, 0, -2, -3, -2 };
+	static const char tab_dy[8] = { -3, -2, 0, 2, 3, 2, 0, -2 };
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte idx;
+	byte base;
+	byte r;
+
+	n = obj[0x1f];
+	if(n != 0) {
+		n = (byte)(n - 1);
+		if(n == 0) {
+			FUN_35f7();
+			return;
+		}
+		obj[0x1f] = n;
+		idx = (byte)(FUN_1fa0() & 7);
+		FUN_1b02((byte)(tab_dx[idx] << 1));
+		FUN_1afe((byte)tab_dy[idx]);
+		/* CLC; SBC #$CF; BCC free — leave lake */
+		if(obj[9] < 0xcf) {
+			FUN_35f7();
+			return;
+		}
+		base = (byte)(obj[9] - 0xcf);
+	} else {
+		if((FUN_1fa0() & 1) != 0)
+			return;
+		obj[7] = (byte)((FUN_1faf() & 0x7f) + 0x10);
+		do {
+			base = (byte)(FUN_1fa0() & 0x3f);
+		} while(base >= 0x31);
+		obj[9] = (byte)(base + 0xcf);
+		obj[10] = 0;
+	}
+	/* guest $827B: HSIZ = (base<<1) + (rand&$1F)+$0A */
+	r = (byte)((FUN_1faf() & 0x1f) + 0x0a);
+	obj[0x0b] = (byte)((base << 1) + r);
+}
+
+/*
+ * ai_ending_7e - guest t$7E (fireworks; cart-loaded).
+ * Drift by +$20/+21; grow H/VSIZ; spray sparkles; free at +$1F>=$32.
+ */
+void ai_ending_7e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	ushort hs;
+
+	FUN_1c55(1, 3);
+	obj[0] = (byte)((obj[0] & 0xcf) | (FUN_1fa0() & 0x30));
+	n = (byte)(obj[0x1f] + 1);
+	obj[0x1f] = n;
+	if(n < 0x0a) {
+		FUN_1b02(obj[0x20]);
+		FUN_1afe(obj[0x21]);
+		return;
+	}
+	if(n == 0x0a) {
+		FUN_2762(0x0f);
+		goz_1cc2();
+	}
+	if(n < 0x14) {
+		hs = (ushort)(obj[0x0b] | ((ushort)obj[0x0c] << 8));
+		hs = (ushort)(hs + obj[0x22]);
+		obj[0x0b] = (byte)hs;
+		obj[0x0c] = (byte)(hs >> 8);
+		obj[0x0d] = (byte)hs;
+		obj[0x0e] = (byte)(hs >> 8);
+		goz_3182(0x0f, 6);
+		goz_3182(0x0f, 6);
+		goz_3182(0x0f, 6);
+		goz_3182(0x0f, 6);
+		return;
+	}
+	if(n >= 0x32) {
+		FUN_35f7();
+		return;
+	}
+	if(FUN_1fa0() < 0x1e)
+		obj[0x0f] = 0;
+	hs = (ushort)(obj[0x0d] | ((ushort)obj[0x0e] << 8));
+	hs = (ushort)(hs + 0x0a);
+	obj[0x0d] = (byte)hs;
+	obj[0x0e] = (byte)(hs >> 8);
+	FUN_1afe(1);
+}
+
+/*
+ * ai_ending_80 - guest t$80 @$7DF5 (portal color panel).
+ * +$20 countdown: pal_up, free at 0; below $28 mask pen. Else grow +$1F
+ * scale via $3128 and dual pal shimmer.
+ */
+void ai_ending_80(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	n = obj[0x20];
+	if(n != 0) {
+		n = (byte)(n - 1);
+		obj[0x20] = n;
+		if(n == 0) {
+			FUN_35f7();
+			return;
+		}
+		if(n < 0x28 && (DAT_0008 & 7) == 0)
+			obj[0x11] = (byte)(obj[0x11] & 0x0f);
+		FUN_1c37(4, 7);
+		return;
+	}
+
+	if(DAT_001d == 0) {
+		DAT_001d = 1;
+		g_ram[0x1d] = 1;
+		FUN_2326();
+		DAT_000a = 7;
+		g_ram[0x0a] = 7;
+		(void)FUN_1cad(0x0c);
+	}
+	FUN_1c55(4, 7);
+	FUN_1c37(0x0d, 0x0f);
+	n = (byte)(obj[0x1f] + 2);
+	obj[0x1f] = n;
+	goz_3128(n);
+}
+
+/*
+ * ai_ending_81 - guest t$81 @$83AF (giant sun quadrant).
+ * +$1F ramp to $3C, then rise; +$20 coda sprays sparkles / sets $9B.
+ */
+void ai_ending_81(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte i;
+
+	n = obj[0x1f];
+	if(n != 0x3c) {
+		if((DAT_0008 & 7) == 0)
+			obj[0x1f] = (byte)(n + 1);
+		return;
+	}
+	n = obj[0x20];
+	if(n == 0) {
+		if((DAT_0008 & 7) == 0)
+			FUN_1afe(0xff);
+		return;
+	}
+	if(n != 2) {
+		obj[0x20] = 2;
+		FUN_0968(9);
+		DAT_009b = 0;
+		g_ram[0x9b] = 0;
+		return;
+	}
+	for(i = 0; i < 10; i++)
+		goz_3182(0x14, 6);
+	if((DAT_0008 & 7) != 0) {
+		DAT_009b = 0;
+		g_ram[0x9b] = 0;
+		return;
+	}
+	goz_3182(0, 6);
+	FUN_1afe(0xff);
+	if((DAT_0008 & 0x1f) == 0) {
+		DAT_009b = 1;
+		g_ram[0x9b] = 1;
+		return;
+	}
+	DAT_009b = 0;
+	g_ram[0x9b] = 0;
+}
+
+/*
+ * ai_ending_9d - guest t$9D @$7A60. LDA #$0D / LDY #$40 / JMP $3286.
+ * Music/ambient arm — audio $3A71 still open; park X=$28.
+ */
+void ai_ending_9d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	obj[7] = 0x28;
+	/* Guest $3286: one-shot FUN_2762($D0)+$3A71 when $DE==0 && $0D==0. */
+	if(g_ram[0xde] != 0) {
+		if(g_ram[0x0d] != 0) {
+			g_ram[0x0d] = 0;
+			FUN_3b16();
+		}
+		return;
+	}
+	if(g_ram[0x0d] != 0)
+		return;
+	g_ram[0x0d] = 1;
+	FUN_2762(0x0d);
+	/* $3A71 audio start — Phase 0 stub */
+	g_ram[0xfd18] = 0x40;
+}
+
+/*
  * ai_coil_7fc6 - guest t$65 @$7FC6 (YARB spinning coil).
  * If $0A: X-2. Path @$0C drives coil open/spin ($6E → +$1F). X-1.
  * +$1F==5 (tight): $1FFF ignored, JMP $2314 contact shove — invulnerable.
@@ -11825,16 +12266,50 @@ static void player_dock_clamps_747c(void)
 }
 
 /*
+ * Guest $1FEF — lock player pen/hitbox words (ending / +$1F freeze).
+ * Keeps blank SPRIMAGE $14D8 from being replaced by tilt mode words.
+ */
+static void player_lock_sprite_1fef(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	obj[0x15] = 0xc0;
+	obj[0x16] = 0;
+	obj[0x10] = 0;
+}
+
+/*
  * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
  * Mode word +5/+6 from $B1; camera+$21AA inside FUN_2dc1.
  * Guest tails JMP $2D7E to glue t$02/$03/$04 to the ship (exhaust box).
  * Shield/laser logic: part AIs $71B3 / $738A.
+ *
+ * Ending dump: player +$1F=1 and SPRIMAGE=$14D8 (blank). Guest branches
+ * @$740E → $73E8 (no FUN_2dc1 / no tilt art) — ship stays invisible and
+ * uncontrollable. PC stub previously ignored +$1F and restored ship art.
  */
 void ai_player_7402(void)
 {
+	byte *obj = GUEST_PTR(DAT_003d);
+
 	DAT_0065 = (char)(DAT_0065 + 1); /* INC $65 - skip cull when set */
+
+	/* Guest $7404: +$20 != 0 → X-1 only */
+	if(obj[0x20] != 0) {
+		FUN_1b02(0xff);
+		return;
+	}
+	/* Guest $740A: +$1F != 0 → $73E8 ending/death lock */
+	if(obj[0x1f] != 0) {
+		if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
+			FUN_1b02(1);
+		player_lock_sprite_1fef();
+		player_attach_parts_2d7e();
+		return;
+	}
+
 	/* Same gate as update_objects' -1 scroll: net 0 for player */
 	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
 		FUN_1b02(1);
