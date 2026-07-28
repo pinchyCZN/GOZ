@@ -567,6 +567,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x6A: /* ZORT ground / grey strip */
 			cr = 140; cg = 140; cb = 150; break;
+		case 0x57: /* TRYX/ZAXX mountain solid */
+			cr = 120; cg = 100; cb = 70; break;
+		case 0x29: /* EBYX/TRAX mid-screen floor divider */
+			cr = 160; cg = 160; cb = 180; break;
 		case 0x12: /* BOXX (and peers) tall BG tile strip */
 			cr = 90; cg = 90; cb = 110;
 			outline_only = 1;

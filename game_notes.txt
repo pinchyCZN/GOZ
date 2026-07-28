@@ -150,9 +150,9 @@ Index  Password  Table bytes   Notes
  26    ROXY      54 89         done all rocks
  27    SZZZ      6A AA         done weapon hunter pickup
  28    TRAX      75 08         dump_ingame_trax.bin — tank t$4F
- 29    EBYX      21 98
- 30    TRYX      75 98
- 31    RATT      50 77
+ 29    EBYX      21 98         done
+ 30    TRYX      75 98         done
+ 31    RATT      50 77         done
  32    ZAXX      A0 88
  33    SNEX      63 28
  34    TERA      72 50

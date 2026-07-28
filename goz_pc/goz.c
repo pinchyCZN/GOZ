@@ -604,6 +604,8 @@ void FUN_1fe9(void); /* guest $1FE9: FUN_1fff then player-bump (no RNG gate) */
 void ai_missile_794e(void); /* guest t$2B ZORT missile AI $794E */
 void ai_shooter_79b9(void); /* guest t$2C ZORT shooter AI $79B9 */
 void ai_solid_7ac6(void); /* guest t$6A ZORT ground/dome AI $7AC6 */
+void ai_mountain_8581(void); /* guest t$57 mountain solid — TRYX @$8581 / ZAXX @$78B7 */
+void ai_floor_755d(void); /* guest t$29 EBYX/TRAX mid divider — @$755D / @$75A5 */
 void ai_scenery_7b72(void); /* guest t$6B ZORT green tower AI $7B72 */
 void ai_break_7c71(void); /* guest t$6C ZORT breakable AI $7C71 */
 void ai_break_7fec(void); /* guest t$6F ZORT cone AI $7FEC */
@@ -2885,6 +2887,14 @@ void FUN_165f(void)
 	case 0x7AC6:
 		ai_solid_7ac6(); /* t$6A ground / grey dome */
 		break;
+	case 0x8581:
+	case 0x78B7:
+		ai_mountain_8581(); /* t$57 mountain — TRYX @$8581 / ZAXX @$78B7 */
+		break;
+	case 0x755D:
+	case 0x75A5:
+		ai_floor_755d(); /* t$29 mid divider — EBYX @$755D / TRAX @$75A5 */
+		break;
 	case 0x7B72:
 		ai_scenery_7b72(); /* t$6B green tower (scroll-cancel) */
 		break;
@@ -3075,6 +3085,10 @@ void FUN_165f(void)
 				ai_shooter_79b9();
 			else if(type_id == 0x6a)
 				ai_solid_7ac6();
+			else if(type_id == 0x57)
+				ai_mountain_8581();
+			else if(type_id == 0x29)
+				ai_floor_755d();
 			else if(type_id == 0x6b)
 				ai_scenery_7b72();
 			else if(type_id == 0x6c)
@@ -8421,6 +8435,26 @@ void FUN_1fe9(void)
 }
 
 /*
+ * ai_floor_755d - guest t$29 (EBYX @$755D / TRAX @$75A5).
+ * Mid-screen path divider. Palette $1C55(5,7). If +$1F!=0: inert RTS.
+ * Else: $2294 x3 (no RNG gate — stacks knock/$67 to kill in one touch)
+ * then JMP $1FE9. Explains retail "no bounce, instant death" into the
+ * floor strip. Cart body identical; AI PC relocates per stage.
+ */
+void ai_floor_755d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_1c55(5, 7);
+	if(obj[0x1f] != 0)
+		return;
+	(void)goz_player_bump_2294();
+	(void)goz_player_bump_2294();
+	(void)goz_player_bump_2294();
+	FUN_1fe9();
+}
+
+/*
  * ai_missile_794e - guest t$2B @$794E (ZORT missile from t$2C).
  * FUN_1FC9 #$05; bump; Y += +$20; X -= 3; age +$21; free at $40;
  * every 16 frames FUN_314B trail spawn (another $2B at X-4).
@@ -8476,6 +8510,18 @@ void ai_shooter_79b9(void)
  */
 void ai_solid_7ac6(void)
 {
+	FUN_1fe9();
+}
+
+/*
+ * ai_mountain_8581 - guest t$57 (TRYX @$8581 / ZAXX @$78B7).
+ * goz_1710(#$AF) left-cull; JMP $1FE9 — laser probe + player bump $2294.
+ * Not breakable (no score/explode); blocks ship with godmode OFF.
+ * Cart body identical across stages; only AI PC relocates.
+ */
+void ai_mountain_8581(void)
+{
+	goz_1710(0xaf);
 	FUN_1fe9();
 }
 
