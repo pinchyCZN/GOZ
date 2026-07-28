@@ -649,6 +649,9 @@ void ai_near_88(void); /* guest t$88 NEAR heart blood drop @$7CB3 */
 void ai_near_89(void); /* guest t$89 NEAR giant teeth @$83B8 */
 void ai_near_8a(void); /* guest t$8A NEAR sliding claw @$8669 */
 void ai_near_90(void); /* guest t$90 NEAR jaw body @$8815 */
+void ai_botz_91(void); /* guest t$91 BOTZ probe head @$763C */
+void ai_botz_92(void); /* guest t$92 BOTZ probe body @$7824 */
+void ai_botz_93(void); /* guest t$93 BOTZ probe arm @$7A86 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2790,6 +2793,18 @@ void FUN_165f(void)
 	case 0x8815:
 		ai_near_90(); /* t$90 NEAR jaw body */
 		break;
+	case 0x763C:
+		ai_botz_91(); /* t$91 BOTZ probe head */
+		break;
+	case 0x7824:
+		ai_botz_92(); /* t$92 BOTZ probe body */
+		break;
+	case 0x7A86:
+		ai_botz_93(); /* t$93 BOTZ probe arm */
+		break;
+	case 0x7DB2:
+		ai_hostile_7716(); /* t$66 BOTZ reloc of solo ship */
+		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
 		break;
@@ -3096,6 +3111,12 @@ void FUN_165f(void)
 				ai_near_8a();
 			else if(type_id == 0x90)
 				ai_near_90();
+			else if(type_id == 0x91)
+				ai_botz_91();
+			else if(type_id == 0x92)
+				ai_botz_92();
+			else if(type_id == 0x93)
+				ai_botz_93();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -6903,6 +6924,100 @@ static void goz_2442(void)
 }
 
 /*
+ * goz_2458 - guest $2458. Octant aim then single LUT step ($246A/$2472).
+ */
+static void goz_2458(void)
+{
+	static const byte s_dx[8] = {
+		0x00, 0x02, 0x03, 0x02, 0x00, 0xfe, 0xfd, 0xfe
+	};
+	static const byte s_dy[8] = {
+		0xfd, 0xfe, 0x00, 0x02, 0x03, 0x02, 0x00, 0xfe
+	};
+	byte dir;
+
+	(void)goz_24a8();
+	dir = (byte)(g_ram[0xc4] & 7);
+	FUN_1b02(s_dx[dir]);
+	FUN_1afe(s_dy[dir]);
+}
+
+/*
+ * goz_2411 / goz_240c - guest $2411 / $240C.
+ * Forward list walk from ($F6) / from ($3D) next: match type $BF,
+ * skip only t$07 FX. Returns 0=CLC found, 1=SEC miss.
+ */
+static byte goz_2411(void)
+{
+	ushort cur;
+	byte t;
+
+	for(;;) {
+		if(DAT_00f7 == 0)
+			return 1;
+		cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		if(cur == 0)
+			return 1;
+		_DAT_00f6 = GUEST_PTR(cur);
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		t = g_ram[(ushort)(cur + 2)];
+		if(t == DAT_00bf)
+			return 0;
+		if(t != 0x07)
+			return 1;
+		if(FUN_23a1() != 0)
+			return 1;
+	}
+}
+
+static byte goz_240c(byte type)
+{
+	DAT_00bf = type;
+	g_ram[0xbf] = type;
+	FUN_2385();
+	_DAT_00f6 = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	return goz_2411();
+}
+
+/* Guest $22E8 — kill player (grab/off-screen): $67=$10=2, SKIP, $1B=1. */
+static void goz_22e8(void)
+{
+	ushort pl = (ushort)CONCAT11((byte)DAT_0040, DAT_003f);
+
+	DAT_0067 = 2;
+	g_ram[0x67] = 2;
+	DAT_0010 = 2;
+	g_ram[0x10] = 2;
+	if(pl >= GOZ_POOL_BASE && pl < GOZ_POOL_END) {
+		g_ram[(ushort)(pl + 0x1f)] = 1;
+		g_ram[(ushort)(pl + 1)] = (byte)(g_ram[(ushort)(pl + 1)] | 4);
+	}
+	DAT_001b = 1;
+	g_ram[0x1b] = 1;
+}
+
+/*
+ * goz_32b6 - guest $32B6. Spawn type A inserted before player ($3F as $3D),
+ * then restore $3D and FUN_1bad (parent xy → child). 0=CLC ok, 1=SEC fail.
+ */
+static byte goz_32b6(byte type)
+{
+	ushort saved = DAT_003d;
+
+	DAT_003d = (ushort)CONCAT11((byte)DAT_0040, DAT_003f);
+	FUN_347d(type);
+	DAT_003d = saved;
+	if(DAT_00f7 == 0)
+		return 1;
+	_DAT_00f6 = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+	FUN_1bad();
+	return 0;
+}
+
+/*
  * goz_242a - guest $242A. Temporarily ($3F)=($F6), JSR $2442 (chase
  * toward F6 as if it were the player), restore $3F.
  */
@@ -10634,6 +10749,204 @@ void ai_near_90(void)
 	}
 	(void)FUN_1fff();
 	FUN_2289();
+}
+
+/*
+ * ai_botz_91 - guest t$91 @$763C (BOTZ probe droid head).
+ * Palette; open/close cycle via tmpl+$17 → +$1D/+21. When $1B==0 (not
+ * grabbed): small hitbox laser → find t$92, DEC head HP +$20; at 0 mark
+ * body +$1F=1, score $90, explode, $1F93. Chip: score $20 + $3058.
+ * Then fat hitbox laser (discard) + bump; restore extents #$13.
+ */
+void ai_botz_91(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte v;
+
+	FUN_1c55(4, 6);
+	goz_284c(0x0f);
+	FUN_2762(0x17);
+
+	n = (byte)(obj[0x1f] + 1);
+	obj[0x1f] = n;
+	v = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) + n)];
+	if(v == 0xff) {
+		obj[0x1f] = 0;
+		v = 0;
+	}
+	obj[0x1d] = v;
+	obj[0x21] = v;
+
+	if(DAT_001b == 0) {
+		if(FUN_1fff() != 0) {
+			if(goz_240c(0x92) == 0) {
+				n = (byte)(obj[0x20] - 1);
+				obj[0x20] = n;
+				if(n == 0) {
+					_DAT_00f6[0x1f] = 1;
+					FUN_2269(0x90);
+					(void)FUN_3031();
+					FUN_1f93();
+					return;
+				}
+				FUN_2269(0x20);
+				(void)FUN_3058();
+			}
+		}
+	}
+
+	goz_284c(0x0b);
+	(void)FUN_1fff();
+	FUN_2289();
+	goz_284c(0x13);
+}
+
+/*
+ * ai_botz_92 - guest t$92 @$7824 (BOTZ probe droid body).
+ * +$1F!=0 (head dead): mark both t$93 +$23, score, explode, $1F93.
+ * Else retreat if grabbed / $1B|$0F; chase+grab on touch (needs both
+ * arms). Snap head to body (−head+$21 Y); place arms; laser + bump.
+ */
+void ai_botz_92(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte *pl;
+	ushort pl_addr;
+	byte yoff;
+	int do_sync = 1;
+
+	FUN_1c55(4, 6);
+
+	if((DAT_0008 & 0x0f) == 0)
+		obj[0x0f] = (byte)(obj[0x0f] ^ 0x0c);
+
+	if(obj[0x1f] != 0) {
+		if(goz_240c(0x93) == 0) {
+			_DAT_00f6[0x23] = 1;
+			if(FUN_23a1() == 0 && goz_2411() == 0)
+				_DAT_00f6[0x23] = 1;
+		}
+		FUN_2269(0x90);
+		(void)FUN_3058();
+		FUN_1afe(0x0f);
+		(void)FUN_3058();
+		FUN_1afe(0xf1);
+		FUN_1f93();
+		return;
+	}
+
+	if(obj[0x22] != 0) {
+		FUN_1b02(0xff);
+		if((char)obj[8] < 0 && obj[7] < 0xe0)
+			goz_22e8();
+	} else if(DAT_001b != 0 || g_ram[0x0f] != 0) {
+		FUN_1b02(0xff);
+	} else {
+		if(obj[7] < 0x8c)
+			FUN_1b02(1);
+		if((DAT_0008 & 1) == 0) {
+			FUN_1afe(0x21);
+			goz_2458();
+			goz_284c(0x11);
+			if(FUN_2349() != 0) {
+				/* Grab requires arm1 + arm2; else skip to extents. */
+				if(goz_240c(0x93) != 0) {
+					do_sync = 0;
+				} else {
+					_DAT_00f6[0x22] = 1;
+					if(FUN_23a1() != 0 || goz_2411() != 0) {
+						do_sync = 0;
+					} else {
+						_DAT_00f6[0x22] = 1;
+						obj[0x22] = 1;
+						pl_addr = (ushort)CONCAT11((byte)DAT_0040,
+							DAT_003f);
+						if(pl_addr >= GOZ_POOL_BASE &&
+							pl_addr < GOZ_POOL_END) {
+							pl = GUEST_PTR(pl_addr);
+							pl[0x1f] = 1;
+							pl[1] = (byte)(pl[1] | 4);
+						}
+						if(goz_32b6(1) == 0) {
+							(void)FUN_1cad(6);
+							_DAT_00f6[0x20] = 1;
+							if(pl_addr >= GOZ_POOL_BASE &&
+								pl_addr < GOZ_POOL_END) {
+								pl = GUEST_PTR(pl_addr);
+								_DAT_00f6[5] = pl[5];
+								_DAT_00f6[6] = pl[6];
+							}
+							FUN_1b1d(0xf7);
+							FUN_2326();
+						}
+						FUN_1afe(0xdf);
+					}
+				}
+			} else {
+				FUN_1afe(0xdf);
+			}
+		}
+	}
+
+	if(do_sync) {
+		if(FUN_23ee(0x91) == 0) {
+			yoff = _DAT_00f6[0x21];
+			FUN_1bad();
+			FUN_1b19((byte)(-(int)yoff));
+		}
+
+		goz_284c(0x09);
+		(void)FUN_1fff();
+		FUN_2289();
+
+		if(goz_240c(0x93) == 0) {
+			FUN_1bad();
+			FUN_1b19(0x0c);
+			FUN_1b1d(0xfa);
+			if(goz_240c(0x93) == 0) {
+				if(FUN_23a1() == 0 && goz_2411() == 0) {
+					FUN_1bad();
+					FUN_1b19(0x0c);
+					FUN_1b1d(0x06);
+				}
+			}
+		}
+	}
+	goz_284c(0x0d);
+}
+
+/*
+ * ai_botz_93 - guest t$93 @$7A86 (BOTZ probe arm).
+ * +$23: die $1F93. +$22 (grab): fixed sprimage. Else aim $24A8 and
+ * pick arm-pose word from tmpl+$0C (HFLIP adds 8 to octant index).
+ */
+void ai_botz_93(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte idx;
+	byte lo;
+	byte hi;
+
+	if(obj[0x23] != 0) {
+		FUN_1f93();
+		return;
+	}
+	if(obj[0x22] != 0) {
+		FUN_276e(0x11, 0x03);
+		return;
+	}
+
+	(void)goz_24a8();
+	idx = g_ram[0xc4];
+	g_ram[0x46] = idx;
+	if((obj[0] & 0x20) != 0)
+		idx = (byte)(idx | 8);
+	idx = (byte)(idx << 1);
+	FUN_2762(0x0c);
+	lo = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) + idx)];
+	hi = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) + idx + 1)];
+	FUN_276e(lo, hi);
 }
 
 /*
