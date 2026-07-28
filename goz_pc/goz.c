@@ -629,6 +629,8 @@ void ai_drip_rock_7876(void); /* guest t$82 STYX drip rock @$7876 */
 void ai_acid_782d(void); /* guest t$83 STYX acid drop @$782D */
 void ai_bee_7b56(void); /* guest t$2E ROXX bee @$7B56 */
 void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
+void ai_tent_85(void); /* guest t$85 NEST floor tentacle @$75CE */
+void ai_fuzz_84(void); /* guest t$84 NEST bouncing fuzz ball @$781C */
 void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
 void ai_plant_76a8(void); /* guest t$61 YARB plant @$76A8 */
 void ai_omelet_7999(void); /* guest t$62 YARB omelet @$7999 */
@@ -2772,7 +2774,17 @@ void FUN_165f(void)
 		ai_bee_7b56(); /* t$2E ROXX bee swarm */
 		break;
 	case 0x89d4:
-		ai_eyes_89d4(); /* t$68 YARB twin eyes + tube */
+	case 0x78D8:
+		ai_eyes_89d4(); /* t$68 YARB/NEST twin eyes (NEST reloc @$78D8) */
+		break;
+	case 0x75CE:
+		ai_tent_85(); /* t$85 NEST floor tentacle */
+		break;
+	case 0x781C:
+		ai_fuzz_84(); /* t$84 NEST fuzz ball */
+		break;
+	case 0x7ACA:
+		ai_blast_8b3b(); /* t$63 NEST reloc */
 		break;
 	case 0x7fc6:
 		ai_coil_7fc6(); /* t$65 YARB coil */
@@ -2916,7 +2928,11 @@ void FUN_165f(void)
 			else if(type_id == 0x2e)
 				ai_bee_7b56(); /* ROXX bee; AI @$7B56 */
 			else if(type_id == 0x68)
-				ai_eyes_89d4(); /* YARB twin eyes; AI @$89D4 */
+				ai_eyes_89d4(); /* YARB/NEST twin eyes */
+			else if(type_id == 0x85)
+				ai_tent_85();
+			else if(type_id == 0x84)
+				ai_fuzz_84();
 			else if(type_id == 0x65)
 				ai_coil_7fc6(); /* YARB coil; AI @$7FC6 */
 			else if(type_id == 0x61)
@@ -9121,6 +9137,57 @@ void ai_eyes_89d4(void)
 	FUN_1b02(0xfb);
 	FUN_1fc9(0x40);
 	FUN_2289();
+}
+
+/*
+ * ai_tent_85 - guest t$85 @$75CE (NEST floor tentacle).
+ * Indestructible: bump + $1FFF (no kill). Occasional HFLIP when
+ * rng < +$1F. Proximity: widen extents via $284C #$14, $2349 touch →
+ * $2193 knock, then restore #$10. Balls (t$84) are level-placed near
+ * it (finite set; no runtime respawn in this AI).
+ */
+void ai_tent_85(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte hit;
+
+	if(FUN_1fa0() < obj[0x1f])
+		obj[0] = (byte)(obj[0] ^ 0x20);
+
+	FUN_2289();
+	(void)FUN_1fff();
+
+	goz_284c(0x14);
+	hit = FUN_2349();
+	goz_284c(0x10);
+	if(hit != 0)
+		FUN_2193();
+}
+
+/*
+ * ai_fuzz_84 - guest t$84 @$781C (NEST bouncing blue fuzz).
+ * VFLIP from +$23 sign; $288F(+$1F) gravity bounce (return ignored —
+ * guest BEQ *+0). Bump; laser kill unless $6A==2: score $20 + $3058 +
+ * $1F93. Finite population from stage data.
+ */
+void ai_fuzz_84(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if((char)obj[0x23] < 0)
+		obj[0] = (byte)(obj[0] & 0xef);
+	else
+		obj[0] = (byte)(obj[0] | 0x10);
+
+	(void)FUN_288f(obj[0x1f]);
+	FUN_2289();
+	if(FUN_1fff() == 0)
+		return;
+	if(DAT_006a == 2)
+		return;
+	FUN_2269(0x20);
+	(void)FUN_3058();
+	FUN_1f93();
 }
 
 /*

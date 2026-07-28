@@ -537,6 +537,12 @@ static void draw_live_object_rects(void)
 			cr = 100; cg = 140; cb = 255; break;
 		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
+		case 0x68: /* YARB/NEST twin eyes */
+			cr = 255; cg = 255; cb = 120; break;
+		case 0x85: /* NEST floor tentacle */
+			cr = 200; cg = 80; cb = 160; break;
+		case 0x84: /* NEST bouncing fuzz */
+			cr = 100; cg = 180; cb = 255; break;
 		case 0x63: /* fast R→L blast / meteor */
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x6A: /* ZORT ground / grey strip */
@@ -818,7 +824,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_styx.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_nest.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
