@@ -533,8 +533,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 80; cb = 60; break;
 		case 0x2D: /* BASE sine-chain */
 			cr = 120; cg = 255; cb = 80; break;
-		case 0x5F: /* BASE stream hostile */
+		case 0x5F: /* BASE/NEXA stream missile */
 			cr = 100; cg = 140; cb = 255; break;
+		case 0x60: /* NEXA vertical missile */
+			cr = 255; cg = 140; cb = 80; break;
 		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
 		case 0x68: /* YARB/NEST twin eyes */
@@ -552,7 +554,7 @@ static void draw_live_object_rects(void)
 			outline_only = 1;
 			dim_label = 1;
 			break;
-		case 0x77: /* BOXX destructible crate */
+		case 0x77: /* BOXX/NEXA destructible crate */
 			cr = 220; cg = 160; cb = 60; break;
 		case 0x6B: /* ZORT green tower (scenery) */
 			cr = 60; cg = 200; cb = 80; break;
@@ -824,7 +826,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_nest.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_nexa.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

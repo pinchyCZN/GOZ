@@ -144,7 +144,7 @@ Index  Password  Table bytes   Notes
  20    STAB      67 01         dump_ingame_stab.bin — urchin t$40 / spike t$3F
  21    STYX      67 98         dump_ingame_styx.bin — drip rock t$82 / acid t$83
  22    NEST      32 67         dump_ingame_nest.bin — tent t$85 / fuzz t$84
- 23    NEXA      32 80         dump only so far (see PC status)
+ 23    NEXA      32 80         dump_ingame_nexa.bin — vert missile t$60
  24    ZEBA      A2 10
  25    SEBB      62 11
  26    ROXY      54 89
@@ -424,6 +424,12 @@ NEST  idx 22         dump_ingame_nest.bin / dump_nest.bin
                              unless $6A==2. Finite stage-placed set.
   t$68 / t$63                Reloc @$78D8 / @$7ACA — already wired.
 
+NEXA  idx 23         dump_ingame_nexa.bin / dump_nexa.bin
+  t$60  vertical missile     AI $7D45 — Y-only $1AFE(+$1F); VFLIP when
+                             +$1F>=0 (down); up uses same sprite unflipped;
+                             $1C55(4,6); bump; $1FC9 #$23.
+  t$5F / t$77                Reloc @$7C8E / @$7683 — already wired.
+
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
                              every 16 frames FUN_1b42($2B,0,0)
@@ -448,9 +454,6 @@ ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
                              $1FE9
   t$72  column pipe          AI $84ED → $279A (same as $6E)
   t$73/$74  lethal pipes     JMP $1FE9
-
-NEXA  idx 23         dump_level_nexa.bin
-  Snapshot on disk; no unique boss AI wired yet beyond shared systems.
 
 Still open: most other password rows — expect new type IDs + unwired
 FUN_165f vectors when those dumps are taken.
