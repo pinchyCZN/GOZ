@@ -606,6 +606,7 @@ void ai_scenery_7b72(void); /* guest t$6B ZORT green tower AI $7B72 */
 void ai_break_7c71(void); /* guest t$6C ZORT breakable AI $7C71 */
 void ai_break_7fec(void); /* guest t$6F ZORT cone AI $7FEC */
 void ai_break_81f7(void); /* guest t$71 ZORT dome AI $81F7 */
+void ai_box_7771(void); /* guest t$77 BOXX destructible crate AI $7771 */
 void ai_column_7f96(void); /* guest t$6E ZORT column/flame AI $7F96 */
 void ai_pipe_1fe9(void); /* guest t$72/$73/$74 JMP $279A/$1FE9 */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
@@ -2803,6 +2804,9 @@ void FUN_165f(void)
 	case 0x81F7:
 		ai_break_81f7(); /* t$71 dome */
 		break;
+	case 0x7771:
+		ai_box_7771(); /* t$77 BOXX crate */
+		break;
 	case 0x7F96:
 		/*
 		 * Address collision: ZORT t$6E column AI @$7F96, but NERB
@@ -2955,6 +2959,8 @@ void FUN_165f(void)
 				ai_break_7fec();
 			else if(type_id == 0x71)
 				ai_break_81f7();
+			else if(type_id == 0x77)
+				ai_box_7771();
 			else if(type_id == 0x6e || type_id == 0x72)
 				ai_column_7f96();
 			else if(type_id == 0x73 || type_id == 0x74 || type_id == 0x70)
@@ -7951,6 +7957,51 @@ void ai_break_81f7(void)
 	for(n = 0x28; n != 0; n--)
 		FUN_2269(0x10);
 	obj[0x1f] = 1;
+}
+
+/*
+ * ai_box_7771 - guest t$77 @$7771 (BOXX destructible crate).
+ * Stationary solid ($2289). HP in +$1F:
+ *   <$54: intact SPRIMAGE (tmpl $77DD); occasional $1C55 flicker
+ *   $54..$59: damaged art via $276E(Y=$F5,X=3) → tmpl+$2F5 ($7A5D)
+ *   >=$5A: $3031 + score $40 + $1F93 kill
+ * Laser hit ($1FFF): +1 if $6A is 2 or 4, else +$0C; $3058 chip FX + score 1.
+ */
+void ai_box_7771(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte hp = obj[0x1f];
+	byte dmg;
+
+	if(hp < 0x54) {
+		byte idx = (byte)(hp >> 4);
+		if((DAT_0008 & g_ram[(ushort)(0x3313 + idx)]) == 0) {
+			FUN_1c55(5, 7);
+			FUN_1c55(0x0d, 0x0f);
+		}
+	}
+
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		dmg = 1;
+		if(DAT_006a != 4 && DAT_006a != 2)
+			dmg = 0x0c;
+		hp = (byte)(hp + dmg);
+		obj[0x1f] = hp;
+		(void)FUN_3058();
+		FUN_2269(1);
+	}
+
+	hp = obj[0x1f];
+	if(hp < 0x54)
+		return;
+	if(hp < 0x5a) {
+		FUN_276e(0xf5, 3); /* damaged crate sprite */
+		return;
+	}
+	(void)FUN_3031();
+	FUN_2269(0x40);
+	FUN_1f93();
 }
 
 /*

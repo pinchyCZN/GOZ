@@ -140,7 +140,7 @@ Index  Password  Table bytes   Notes
  16    BYTE      19 72         done
  17    XTNT      87 37         dump_ingame_xtnt.bin — dish t$34 / eye t$33
  18    TENT      72 37         dump_ingame_tent.bin — hunter t$0F / case t$1E
- 19    BOXX      14 88
+ 19    BOXX      14 88         dump_ingame_boxx — crates t$77 / BG t$12
  20    STAB      67 01
  21    STYX      67 98
  22    NEST      32 67
@@ -390,6 +390,14 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
                              with lagged +$1F phases ($3367) → S-curve.
                              Outer body killable; inners copy +$1F / ignore
                              laser; host invuln while any body remains.
+
+BOXX  idx 19         dump_ingame_boxx / dump_boxx.bin
+  t$12  BG tile strip        AI $7D7E → $1750. Huge H/VSIZ ($2900/$3300);
+                             debug draw must not clamp H to W/4 (was square).
+  t$77  destructible crate   AI $7771 — solid $2289; HP +$1F. Intact
+                             SPRIMAGE $77DD; at HP≥$54 damaged via
+                             $276E($F5,3)→$7A5D; HP≥$5A → $3031+$40+$1F93.
+                             Hit: +1 if $6A=2/4 else +$0C; chip $3058.
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
