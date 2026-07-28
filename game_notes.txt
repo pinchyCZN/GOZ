@@ -146,7 +146,7 @@ Index  Password  Table bytes   Notes
  22    NEST      32 67         dump_ingame_nest.bin — tent t$85 / fuzz t$84
  23    NEXA      32 80         dump_ingame_nexa.bin — vert missile t$60
  24    ZEBA      A2 10         done
- 25    SEBB      62 11         dump_ingame_sebb.bin — spinner t$59
+ 25    SEBB      62 11         dump_ingame_sebb — t$59/$20/$1F/$0E laser
  26    ROXY      54 89
  27    SZZZ      6A AA
  28    TRAX      75 08
@@ -201,10 +201,11 @@ Shared (every stage — not level-unique)
   t$04  shield part      AI $71B3
   t$05  B-bomb           AI $7053
   t$06  anti-cull part   AI $6F3D
-  t$07  explosion FX     AI $653F
+  t$07  explosion FX     AI $6CC8 (scale pulse; was mislabeled $653F)
   t$00  scale pulse      AI $6CC8
   t$08  spawner          AI $6C3F
   t$0B  death FX         AI $6744
+  t$0E  vertical laser   AI $653F (pickup; claim → $72; fires t$05 +$24=3)
   t$11  queue ship       AI $7BC5→$1750
 
 BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet — used early
@@ -437,6 +438,17 @@ SEBB  idx 25         dump_ingame_sebb.bin / dump_sebb.bin
                              4-frame spin $3397/$339B→$2772; HP +$20;
                              laser dmg $0A (1 if $6A==2; skip if $6A==4);
                              kill → $60+$3031+$1F93. Solid $2289.
+  t$20  thin vertical beam   AI $7C58 — INC VSIZ hi; +$1B=hi<<2; Y-=4;
+                             grows upward. $1FC9 #$10; bump $2289.
+                             SPRIMAGE tmpl $7C72 (skinny pen chain).
+  t$1F  beam emitter         AI $7AD8 — every 16f $1B42(t$20,0,$FC);
+                             bump; laser → t$0E+$80+$3031+$1F93.
+                             Spawns beams just above itself (often
+                             off-screen until they grow into view).
+                             Frees itself when $72!=0 (t$0E claimed).
+  t$0E  vertical laser       AI $653F — float Y+1/4f until touch; claim
+                             sets $72; hover player+(9,-7); $21AA →
+                             $2F48(A=3) upward beam (t$05 +$24=3).
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;

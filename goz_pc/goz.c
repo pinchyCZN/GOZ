@@ -654,6 +654,8 @@ void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
 void ai_vmissile_7d45(void); /* guest t$60 NEXA vertical missile @$7D45 */
 void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
+void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
+void ai_emitter_7ad8(void); /* guest t$1F SEBB beam emitter @$7AD8 */
 byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
@@ -683,7 +685,7 @@ void FUN_2fc5(byte index); /* apply_joy_step: X+=$2FD4[i] Y+=$2FDC[i] */
 void FUN_2dc1(void); /* player tilt / joy -> steps + $68 */
 void ai_player_7402(void); /* guest player AI entry $7402 */
 void ai_shot_7053(void); /* guest t$05 B-bomb AI $7053 (X+3 + gravity) */
-void ai_bomb_653f(void); /* guest t$07 explosion FX AI $653F */
+void ai_vlaser_653f(void); /* guest t$0E vertical laser pickup AI $653F */
 void ai_scale_6cc8(void); /* guest t$00 AI $6CC8 (HSIZ/VSIZ pulse) */
 byte FUN_1a0e(void); /* bomb/hostile gate; 0=main 1=alt 2=freed */
 void FUN_1a28(void); /* mark $70,X + set +$1F=1 after hit */
@@ -2634,7 +2636,7 @@ void FUN_165f(void)
 		ai_shot_7053();
 		break;
 	case 0x653F:
-		ai_bomb_653f(); /* t$07 explosion FX */
+		ai_vlaser_653f(); /* t$0E vertical laser pickup */
 		break;
 	case 0x6C3F:
 		ai_spawner_6c3f(); /* t$08 */
@@ -2713,6 +2715,12 @@ void FUN_165f(void)
 		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
+		break;
+	case 0x7C58:
+		ai_vbeam_7c58(); /* t$20 SEBB vertical beam */
+		break;
+	case 0x7AD8:
+		ai_emitter_7ad8(); /* t$1F SEBB beam emitter */
 		break;
 	case 0x8B3B:
 	case 0x8E64:
@@ -2951,6 +2959,10 @@ void FUN_165f(void)
 				ai_vmissile_7d45();
 			else if(type_id == 0x59)
 				ai_spinner_7909();
+			else if(type_id == 0x20)
+				ai_vbeam_7c58();
+			else if(type_id == 0x1f)
+				ai_emitter_7ad8();
 			else if(type_id == 0x66)
 				ai_hostile_7716(); /* cart-reloc; BASE @$7716 / RAZE @$7591 */
 			else if(type_id == 0x36)
@@ -3001,6 +3013,8 @@ void FUN_165f(void)
 				ai_twin_6681();
 			else if(type_id == 0x0d)
 				ai_sonic_65ec();
+			else if(type_id == 0x0e)
+				ai_vlaser_653f();
 			else if(type_id == 0x0f)
 				ai_hunter_63d5();
 			else if(type_id == 0x1e)
@@ -4734,7 +4748,7 @@ void FUN_2878(void)
  *   0: X+3, $2878 gravity, $276E($E3,1) — starter B-bomb (FUN_2f48 A=0)
  *   1: $276E($B8,1), X+7 straight — STAR eye-weapon bolt (FUN_2f48 A=1)
  *   2: VSIZ grow (cap $50) + X+7 — TREY t$0D sonic beam (FUN_2f48 A=2)
- *   3+: $276E($31,2), flicker, Y-3 — t$0E sibling (FUN_2f48 A=3)
+ *   3+: $276E($31,2), flicker, Y-3 — t$0E vertical laser bolt (FUN_2f48 A=3)
  * Laser beam is separate (t$02 hold cue), not this object.
  */
 void ai_shot_7053(void)
@@ -4887,7 +4901,7 @@ static void FUN_3170(byte lo, byte hi)
 }
 
 /*
- * FUN_1a0e - guest $1A0E. Gate used by bomb AI $653F (and kin).
+ * FUN_1a0e - guest $1A0E. Gate used by pickup weapons ($653F t$0E, kin).
  *   X = type(+2) - $0C; zp $70,X (byte wrap: t$07 -> $6B).
  *   $70,X==0 -> return 0 (Z set / main path).
  *   else if +$1F!=0 -> return 1 (alt path).
@@ -4908,10 +4922,10 @@ byte FUN_1a0e(void)
 }
 
 /*
- * FUN_1a28 - guest $1A28 (after bomb hit / STAR twin claim).
+ * FUN_1a28 - guest $1A28 (pickup claim: t$0E/$0C/$0D/$0F).
  * Guest: LDA +$08 (X hi); BMI -> FUN_35f7 (off-list / negative X page).
  * Else set $70,X=1 and +$1F=1 for type-12 slot (X = type-$0C).
- * Prior host checked flags0 bit7 — that freed STAR t$0C on collect ($C5/$85).
+ * t$0E → $72 (also freezes SEBB t$1F emitters once claimed).
  */
 // FUN_1a28
 void FUN_1a28(void)
@@ -4931,38 +4945,33 @@ void FUN_1a28(void)
 }
 
 /*
- * ai_bomb_653f - guest t$07 explosion FX AI @$653F (scale pulse; not $6CC8).
- *
- * Motion ("arc"): no parabola LUT.
- *   Main ($1A0E==0): miss hit-test -> if ($08&3)==0 then FUN_1afe(+1)
- *     (Y+1 every 4 frames). World scroll already FUN_1b02($FF) => X-1.
- *   Hit: SFX $1CAD(4), FUN_1a28, then same as alt (INC $65…).
- *   Alt ($655F / post-hit): INC $65; if zp $1D!=0 free; if $10 FUN_1afe($FE);
- *   else fall into $28ED / $21AA / $2F48 — Phase 0 open.
+ * ai_vlaser_653f - guest t$0E @$653F (SEBB vertical laser pickup).
+ * Unclaimed ($72==0): touch $2349 → SFX+$1A28 claim; else $1FFF and
+ * Y+1 every 4 frames (slow drift down). Claimed: anti-cull; spring hover
+ * at player+(9,-7) via $28ED×2; FUN_21aa ROF → FUN_2f48(A=3) t$05 with
+ * +$24=3 (upward VSIZ beam in ai_shot_7053); JMP $2F84 hitlist.
+ * (Was mislabeled as t$07 bomb FX — t$07 is $6CC8 scale pulse.)
  */
-void ai_bomb_653f(void)
+static void goz_28ed(byte dx, byte dy);
+void ai_vlaser_653f(void)
 {
 	byte gate;
+	byte dx, dy;
 
 	gate = FUN_1a0e();
 	if(gate == 2)
-		return; /* already freed */
+		return;
 	if(gate == 0) {
-		/* Main: collision then stepped gravity */
-		if(FUN_2349() != 0) {
-			FUN_1cad(4);
-			FUN_1a28();
-			/* Guest falls into $655F */
-		}
-		else {
-			/* JSR $1FFF kill/damage — not wired; then gravity pulse */
+		if(FUN_2349() == 0) {
+			(void)FUN_1fff();
 			if((DAT_0008 & 3) == 0)
 				FUN_1afe(1);
 			return;
 		}
+		FUN_1cad(4);
+		FUN_1a28();
 	}
 
-	/* Alt / post-hit: $655F */
 	DAT_0065 = (char)(DAT_0065 + 1);
 	if((byte)DAT_001d != 0) {
 		FUN_35f7();
@@ -4972,7 +4981,20 @@ void ai_bomb_653f(void)
 		FUN_1afe(0xFE);
 		return;
 	}
-	/* Guest $28ED / $21AA / $2F48 — Phase 0 open */
+
+	dx = 9;
+	dy = 0xf9; /* -7: hover above ship */
+	if(DAT_0013 != 0) {
+		dx = 0;
+		dy = 0;
+	}
+	goz_28ed(dx, dy);
+	goz_28ed(dx, dy);
+
+	if(FUN_21aa() != 0)
+		(void)FUN_2f48(3, 0x00, 0xF6);
+
+	(void)FUN_2f84();
 }
 
 /*
@@ -7553,6 +7575,58 @@ void ai_vmissile_7d45(void)
 	FUN_1c55(4, 6);
 	FUN_2289();
 	FUN_1fc9(0x23);
+}
+
+/*
+ * ai_vbeam_7c58 - guest t$20 @$7C58 (SEBB thin vertical beam).
+ * Each frame: INC VSIZ hi (+$0E); +$1B = hi<<2 (top extent); Y-=4
+ * ($1AFE #$FC) — grows upward. Laser $1FC9 #$10; JMP $2289 bump.
+ * Spawned by t$1F via $1B42($20,0,$FC) every 16 frames.
+ */
+void ai_vbeam_7c58(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte v;
+
+	v = (byte)(obj[0x0e] + 1);
+	obj[0x0e] = v;
+	obj[0x1b] = (byte)(v << 2);
+	FUN_1afe(0xFC);
+	FUN_1fc9(0x10);
+	FUN_2289();
+}
+
+/*
+ * ai_emitter_7ad8 - guest t$1F @$7AD8 (SEBB beam emitter).
+ * If $72!=0: $35F7 free. Else bump; laser → insert t$0E before player
+ * ($347D), $1BAD on success, $3031 + score $80 + $1F93. Miss: every
+ * 16 frames $1B42(t$20, dx=0, dy=$FC) — beam starts just above emitter.
+ */
+void ai_emitter_7ad8(void)
+{
+	ushort saved;
+	ushort pl;
+
+	if(g_ram[0x72] != 0) {
+		FUN_35f7();
+		return;
+	}
+	FUN_2289();
+	if(FUN_1fff() != 0) {
+		saved = DAT_003d;
+		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+		DAT_003d = pl;
+		FUN_347d(0x0e);
+		DAT_003d = saved;
+		if(DAT_00f7 != 0)
+			FUN_1bad();
+		(void)FUN_3031();
+		FUN_2269(0x80);
+		FUN_1f93();
+		return;
+	}
+	if((DAT_0008 & 0x0f) == 0)
+		(void)FUN_1b42(0x20, 0x00, 0xFC);
 }
 
 /*

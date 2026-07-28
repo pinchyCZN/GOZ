@@ -517,6 +517,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 200; cb = 40; break;
 		case 0x0C: /* STAR eye-twin / pickup weapon */
 			cr = 255; cg = 220; cb = 80; break;
+		case 0x0D: /* TREY sonic beam pickup */
+			cr = 80; cg = 255; cb = 200; break;
+		case 0x0E: /* SEBB vertical laser pickup */
+			cr = 255; cg = 80; cb = 120; break;
 		case 0x21: /* STAR eyeball host */
 			cr = 255; cg = 255; cb = 120; break;
 		case 0x35: /* STAR twin spit */
@@ -539,6 +543,10 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 140; cb = 80; break;
 		case 0x59: /* SEBB vertical spinner */
 			cr = 255; cg = 100; cb = 200; break;
+		case 0x20: /* SEBB thin vertical beam */
+			cr = 255; cg = 60; cb = 60; break;
+		case 0x1F: /* SEBB beam emitter */
+			cr = 200; cg = 40; cb = 40; break;
 		case 0x66: /* BASE solo ship */
 			cr = 80; cg = 160; cb = 255; break;
 		case 0x68: /* YARB/NEST twin eyes */
