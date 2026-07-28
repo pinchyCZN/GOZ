@@ -639,6 +639,10 @@ void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
 void ai_tent_85(void); /* guest t$85 NEST floor tentacle @$75CE */
 void ai_fuzz_84(void); /* guest t$84 NEST bouncing fuzz ball @$781C */
 void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
+void ai_zeta_8b(void); /* guest t$8B ZETA side platform/generator @$7549 */
+void ai_zeta_8c(void); /* guest t$8C ZETA track turret @$7CAF */
+void ai_zeta_8d(void); /* guest t$8D ZETA platform stub @$8DBE */
+void ai_zeta_8e(void); /* guest t$8E ZETA eye boss @$7EFD */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2699,13 +2703,14 @@ void FUN_165f(void)
 		ai_turret_7c30(); /* t$4B STAR directional turret */
 		break;
 	case 0x7E16:
-		ai_shot_7e16(); /* t$45 shot from t$4B */
-		break;
 	case 0x855D:
-		ai_shot_7e16(); /* t$45 TREY relocate of same cart AI */
+	case 0x8F7E:
+		ai_shot_7e16(); /* t$45 — STAR/TREY/ZETA @$8F7E */
 		break;
 	case 0x8E6F:
-		ai_gun_8e6f(); /* t$42 STAR manned gun (fires t$35) */
+		/* STAR t$42 gun @$8E6F; ZETA overlay puts vmissile mid-body here */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x42)
+			ai_gun_8e6f();
 		break;
 	case 0x9148:
 		ai_gunner_9148(); /* t$43 STAR gun operator */
@@ -2725,7 +2730,8 @@ void FUN_165f(void)
 		break;
 	case 0x7D45:
 	case 0x7920:
-		ai_vmissile_7d45(); /* t$60 NEXA @$7D45 / TRAX reloc @$7920 */
+	case 0x8E5C:
+		ai_vmissile_7d45(); /* t$60 — NEXA/TRAX/ZETA @$8E5C */
 		break;
 	case 0x77BA:
 		ai_tank_77ba(); /* t$4F TRAX floor tank */
@@ -2737,7 +2743,20 @@ void FUN_165f(void)
 		ai_howitzer_7829(); /* t$51 EBYX tracked howitzer */
 		break;
 	case 0x7A03:
-		ai_shell_7a03(); /* t$50 EBYX arcing shell */
+	case 0x8DE1:
+		ai_shell_7a03(); /* t$50 EBYX shell / ZETA dart (same body) */
+		break;
+	case 0x7549:
+		ai_zeta_8b(); /* t$8B ZETA side platform */
+		break;
+	case 0x7CAF:
+		ai_zeta_8c(); /* t$8C ZETA track turret */
+		break;
+	case 0x8DBE:
+		ai_zeta_8d(); /* t$8D ZETA platform (dies with $0C) */
+		break;
+	case 0x7EFD:
+		ai_zeta_8e(); /* t$8E ZETA shielded-eye boss */
 		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
@@ -3025,6 +3044,14 @@ void FUN_165f(void)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
 			else if(type_id == 0x60)
 				ai_vmissile_7d45();
+			else if(type_id == 0x8b)
+				ai_zeta_8b();
+			else if(type_id == 0x8c)
+				ai_zeta_8c();
+			else if(type_id == 0x8d)
+				ai_zeta_8d();
+			else if(type_id == 0x8e)
+				ai_zeta_8e();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -9974,6 +10001,276 @@ grow_contact:
 		FUN_2269(0x30);
 		omelet_wreck();
 	}
+}
+
+/*
+ * ai_zeta_8b - guest t$8B @$7549 (ZETA side platform / generator).
+ * Anti-cull. When $0C (boss-dead latch): DEC +$25 HP; at 0 score $99,
+ * triple explode debris, JMP $1F93.
+ * Alive: palette; when Xhi==0 and Xlo<$A0 write $0A=$07 (scroll stop for
+ * t$8E). Dual $284C+$1FE9 solids. Fire timers spawn t$50 / t$60; CTL0
+ * VFLIP phase also tries t$8F (type often unloaded until cart fill).
+ */
+void ai_zeta_8b(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	if(g_ram[0x0c] != 0) {
+		n = (byte)(obj[0x25] - 1);
+		obj[0x25] = n;
+		if(n != 0)
+			return;
+		FUN_2269(0x99);
+		if(FUN_3031() == 0) {
+			FUN_1b1d(0xc4);
+			if(FUN_3031() == 0) {
+				FUN_1b1d(0xc4);
+				if(FUN_3031() == 0)
+					FUN_1b1d(0x88);
+			}
+		}
+		FUN_1f93();
+		return;
+	}
+
+	FUN_1c55(4, 6);
+	if((DAT_0008 & 1) == 0)
+		FUN_1c55(0x0d, 0x0f);
+
+	if(obj[8] == 0 && obj[7] < 0xa0) {
+		DAT_000a = 7;
+		g_ram[0x0a] = 7;
+	}
+
+	goz_284c(0x1b);
+	FUN_1fe9();
+	goz_284c(0x1f);
+	FUN_1fe9();
+
+	if((obj[0] & 0x10) != 0) {
+		/* VFLIP bank: t$50 + optional t$8F */
+		n = (byte)(obj[0x1f] - 1);
+		obj[0x1f] = n;
+		if(n == 0) {
+			obj[0x1f] = obj[0x20];
+			if(FUN_1b42(0x50, 0xe9, 0x31) == 0) {
+				_DAT_00f6[0x1f] = 2;
+				_DAT_00f6[0] = (byte)(_DAT_00f6[0] ^ 0x30);
+			}
+		}
+		n = (byte)(obj[0x23] - 1);
+		obj[0x23] = n;
+		if(n == 0) {
+			obj[0x23] = obj[0x24];
+			(void)FUN_1b42(0x8f, 0x90, 0x13);
+		}
+		return;
+	}
+
+	/* upright bank: t$50 + dual t$60 */
+	n = (byte)(obj[0x1f] - 1);
+	obj[0x1f] = n;
+	if(n == 0) {
+		obj[0x1f] = obj[0x20];
+		if(FUN_1b42(0x50, 0xe9, 0xcf) == 0) {
+			_DAT_00f6[0x1f] = 2;
+			_DAT_00f6[0] = (byte)(_DAT_00f6[0] ^ 0x20);
+		}
+	}
+	n = (byte)(obj[0x21] - 1);
+	obj[0x21] = n;
+	if(n == 0) {
+		obj[0x21] = obj[0x22];
+		if(FUN_1b42(0x60, 0x90, 0xed) == 0)
+			_DAT_00f6[0x1f] = 0xfd;
+	}
+	n = (byte)(obj[0x23] - 1);
+	obj[0x23] = n;
+	if(n == 0) {
+		obj[0x23] = obj[0x24];
+		if(FUN_1b42(0x60, 0x9c, 0xed) == 0) {
+			_DAT_00f6[0x1f] = 0xfe;
+			FUN_1b1d(0xd9);
+		}
+	}
+}
+
+/*
+ * ai_zeta_8c - guest t$8C @$7CAF (ZETA track turret).
+ * Anti-cull. $0C: DEC +$22; at 0 score $99 + explode + $1F93.
+ * Alive: path @$0F ($6E→+$21); laser + bump; fire timer → t$45 with
+ * Y-off from CTL0 VFLIP ($E9 vs $15), child +$1F=$FD.
+ */
+void ai_zeta_8c(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte yoff;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	if(g_ram[0x0c] != 0) {
+		n = (byte)(obj[0x22] - 1);
+		obj[0x22] = n;
+		if(n != 0)
+			return;
+		FUN_2269(0x99);
+		(void)FUN_3031();
+		FUN_1f93();
+		return;
+	}
+
+	FUN_262f(0x0f);
+	if(g_ram[0x6e] != 0)
+		obj[0x21] = g_ram[0x6e];
+
+	(void)FUN_1fff();
+	FUN_2289();
+
+	n = (byte)(obj[0x1f] - 1);
+	obj[0x1f] = n;
+	if(n != 0)
+		return;
+	obj[0x1f] = obj[0x20];
+
+	yoff = 0xe9;
+	if((obj[0] & 0x10) != 0)
+		yoff = 0x15;
+	if(FUN_1b42(0x45, 0xe9, yoff) != 0)
+		return;
+	(void)FUN_1cad(0);
+	if((obj[0] & 0x10) == 0) {
+		_DAT_00f6[0x23] = 0xd0;
+		_DAT_00f6[0x1f] = 0xfd;
+	} else {
+		_DAT_00f6[0x23] = 0x30;
+		_DAT_00f6[0x1f] = 0xfd;
+	}
+	if(obj[0x21] == 2)
+		FUN_1b1d(4);
+}
+
+/*
+ * ai_zeta_8d - guest t$8D @$8DBE (ZETA companion platform).
+ * Anti-cull; free when boss latch $0C set. Otherwise idle (scenery).
+ */
+void ai_zeta_8d(void)
+{
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+	if(g_ram[0x0c] != 0)
+		FUN_35f7();
+}
+
+/*
+ * ai_zeta_8e - guest t$8E @$7EFD (ZETA shielded-eye boss).
+ * Scroll: idle RTS while $0A==0 (armed by t$8B writing $0A=$07).
+ * Path @$0D; $6E 1..2 → +$1F phase; $6E>=3 spawn helper from tmpl+$47.
+ * Vulnerable when +$1F==2: $284C #$43 + laser → flash, DEC +$20 HP.
+ * At HP 0: $0C=$1D=1, SKIP, score. Death coda: DEC +$21, STZ $0A at $28,
+ * at 0 fade + $2F=$39 (post-boss stream) + clear pickups + free.
+ */
+void ai_zeta_8e(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte m6e;
+	byte typ;
+	byte yoff;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	if(g_ram[0x0c] != 0) {
+		n = (byte)(obj[0x21] - 1);
+		obj[0x21] = n;
+		if(n == 0) {
+			DAT_0013 = 0x12;
+			g_ram[0x13] = 0x12;
+			DAT_00ad = 0xb0;
+			g_ram[0xad] = 0xb0;
+			DAT_002f = 0x39;
+			g_ram[0x2f] = 0x39;
+			FUN_07bb();
+			FUN_35f7();
+			return;
+		}
+		if(n == 0x28) {
+			DAT_000a = 0;
+			g_ram[0x0a] = 0;
+		}
+		FUN_2269(5);
+		if(FUN_3031() == 0) {
+			byte r = FUN_1fa0();
+
+			_DAT_00f6[7] = (byte)((r & 0x7f) + 0x10);
+			r = FUN_1fa0();
+			{
+				byte sum = (byte)(r + 0x9d);
+
+				_DAT_00f6[9] = sum;
+				_DAT_00f6[10] = CARRY1(r, 0x9d);
+			}
+		}
+		return;
+	}
+
+	if(DAT_000a == 0)
+		return;
+
+	FUN_1c55(4, 6);
+	FUN_262f(0x0d);
+
+	m6e = g_ram[0x6e];
+	if(m6e != 0) {
+		if(m6e < 3) {
+			obj[0x1f] = m6e;
+		} else {
+			yoff = (m6e == 3) ? (byte)0xc9 : (byte)0x32;
+			FUN_2762(0x47);
+			typ = g_ram[(ushort)(CONCAT11((byte)DAT_00f7, DAT_00f6) +
+				(FUN_1fa0() & 7))];
+			if(FUN_1b42(typ, 0x0a, yoff) == 0 && DAT_000a == 0)
+				_DAT_00f6[7] = 0xc7;
+		}
+	}
+
+	if(obj[0x1f] == 2) {
+		goz_284c(0x43);
+		if(FUN_1fff() != 0) {
+			obj[0x1f] = 1;
+			(void)FUN_1cad(0x0d);
+			(void)FUN_3031();
+			FUN_2269(0x80);
+			n = (byte)(obj[0x20] - 1);
+			obj[0x20] = n;
+			if(n == 0) {
+				FUN_2269(0x99);
+				g_ram[0x0c] = 1;
+				DAT_001d = 1;
+				g_ram[0x1d] = 1;
+				obj[1] = (byte)(obj[1] | 4);
+				return;
+			}
+		}
+	}
+
+	goz_284c(0x3f);
+	(void)FUN_1fff();
+	FUN_2289();
+
+	if((DAT_0008 & 0x1f) != 0)
+		return;
+	(void)FUN_1cad(0);
+	if((DAT_0008 & 0x20) == 0)
+		(void)FUN_1b42(0x35, 0xf4, 0x0b);
+	else
+		(void)FUN_1b42(0x35, 0xf4, 0xf5);
 }
 
 /*

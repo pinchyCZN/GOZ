@@ -170,9 +170,9 @@ Index  Password  Table bytes   Notes
  46    ZYBX      A9 18         scale blobs (idx $2E)
  47    BARE      10 52         dragon boss
  48    BREX      15 28         done
- 49    BROT      15 47         
- 50    SNAX      63 08
- 51    ZETA      A2 70
+ 49    BROT      15 47         done
+ 50    SNAX      63 08         done
+ 51    ZETA      A2 70         
  52    NEAR      32 05
  53    BOTZ      14 7A
  54    STOB      67 41

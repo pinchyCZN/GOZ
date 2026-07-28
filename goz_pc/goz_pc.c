@@ -539,8 +539,18 @@ static void draw_live_object_rects(void)
 			cr = 120; cg = 255; cb = 80; break;
 		case 0x5F: /* BASE/NEXA stream missile */
 			cr = 100; cg = 140; cb = 255; break;
-		case 0x60: /* NEXA/TRAX vertical missile */
+		case 0x60: /* NEXA/TRAX/ZETA vertical missile */
 			cr = 255; cg = 140; cb = 80; break;
+		case 0x8B: /* ZETA side platform / generator */
+			cr = 160; cg = 170; cb = 190; break;
+		case 0x8C: /* ZETA track turret */
+			cr = 255; cg = 160; cb = 60; break;
+		case 0x8D: /* ZETA companion platform */
+			cr = 140; cg = 150; cb = 170; break;
+		case 0x8E: /* ZETA shielded-eye boss */
+			cr = 255; cg = 80; cb = 200; break;
+		case 0x8F: /* ZETA grow/shrink chaser cloud */
+			cr = 180; cg = 180; cb = 200; break;
 		case 0x4F: /* TRAX floor tank */
 			cr = 180; cg = 200; cb = 60; break;
 		case 0x86: /* SNEX rear-turret truck */
@@ -868,8 +878,8 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_ingame_brot.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_ingame_zeta.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_zeta.bin"; /* dock — types 8B-8E unloaded */
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
@@ -886,10 +896,8 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"Dock harness: move RIGHT to X>=$8C to exit -> load_stage($87).\n"
-		"Arrows/WASD, Z/J=A X/K=B, Space=pause, Esc quit, [/]=speed (1/10..7/1), H=draw filter\n"
-		"G=godmode (default ON; FUN_2349 always miss — Gear $2381 CLC). "
-		"Portal touch needs godmode OFF.\n");
+		"ZETA harness (dump_ingame_zeta.bin). Space=pause, Esc quit, [/]=speed, H=draw filter\n"
+		"G=godmode (default ON). Portal/boss touch needs godmode OFF to take damage.\n");
 	fprintf(stderr, "goz: godmode %s\n",
 		goz_godmode_get() ? "ON" : "OFF");
 	main_loop();
