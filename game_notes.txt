@@ -159,10 +159,10 @@ Index  Password  Table bytes   Notes
  35    XRXS      85 86         grow crystals
  36    EYES      29 26         done
  37    YARR      90 55         done
- 38    NEAT      32 07         
- 39    SRYX      65 98
- 40    ZYRB      A9 51
- 41    NYET      39 27
+ 38    NEAT      32 07         done
+ 39    SRYX      65 98         done
+ 40    ZYRB      A9 51         done
+ 41    NYET      39 27         done
  42    STAX      67 08
  43    XRAY      85 09
  44    NYXX      39 88

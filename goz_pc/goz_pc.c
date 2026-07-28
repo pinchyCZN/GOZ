@@ -569,6 +569,8 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 120; cb = 40; break;
 		case 0x6A: /* ZORT ground / grey strip */
 			cr = 140; cg = 140; cb = 150; break;
+		case 0x54: /* NYET floating dish platform */
+			cr = 160; cg = 170; cb = 190; break;
 		case 0x57: /* TRYX/ZAXX mountain solid */
 			cr = 120; cg = 100; cb = 70; break;
 		case 0x29: /* EBYX/TRAX mid-screen floor divider */
@@ -852,7 +854,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_yarr.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_nyet.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

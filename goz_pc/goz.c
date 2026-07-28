@@ -604,6 +604,7 @@ void FUN_1fe9(void); /* guest $1FE9: FUN_1fff then player-bump (no RNG gate) */
 void ai_missile_794e(void); /* guest t$2B ZORT missile AI $794E */
 void ai_shooter_79b9(void); /* guest t$2C ZORT shooter AI $79B9 */
 void ai_solid_7ac6(void); /* guest t$6A ZORT ground/dome AI $7AC6 */
+void ai_platform_7a91(void); /* guest t$54 NYET dish platform @$7A91 → $1FE9 */
 void ai_mountain_8581(void); /* guest t$57 mountain solid — TRYX @$8581 / ZAXX @$78B7 */
 void ai_floor_755d(void); /* guest t$29 EBYX/TRAX mid divider — @$755D / @$75A5 */
 void ai_bar_7c92(void); /* guest t$94 TRYX metal bar solid @$7C92 */
@@ -2892,6 +2893,9 @@ void FUN_165f(void)
 	case 0x7AC6:
 		ai_solid_7ac6(); /* t$6A ground / grey dome */
 		break;
+	case 0x7A91:
+		ai_platform_7a91(); /* t$54 NYET floating dish platform */
+		break;
 	case 0x8581:
 	case 0x78B7:
 		ai_mountain_8581(); /* t$57 mountain — TRYX @$8581 / ZAXX @$78B7 */
@@ -3097,6 +3101,8 @@ void FUN_165f(void)
 				ai_shooter_79b9();
 			else if(type_id == 0x6a)
 				ai_solid_7ac6();
+			else if(type_id == 0x54)
+				ai_platform_7a91();
 			else if(type_id == 0x57)
 				ai_mountain_8581();
 			else if(type_id == 0x29)
@@ -8589,6 +8595,17 @@ void ai_shooter_79b9(void)
  * Contact damages + knocks (godmode OFF); no Y clamp in guest.
  */
 void ai_solid_7ac6(void)
+{
+	FUN_1fe9();
+}
+
+/*
+ * ai_platform_7a91 - guest t$54 @$7A91 (NYET floating dish platform).
+ * JMP $1FE9 only — scrolls with stage (no own motion); laser probe +
+ * $2294 bump (lethal with godmode OFF). No score/explode (indestructible).
+ * Holds t$34/$33 dish pair above it.
+ */
+void ai_platform_7a91(void)
 {
 	FUN_1fe9();
 }
