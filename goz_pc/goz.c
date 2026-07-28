@@ -643,6 +643,7 @@ void ai_zeta_8b(void); /* guest t$8B ZETA side platform/generator @$7549 */
 void ai_zeta_8c(void); /* guest t$8C ZETA track turret @$7CAF */
 void ai_zeta_8d(void); /* guest t$8D ZETA platform stub @$8DBE */
 void ai_zeta_8e(void); /* guest t$8E ZETA eye boss @$7EFD */
+void ai_zeta_8f(void); /* guest t$8F ZETA grow/shrink chaser cloud @$910A */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2713,7 +2714,18 @@ void FUN_165f(void)
 			ai_gun_8e6f();
 		break;
 	case 0x9148:
-		ai_gunner_9148(); /* t$43 STAR gun operator */
+		/* STAR t$43 gunner; ZETA overlay has t$8F mid-body at $9148 */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x43)
+			ai_gunner_9148();
+		break;
+	case 0x910A:
+		ai_zeta_8f(); /* t$8F ZETA grey chaser cloud */
+		break;
+	case 0x92E9:
+		ai_eye_44(); /* t$44 ZETA reloc of TREY eye */
+		break;
+	case 0x93BC:
+		ai_blob_7728(); /* t$4E ZETA reloc of NERB blob */
 		break;
 	case 0x931E:
 		ai_wasp_3d(); /* t$3D dump_ingame2_star load addr */
@@ -3052,6 +3064,8 @@ void FUN_165f(void)
 				ai_zeta_8d();
 			else if(type_id == 0x8e)
 				ai_zeta_8e();
+			else if(type_id == 0x8f)
+				ai_zeta_8f();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -10271,6 +10285,77 @@ void ai_zeta_8e(void)
 		(void)FUN_1b42(0x35, 0xf4, 0x0b);
 	else
 		(void)FUN_1b42(0x35, 0xf4, 0xf5);
+}
+
+/* Guest $247A / $2482 — octant step for t$8F chase (after $24A8). */
+static const byte s_cloud_dx[8] = {
+	0x00, 0x01, 0x01, 0x01, 0x00, 0xff, 0xff, 0xff
+};
+static const byte s_cloud_dy[8] = {
+	0xff, 0xff, 0x00, 0x01, 0x01, 0x01, 0x00, 0xff
+};
+
+static byte cloud_step(ushort base, byte idx, const byte *fb)
+{
+	byte v = g_ram[(ushort)(base + idx)];
+
+	/* Loaded table has $01 at +1/+2; cold dump is zeros. */
+	if(g_ram[0x247b] == 0 && g_ram[0x247c] == 0)
+		return fb[idx & 7];
+	return v;
+}
+
+/*
+ * ai_zeta_8f - guest t$8F @$910A (ZETA grey grow/shrink chaser cloud).
+ * Each frame: Y += +$20; +$1F += 2 (phase). Scale H/VSIZ lo from |phase|
+ * (two ASLs, clamp $FF); copy hi-nibble into +$1B..+$1E extents. When
+ * scale nibble hits 0 → free (pop). Flicker CTL0 bits $30. On player
+ * touch: $2193 knock. Else $24A8 aim + step toward ship ($247A/$2482).
+ * Spawned by t$8B (VFLIP bank); cart-loaded type — absent until first spawn.
+ */
+void ai_zeta_8f(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase;
+	byte scale;
+	byte nib;
+	byte idx;
+	byte i;
+
+	FUN_1afe(obj[0x20]);
+
+	phase = (byte)(obj[0x1f] + 2);
+	obj[0x1f] = phase;
+	if((char)phase < 0)
+		phase = (byte)((phase ^ 0xff) & 0x7f);
+
+	scale = (byte)(phase << 1);
+	if((char)scale < 0)
+		scale = 0xff;
+	scale = (byte)(scale << 1);
+
+	obj[0x0d] = scale;
+	obj[0x0b] = scale;
+
+	nib = (byte)(scale >> 4);
+	if(nib == 0) {
+		FUN_35f7();
+		return;
+	}
+	for(i = 0; i < 4; i++)
+		obj[(byte)(0x1b + i)] = nib;
+
+	obj[0] = (byte)(obj[0] ^ (byte)(FUN_1fa0() & 0x30));
+
+	if(FUN_2349() != 0) {
+		FUN_2193();
+		return;
+	}
+
+	(void)goz_24a8();
+	idx = g_ram[0xc4] & 7;
+	FUN_1b02(cloud_step(0x247a, idx, s_cloud_dx));
+	FUN_1afe(cloud_step(0x2482, idx, s_cloud_dy));
 }
 
 /*
