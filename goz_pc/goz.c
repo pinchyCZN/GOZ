@@ -579,7 +579,7 @@ void ai_robot_head_5d(void); /* guest t$5D TREY walker head */
 void ai_robot_legs_5e(void); /* guest t$5E TREY walker legs */
 void ai_eye_44(void); /* guest t$44 TREY floating eye (fires t$35) */
 void ai_static_38(void); /* guest t$38 TREY static orb hazard */
-void ai_crystal_7534(void); /* guest t$56 grow-crystal AI $7534 */
+void ai_crystal_7534(void); /* guest t$56 grow-crystal — @$7534 / BROT @$76A8 */
 void FUN_2772(void); /* SPRIMAGE = type_rec + $48:$49 - $100 (guest $2772) */
 void FUN_2784(byte y_lo, byte x_hi); /* like $276E but write child ($F6) */
 byte FUN_325d(byte delta); /* circ-spawn t$56 neighbor; 1=SEC fail */
@@ -2832,7 +2832,22 @@ void FUN_165f(void)
 		break;
 	/* t$69 cart-relocated; no fixed dump PC — type fallback below. */
 	case 0x7534:
-		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
+		ai_crystal_7534(); /* t$56 grow crystal — XRXS @$7534 */
+		break;
+	case 0x76a8:
+		/*
+		 * Address collision: YARB t$61 plant @$76A8 vs BROT t$56 crystal
+		 * reloc @$76A8 (same cart page, different overlay). Dispatch by
+		 * type — bare case→plant made BROT crystals spawn t$61/t$62 via
+		 * FUN_1a45 cart-load (PC-only plants; Gear runs real crystal AI).
+		 */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x61)
+			ai_plant_76a8();
+		else
+			ai_crystal_7534();
+		break;
+	case 0x8CD7:
+		ai_plant_76a8(); /* t$61 plant when overlay loads at @$8CD7 */
 		break;
 	case 0x7537:
 	case 0x7578:
@@ -2863,13 +2878,9 @@ void FUN_165f(void)
 	case 0x7fc6:
 		ai_coil_7fc6(); /* t$65 YARB coil */
 		break;
-	case 0x76a8:
-	case 0x8CD7:
-		ai_plant_76a8(); /* t$61 plant — YARB @$76A8 / BROT @$8CD7 */
-		break;
 	case 0x7999:
 	case 0x8F8C:
-		ai_omelet_7999(); /* t$62 omelet — YARB @$7999 / BROT @$8F8C */
+		ai_omelet_7999(); /* t$62 omelet — YARB @$7999 / overlay @$8F8C */
 		break;
 	case 0x8a9e:
 		ai_dish_8a9e(); /* t$34 XTNT megaphone dish */
@@ -7514,11 +7525,13 @@ byte FUN_325d(byte delta)
 }
 
 /*
- * ai_crystal_7534 - guest t$56 @$7534 (XRXS grow crystals).
+ * ai_crystal_7534 - guest t$56 (XRXS @$7534 / BROT reloc @$76A8).
  * +$21!=0: mature (H/VSIZ hi=1), bump + FUN_1FC9 #$39.
  * Else: grow — orientation +$20 picks extents/flips/SPRIMAGE; +$1F from
  * $19→0 scales HSIZ/VSIZ lo; FUN_1FC9 #$40 each frame; bump if phase
  * large. Image addends from $324D/$3255 (upright vs diagonal pens).
+ * WARNING: BROT AI PC $76A8 collides with YARB t$61 plant — FUN_165f
+ * must type-dispatch (see case 0x76a8).
  */
 void ai_crystal_7534(void)
 {
@@ -8376,14 +8389,100 @@ void ai_death_6744(void)
 		FUN_35f7();
 }
 
+static void FUN_217c(void);
+
 /*
  * FUN_1fff - guest $1FFF. Hit-test current ($3D) for laser / registered shots.
  * Returns 1=SEC hit, 0=CLC miss.
  *   FUN_11a3; $EC!=0 -> miss
  *   Laser: $67!=2 && ($68&3)==1; Y band vs ($3F); X via ($52)+7 / $6B / $E6
  *     (candidate update; $6A=2 when $3D==$E6/$E7 from FUN_2203)
- *   Then walk $61 shot AABBs; final C from $6A!=0 if no shot SEC
+ *   Then walk $61 shot AABBs; on overlap apply type side-effects @$20C0:
+ *     $04 shield → knock $217C
+ *     $0C..$0E addons → bounce ($2143) or explode+clear $70+ (rand <4)
+ *     $05 bomb → free (except +$24==2 sonic-beam child)
+ *   Godmode ($2349 CLC) does NOT skip these — retail solids still bat addons.
+ *   Final C from $6A!=0 if no shot SEC
  */
+
+/* Guest $21CE / $21CC knock deltas (octet index from $24A8). */
+static const byte s_knock_x[16] = {
+	0x00, 0x02, 0x04, 0x02, 0x00, 0xfe, 0xfc, 0xfe,
+	0x03, 0x03, 0x00, 0xfd, 0xfd, 0xfd, 0x00, 0x03
+};
+static const byte s_knock_y[16] = {
+	0xfc, 0xfe, 0x00, 0x02, 0x04, 0x02, 0x00, 0xfe,
+	0xfc, 0xfe, 0x03, 0x03, 0x00, 0xfd, 0xfd, 0xfd
+};
+
+static byte knock_tab(ushort base, byte idx, const byte *fb)
+{
+	byte v = g_ram[(ushort)(base + idx)];
+
+	if(g_ram[0x21cc] == 0 && g_ram[0x21ce] == 0)
+		return fb[idx & 15];
+	return v;
+}
+
+/*
+ * Guest $2143: shove hitlist obj ($F6) away from solid ($3D).
+ * Temporarily aim $3F at the addon for $24A8, then FUN_1b1d/1b19 ×2.
+ */
+static void goz_1fff_bounce_addon(void)
+{
+	ushort saved_pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	ushort weap = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	byte idx;
+	byte dx, dy;
+
+	DAT_003f = (byte)weap;
+	DAT_0040 = (byte)(weap >> 8);
+	g_ram[0x3f] = DAT_003f;
+	g_ram[0x40] = DAT_0040;
+	(void)goz_24a8();
+	idx = g_ram[0xc4] & 15;
+
+	DAT_00f6 = (byte)weap;
+	DAT_00f7 = (char)(weap >> 8);
+	_DAT_00f6 = GUEST_PTR(weap);
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+
+	dx = knock_tab(0x21ce, idx, s_knock_x);
+	dy = knock_tab(0x21cc, idx, s_knock_y);
+	FUN_1b1d(dx);
+	FUN_1b1d(dx);
+	FUN_1b19(dy);
+	FUN_1b19(dy);
+
+	DAT_003f = (byte)saved_pl;
+	DAT_0040 = (byte)(saved_pl >> 8);
+	g_ram[0x3f] = DAT_003f;
+	g_ram[0x40] = DAT_0040;
+}
+
+/*
+ * Guest $211A: explode+free addon at $F6; clear pickup ZP $70+(type-$0C).
+ */
+static void goz_1fff_kill_addon(byte hit_x)
+{
+	ushort saved = DAT_003d;
+	byte typ = DAT_006a;
+
+	g_ram[(ushort)(0x62ec + hit_x)] = 0;
+	DAT_003d = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+	g_ram[0x3d] = (byte)DAT_003d;
+	g_ram[0x3e] = (byte)(DAT_003d >> 8);
+	(void)FUN_3031();
+	FUN_35f7();
+	if(typ >= 0x0c && typ <= 0x0e) {
+		g_ram[(ushort)(0x70 + (byte)(typ - 0x0c))] = 0;
+	}
+	DAT_003d = saved;
+	g_ram[0x3d] = (byte)saved;
+	g_ram[0x3e] = (byte)(saved >> 8);
+}
+
 // FUN_1fff
 byte FUN_1fff(void)
 {
@@ -8398,6 +8497,7 @@ byte FUN_1fff(void)
 	byte x;
 	byte shot_lo;
 	byte shot_hi;
+	byte typ;
 
 	DAT_006a = 0;
 	DAT_0041 = DAT_003d;
@@ -8446,7 +8546,7 @@ byte FUN_1fff(void)
 		}
 	}
 
-	/* Registered projectiles / bombs ($2F88 tables) */
+	/* Registered projectiles / bombs / addons ($2F84/$2F88 tables) */
 	x = (byte)DAT_0061;
 	while(x != 0) {
 		x = (byte)(x - 1);
@@ -8467,9 +8567,40 @@ byte FUN_1fff(void)
 		DAT_00f6 = shot_lo;
 		DAT_00f7 = (char)shot_hi;
 		_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_00f7, DAT_00f6));
-		DAT_006a = _DAT_00f6[2];
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		typ = _DAT_00f6[2];
+		DAT_006a = typ;
 		DAT_0021 = (char)DAT_003d;
 		DAT_0022 = (char)(DAT_003d >> 8);
+
+		/* @$20C0 type side-effects (solids rely on these; C often ignored) */
+		if(typ == 0x04) {
+			FUN_217c();
+			return 1;
+		}
+		if(typ >= 0x0c && typ <= 0x0e) {
+			/* dock/fade: detect only */
+			if(((byte)DAT_0013 | (byte)DAT_0062) != 0)
+				return 1;
+			if(FUN_1fa0() < 4)
+				goz_1fff_kill_addon(x);
+			else
+				goz_1fff_bounce_addon();
+			return 1;
+		}
+		if(typ == 0x05) {
+			byte mode24 = _DAT_00f6[0x24];
+
+			g_ram[0x66] = mode24;
+			if(mode24 != 2) {
+				g_ram[(ushort)(0x62ec + x)] = 0;
+				if(mode24 != 3)
+					(void)FUN_3031(); /* approx guest $3080 FX */
+				FUN_362a();
+			}
+			return 1;
+		}
 		return 1;
 	}
 	/* Guest $2112: SEC if laser (or other) left $6A nonzero */
@@ -8532,8 +8663,9 @@ static byte goz_player_bump_2294(void)
 }
 
 /*
- * FUN_1fe9 - guest $1FE9. JSR $1FFF (laser/shot vs this solid) then
- * JMP $2294 player bump. Used by ZORT ground/pipes/wrecks.
+ * FUN_1fe9 - guest $1FE9. JSR $1FFF (laser/shot/addon vs this solid; side
+ * effects bounce/kill t$0C..$0E even under godmode) then JMP $2294 player bump.
+ * Used by ZORT ground/pipes/wrecks and BROT t$58 crystal barriers.
  */
 // FUN_1fe9
 void FUN_1fe9(void)
@@ -9694,13 +9826,13 @@ void ai_station_774d(void)
 }
 
 /*
- * ai_plant_76a8 - guest t$61 (YARB @$76A8 / BROT @$8CD7).
+ * ai_plant_76a8 - guest t$61 (YARB @$76A8; other stages may @$8CD7).
  * +$20 bit7 clear: every other frame spawn stacked t$61 at (-5,-19) while
  * +$1F>0; child +$1F=parent-1, parent |=$80 done; child +$20=1 or 3.
  * +$20 bit7 set + bit0: once, spawn t$62 omelet at (-9,-7) unless bit1.
  * Stack builds upward from the base — missing AI left a lone bottom sprite.
- * BROT loads the same cart body at a high overlay; mid-stage type slots may
- * be empty until that bank is present (Gear ID view often misses them).
+ * Not on BROT: t$61/$62 slots stay invalid. Never bind bare case 0x76a8→
+ * plant (BROT t$56 crystal relocates to that PC).
  */
 void ai_plant_76a8(void)
 {
