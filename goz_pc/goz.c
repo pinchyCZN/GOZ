@@ -606,6 +606,7 @@ void ai_shooter_79b9(void); /* guest t$2C ZORT shooter AI $79B9 */
 void ai_solid_7ac6(void); /* guest t$6A ZORT ground/dome AI $7AC6 */
 void ai_mountain_8581(void); /* guest t$57 mountain solid — TRYX @$8581 / ZAXX @$78B7 */
 void ai_floor_755d(void); /* guest t$29 EBYX/TRAX mid divider — @$755D / @$75A5 */
+void ai_bar_7c92(void); /* guest t$94 TRYX metal bar solid @$7C92 */
 void ai_scenery_7b72(void); /* guest t$6B ZORT green tower AI $7B72 */
 void ai_break_7c71(void); /* guest t$6C ZORT breakable AI $7C71 */
 void ai_break_7fec(void); /* guest t$6F ZORT cone AI $7FEC */
@@ -2893,7 +2894,11 @@ void FUN_165f(void)
 		break;
 	case 0x755D:
 	case 0x75A5:
-		ai_floor_755d(); /* t$29 mid divider — EBYX @$755D / TRAX @$75A5 */
+	case 0x7593:
+		ai_floor_755d(); /* t$29 mid divider — EBYX/TRAX/TRYX */
+		break;
+	case 0x7C92:
+		ai_bar_7c92(); /* t$94 metal bar (TRYX stationary / later oscillates) */
 		break;
 	case 0x7B72:
 		ai_scenery_7b72(); /* t$6B green tower (scroll-cancel) */
@@ -3089,6 +3094,8 @@ void FUN_165f(void)
 				ai_mountain_8581();
 			else if(type_id == 0x29)
 				ai_floor_755d();
+			else if(type_id == 0x94)
+				ai_bar_7c92();
 			else if(type_id == 0x6b)
 				ai_scenery_7b72();
 			else if(type_id == 0x6c)
@@ -8523,6 +8530,44 @@ void ai_mountain_8581(void)
 {
 	goz_1710(0xaf);
 	FUN_1fe9();
+}
+
+/*
+ * ai_bar_7c92 - guest t$94 @$7C92 (TRYX metal bar / later crushers).
+ * +$23!=0: skip motion (TRYX stationary gap under t$29).
+ * +$23==0: oscillate — DEC +$21; on underflow reload +$21←+$20, negate
+ *   +$1F (Y vel); SFX $02 when reversing to +Y and CTL0 VFLIP clear;
+ *   then Y+=+$1F.
+ * Hit: $284C #$12 / #$16 extents → $1FFF + $2289 each (blocks/damages;
+ *   no score/explode — indestructible). Final $284C #$1A extents only.
+ */
+void ai_bar_7c92(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte v;
+
+	if(obj[0x23] == 0) {
+		v = (byte)(obj[0x21] - 1);
+		obj[0x21] = v;
+		if((signed char)v < 0) {
+			obj[0x21] = obj[0x20];
+			v = (byte)(~obj[0x1f] + 1);
+			obj[0x1f] = v;
+			if((signed char)v >= 0) {
+				if((obj[0] & 0x10) == 0)
+					(void)FUN_1cad(0x02);
+			}
+		}
+		FUN_1afe(obj[0x1f]);
+	}
+
+	goz_284c(0x12);
+	(void)FUN_1fff();
+	FUN_2289();
+	goz_284c(0x16);
+	(void)FUN_1fff();
+	FUN_2289();
+	goz_284c(0x1a);
 }
 
 /*

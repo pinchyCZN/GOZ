@@ -571,6 +571,8 @@ static void draw_live_object_rects(void)
 			cr = 120; cg = 100; cb = 70; break;
 		case 0x29: /* EBYX/TRAX mid-screen floor divider */
 			cr = 160; cg = 160; cb = 180; break;
+		case 0x94: /* TRYX metal bar / later vertical crusher */
+			cr = 180; cg = 180; cb = 200; break;
 		case 0x12: /* BOXX (and peers) tall BG tile strip */
 			cr = 90; cg = 90; cb = 110;
 			outline_only = 1;
@@ -848,7 +850,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_ebyx.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_tryx.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
