@@ -142,7 +142,7 @@ Index  Password  Table bytes   Notes
  18    TENT      72 37         dump_ingame_tent.bin — hunter t$0F / case t$1E
  19    BOXX      14 88         dump_ingame_boxx — crates t$77 / BG t$12
  20    STAB      67 01         dump_ingame_stab.bin — urchin t$40 / spike t$3F
- 21    STYX      67 98
+ 21    STYX      67 98         dump_ingame_styx.bin — drip rock t$82 / acid t$83
  22    NEST      32 67
  23    NEXA      32 80         dump only so far (see PC status)
  24    ZEBA      A2 10
@@ -407,6 +407,13 @@ STAB  idx 20         dump_ingame_stab.bin / dump_stab.bin
                              (HFLIP→X±5, VFLIP→Y±5; urchin uses HFLIP
                              only → up-left/up-right); $1FC9 #$07.
   t$4E  breathe blob         AI $7813 (reloc of NERB $7728) — already wired.
+
+STYX  idx 21         dump_ingame_styx.bin / dump_styx.bin
+  t$82  drip rock            AI $7876 — shimmer; drip timer +$20/+ $1F;
+                             spawns t$83; bump + $1FFF (indestructible).
+  t$83  acid drop            AI $782D — $288F(+$24) fall; free on bounce;
+                             bump damages ship; $1FFF no kill.
+  t$2A  rock                 AI $7578 (reloc of ROXX $7537) — already wired.
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
   t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;

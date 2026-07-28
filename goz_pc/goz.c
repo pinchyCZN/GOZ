@@ -625,6 +625,8 @@ void ai_frog_36(void); /* guest t$36 BRAN cannon frog @$8722 */
 void ai_station_774d(void); /* guest t$5C BRAN space station @$774D */
 void ai_brain_7633(void); /* guest t$5B BRAN brain @$7633 */
 void ai_rock_7537(void); /* guest t$2A ROXX rock @$7537 */
+void ai_drip_rock_7876(void); /* guest t$82 STYX drip rock @$7876 */
+void ai_acid_782d(void); /* guest t$83 STYX acid drop @$782D */
 void ai_bee_7b56(void); /* guest t$2E ROXX bee @$7B56 */
 void ai_eyes_89d4(void); /* guest t$68 YARB twin-eyes @$89D4 */
 void ai_coil_7fc6(void); /* guest t$65 YARB coil @$7FC6 */
@@ -2757,7 +2759,14 @@ void FUN_165f(void)
 		ai_crystal_7534(); /* t$56 grow crystal — scale + $1FC9 */
 		break;
 	case 0x7537:
-		ai_rock_7537(); /* t$2A ROXX rock — float/still + split */
+	case 0x7578:
+		ai_rock_7537(); /* t$2A ROXX/STYX rock (STYX reloc @$7578) */
+		break;
+	case 0x7876:
+		ai_drip_rock_7876(); /* t$82 STYX drip rock */
+		break;
+	case 0x782D:
+		ai_acid_782d(); /* t$83 STYX acid drop */
 		break;
 	case 0x7b56:
 		ai_bee_7b56(); /* t$2E ROXX bee swarm */
@@ -2899,7 +2908,11 @@ void FUN_165f(void)
 			else if(type_id == 0x56)
 				ai_crystal_7534(); /* cart overlay AI $7534 */
 			else if(type_id == 0x2a)
-				ai_rock_7537(); /* ROXX reloc; same body @$7537 */
+				ai_rock_7537(); /* ROXX/STYX reloc; same body @$7537 */
+			else if(type_id == 0x82)
+				ai_drip_rock_7876();
+			else if(type_id == 0x83)
+				ai_acid_782d();
 			else if(type_id == 0x2e)
 				ai_bee_7b56(); /* ROXX bee; AI @$7B56 */
 			else if(type_id == 0x68)
@@ -9240,6 +9253,50 @@ void ai_rock_7537(void)
 	FUN_2289();
 	FUN_1b02(obj[0x20]);
 	FUN_1afe(obj[0x21]);
+}
+
+/*
+ * ai_drip_rock_7876 - guest t$82 @$7876 (STYX floating drip rock).
+ * Active scenery: palette shimmer every 4 frames; INC +$20 drip timer;
+ * when +$20 >= +$1F reset and spawn t$83 at (0,0) via $1B34, copying
+ * parent +$21 → child +$24 (floor base for $288F). Solid bump; $1FFF
+ * only (no kill) — indestructible.
+ */
+void ai_drip_rock_7876(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte ctr;
+
+	if((DAT_0008 & 3) == 0)
+		FUN_1c55(0x0d, 0x0f);
+
+	ctr = (byte)(obj[0x20] + 1);
+	obj[0x20] = ctr;
+	if(ctr >= obj[0x1f]) {
+		obj[0x20] = 0;
+		if(FUN_1b34(0x83, 0, 0) == 0)
+			_DAT_00f6[0x24] = obj[0x21];
+	}
+
+	FUN_2289();
+	(void)FUN_1fff();
+}
+
+/*
+ * ai_acid_782d - guest t$83 @$782D (STYX acid/water drop).
+ * FUN_288f(+$24) gravity fall; on floor bounce free. Else bump (damages
+ * ship) + $1FFF (no kill) — indestructible hazard.
+ */
+void ai_acid_782d(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(FUN_288f(obj[0x24]) != 0) {
+		FUN_35f7();
+		return;
+	}
+	FUN_2289();
+	(void)FUN_1fff();
 }
 
 /*
