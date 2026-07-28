@@ -551,6 +551,16 @@ static void draw_live_object_rects(void)
 			cr = 255; cg = 80; cb = 200; break;
 		case 0x8F: /* ZETA grow/shrink chaser cloud */
 			cr = 180; cg = 180; cb = 200; break;
+		case 0x87: /* NEAR beating heart boss */
+			cr = 255; cg = 40; cb = 60; break;
+		case 0x88: /* NEAR heart blood drop */
+			cr = 220; cg = 20; cb = 40; break;
+		case 0x89: /* NEAR giant teeth */
+			cr = 240; cg = 240; cb = 220; break;
+		case 0x8A: /* NEAR sliding claw */
+			cr = 200; cg = 80; cb = 40; break;
+		case 0x90: /* NEAR jaw body */
+			cr = 160; cg = 100; cb = 80; break;
 		case 0x4F: /* TRAX floor tank */
 			cr = 180; cg = 200; cb = 60; break;
 		case 0x86: /* SNEX rear-turret truck */
@@ -878,8 +888,8 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_dock.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_ingame_zeta.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_zeta.bin"; /* dock — types 8B-8E unloaded */
+	const char *dump = "n:\\DEV\\GOZ\\dump_near.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_zeta.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

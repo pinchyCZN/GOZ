@@ -172,8 +172,8 @@ Index  Password  Table bytes   Notes
  48    BREX      15 28         done
  49    BROT      15 47         done
  50    SNAX      63 08         done
- 51    ZETA      A2 70         
- 52    NEAR      32 05
+ 51    ZETA      A2 70         partially done
+ 52    NEAR      32 05         
  53    BOTZ      14 7A
  54    STOB      67 41
  55    ????      BB BB         unset

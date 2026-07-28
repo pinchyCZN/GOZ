@@ -644,6 +644,11 @@ void ai_zeta_8c(void); /* guest t$8C ZETA track turret @$7CAF */
 void ai_zeta_8d(void); /* guest t$8D ZETA platform stub @$8DBE */
 void ai_zeta_8e(void); /* guest t$8E ZETA eye boss @$7EFD */
 void ai_zeta_8f(void); /* guest t$8F ZETA grow/shrink chaser cloud @$910A */
+void ai_near_87(void); /* guest t$87 NEAR beating heart boss @$793D */
+void ai_near_88(void); /* guest t$88 NEAR heart blood drop @$7CB3 */
+void ai_near_89(void); /* guest t$89 NEAR giant teeth @$83B8 */
+void ai_near_8a(void); /* guest t$8A NEAR sliding claw @$8669 */
+void ai_near_90(void); /* guest t$90 NEAR jaw body @$8815 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -2770,6 +2775,21 @@ void FUN_165f(void)
 	case 0x7EFD:
 		ai_zeta_8e(); /* t$8E ZETA shielded-eye boss */
 		break;
+	case 0x793D:
+		ai_near_87(); /* t$87 NEAR beating heart */
+		break;
+	case 0x7CB3:
+		ai_near_88(); /* t$88 NEAR heart blood */
+		break;
+	case 0x83B8:
+		ai_near_89(); /* t$89 NEAR giant teeth */
+		break;
+	case 0x8669:
+		ai_near_8a(); /* t$8A NEAR sliding claw */
+		break;
+	case 0x8815:
+		ai_near_90(); /* t$90 NEAR jaw body */
+		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
 		break;
@@ -3066,6 +3086,16 @@ void FUN_165f(void)
 				ai_zeta_8e();
 			else if(type_id == 0x8f)
 				ai_zeta_8f();
+			else if(type_id == 0x87)
+				ai_near_87();
+			else if(type_id == 0x88)
+				ai_near_88();
+			else if(type_id == 0x89)
+				ai_near_89();
+			else if(type_id == 0x8a)
+				ai_near_8a();
+			else if(type_id == 0x90)
+				ai_near_90();
 			else if(type_id == 0x4f)
 				ai_tank_77ba();
 			else if(type_id == 0x86)
@@ -10356,6 +10386,254 @@ void ai_zeta_8f(void)
 	idx = g_ram[0xc4] & 7;
 	FUN_1b02(cloud_step(0x247a, idx, s_cloud_dx));
 	FUN_1afe(cloud_step(0x2482, idx, s_cloud_dy));
+}
+
+/*
+ * goz_32d4 - guest $32D4. Suzy MATH: size word $B5:$B6 × A → A = mid byte
+ * (product >> 8). Used by NEAR heart for hitbox fill / blood spawn offsets.
+ */
+static byte goz_32d4(byte factor)
+{
+	ushort size = (ushort)(g_ram[0xb5] | ((ushort)g_ram[0xb6] << 8));
+
+	return (byte)(((unsigned long)size * (unsigned long)factor) >> 8);
+}
+
+/* Guest $1CC2: audio stream at $F6/$F7 via $36E4 — Phase 0 no-op. */
+static void goz_1cc2(void)
+{
+}
+
+/*
+ * ai_near_87 - guest t$87 @$793D (NEAR beating heart boss).
+ * $0A=$05 park scroll; anti-cull; path @$5C. Pulse H/VSIZ from HSIZ>>4
+ * with +$21 beat timer / +$20 direction (SFX stubs). Fill +$1B..+$1E from
+ * $32D4(#$14). Laser: score $01, HSIZ/VSIZ -= 3. Die when VSIZ < $3C
+ * (or hi neg): explode, score $99×5, STZ $0A, free. While HSIZ>=$5A
+ * every 4 frames spawn t$88 blood (offsets via $32D4). JMP $2289 bump.
+ */
+void ai_near_87(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte i;
+	byte yoff;
+	byte xoff;
+	ushort hs;
+	ushort delta;
+
+	DAT_000a = 5;
+	g_ram[0x0a] = 5;
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
+
+	FUN_262f(0x5c);
+
+	/* size step = HSIZ >> 4 → $B5:$B6 */
+	hs = (ushort)(obj[0x0b] | ((ushort)obj[0x0c] << 8));
+	delta = (ushort)(hs >> 4);
+	g_ram[0xb5] = (byte)delta;
+	g_ram[0xb6] = (byte)(delta >> 8);
+
+	n = (byte)(obj[0x21] - 1);
+	obj[0x21] = n;
+	if((char)n < 0) {
+		obj[0x21] = 0x0a;
+		obj[0x20] = (byte)(obj[0x20] ^ 0xff);
+		if((char)obj[0x20] >= 0) {
+			for(i = 0; i < 4; i++) {
+				FUN_2762(0x14);
+				goz_1cc2();
+			}
+			obj[0x21] = (byte)(obj[0x21] + 2);
+		} else {
+			for(i = 0; i < 4; i++) {
+				FUN_2762(0x38);
+				goz_1cc2();
+			}
+		}
+	}
+
+	/* +$20 negative → contract (negate delta) */
+	if((char)obj[0x20] < 0) {
+		delta = (ushort)(0 - (ushort)(g_ram[0xb5] | ((ushort)g_ram[0xb6] << 8)));
+		g_ram[0xb5] = (byte)delta;
+		g_ram[0xb6] = (byte)(delta >> 8);
+	}
+
+	hs = (ushort)(obj[0x0b] | ((ushort)obj[0x0c] << 8));
+	hs = (ushort)(hs +
+		(ushort)(g_ram[0xb5] | ((ushort)g_ram[0xb6] << 8)));
+	obj[0x0b] = (byte)hs;
+	obj[0x0c] = (byte)(hs >> 8);
+	g_ram[0xb5] = (byte)hs;
+	g_ram[0xb6] = (byte)(hs >> 8);
+	obj[0x0d] = (byte)hs;
+	obj[0x0e] = (byte)(hs >> 8);
+
+	n = goz_32d4(0x14);
+	for(i = 0; i < 4; i++)
+		obj[(byte)(0x1b + i)] = n;
+
+	if(FUN_1fff() != 0) {
+		FUN_2269(1);
+		hs = (ushort)(obj[0x0b] | ((ushort)obj[0x0c] << 8));
+		hs = (ushort)(hs - 3);
+		obj[0x0b] = (byte)hs;
+		obj[0x0c] = (byte)(hs >> 8);
+		g_ram[0xb5] = (byte)hs;
+		g_ram[0xb6] = (byte)(hs >> 8);
+		obj[0x0d] = (byte)hs;
+		obj[0x0e] = (byte)(hs >> 8);
+	}
+
+	/* die: VSIZ hi==0 && lo<$3C, or VSIZ hi negative */
+	if(obj[0x0e] == 0) {
+		if(obj[0x0d] < 0x3c)
+			goto heart_die;
+	} else if((char)obj[0x0e] < 0) {
+		goto heart_die;
+	}
+
+	if(g_ram[0xb6] != 0 || g_ram[0xb5] >= 0x5a) {
+		if((DAT_0008 & 3) == 0) {
+			if((DAT_0008 & 4) == 0) {
+				yoff = (byte)(-(int)goz_32d4(0x12));
+				xoff = (byte)(-(int)goz_32d4(0x0a));
+				(void)FUN_1b42(0x88, xoff, yoff);
+			} else {
+				yoff = goz_32d4(0x0d);
+				xoff = (byte)(-(int)goz_32d4(0x12));
+				if(FUN_1b42(0x88, xoff, yoff) == 0)
+					_DAT_00f6[0x1f] = 2;
+			}
+		}
+	}
+	FUN_2289();
+	return;
+
+heart_die:
+	(void)FUN_3031();
+	FUN_2269(0x99);
+	FUN_2269(0x99);
+	FUN_2269(0x99);
+	FUN_2269(0x99);
+	FUN_2269(0x99);
+	DAT_000a = 0;
+	g_ram[0x0a] = 0;
+	FUN_35f7();
+}
+
+/*
+ * ai_near_88 - guest t$88 @$7CB3 (NEAR heart blood drop).
+ * Y += +$1F; X -= 1; bump; $1FC9 #$10 (killable projectile).
+ */
+void ai_near_88(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	FUN_1afe(obj[0x1f]);
+	FUN_1b02(0xff);
+	FUN_2289();
+	FUN_1fc9(0x10);
+}
+
+/*
+ * ai_near_89 - guest t$89 @$83B8 (NEAR giant vertical teeth).
+ * +$1F delay then +$20 countdown: every other frame Y += +$21.
+ * VFLIP if +$21 neg. Dual $284C #$0F/#$13 laser (ignore hit) + bump.
+ * Indestructible solid.
+ */
+void ai_near_89(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	n = obj[0x1f];
+	if(n != 0) {
+		obj[0x1f] = (byte)(n - 1);
+	} else {
+		n = obj[0x20];
+		if(n != 0) {
+			obj[0x20] = (byte)(n - 1);
+			if((DAT_0008 & 1) == 0)
+				FUN_1afe(obj[0x21]);
+		}
+	}
+
+	if((char)obj[0x21] < 0)
+		obj[0] = (byte)(obj[0] | 0x10);
+
+	goz_284c(0x0f);
+	if(FUN_1fff() == 0) {
+		goz_284c(0x13);
+		(void)FUN_1fff();
+	}
+	goz_284c(0x0f);
+	if(FUN_2289() == 0) {
+		goz_284c(0x13);
+		(void)FUN_2289();
+	}
+}
+
+/*
+ * ai_near_8a - guest t$8A @$8669 (NEAR sliding claw).
+ * +$21!=0 death/debris: DEC; free at 0; every $20 frames spawn twin
+ * $8A (copy CTL0) via $1B34; X+=1.
+ * Idle: once seed +$1F from RNG; sine-ish X from (+$1F++)&7 (sign-extend
+ * bit2); laser (discard) + bump.
+ */
+void ai_near_8a(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte dx;
+
+	n = obj[0x21];
+	if(n != 0) {
+		n = (byte)(n - 1);
+		if(n == 0) {
+			FUN_35f7();
+			return;
+		}
+		obj[0x21] = n;
+		if((n & 0x1f) == 0) {
+			if(FUN_1b34(0x8a, 0, 0) == 0)
+				_DAT_00f6[0] = obj[0];
+		}
+		FUN_1b02(1);
+		return;
+	}
+
+	if(obj[0x20] == 0) {
+		obj[0x20] = 1;
+		obj[0x1f] = (byte)(FUN_1fa0() & 7);
+	}
+
+	n = (byte)(obj[0x1f] + 1);
+	obj[0x1f] = n;
+	dx = (byte)(n & 7);
+	if((dx & 4) != 0)
+		dx = (byte)(dx | 0xfc);
+	FUN_1b02(dx);
+	(void)FUN_1fff();
+	FUN_2289();
+}
+
+/*
+ * ai_near_90 - guest t$90 @$8815 (NEAR jaw body / mirrored head).
+ * Anti-cull while Xhi==0. Laser discarded + bump — indestructible.
+ */
+void ai_near_90(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	if(obj[8] == 0) {
+		DAT_0065 = (char)(DAT_0065 + 1);
+		g_ram[0x65] = (byte)DAT_0065;
+	}
+	(void)FUN_1fff();
+	FUN_2289();
 }
 
 /*
