@@ -605,6 +605,8 @@ void ai_missile_794e(void); /* guest t$2B ZORT missile AI $794E */
 void ai_shooter_79b9(void); /* guest t$2C ZORT shooter AI $79B9 */
 void ai_solid_7ac6(void); /* guest t$6A ZORT ground/dome AI $7AC6 */
 void ai_platform_7a91(void); /* guest t$54 NYET dish platform @$7A91 → $1FE9 */
+void ai_barrier_7f6d(void); /* guest t$23/$24 STAX barriers @$7F6D/@$8030 */
+void ai_hold_89d2(void); /* guest t$22 end-gate scroll hold @$89D2 */
 void ai_mountain_8581(void); /* guest t$57 mountain solid — TRYX @$8581 / ZAXX @$78B7 */
 void ai_floor_755d(void); /* guest t$29 EBYX/TRAX mid divider — @$755D / @$75A5 */
 void ai_bar_7c92(void); /* guest t$94 TRYX metal bar solid @$7C92 */
@@ -2896,6 +2898,13 @@ void FUN_165f(void)
 	case 0x7A91:
 		ai_platform_7a91(); /* t$54 NYET floating dish platform */
 		break;
+	case 0x7F6D:
+	case 0x8030:
+		ai_barrier_7f6d(); /* t$23 H-bar / t$24 V-bar STAX */
+		break;
+	case 0x89D2:
+		ai_hold_89d2(); /* t$22 end-gate scroll-hold timer */
+		break;
 	case 0x8581:
 	case 0x78B7:
 		ai_mountain_8581(); /* t$57 mountain — TRYX @$8581 / ZAXX @$78B7 */
@@ -3103,6 +3112,10 @@ void FUN_165f(void)
 				ai_solid_7ac6();
 			else if(type_id == 0x54)
 				ai_platform_7a91();
+			else if(type_id == 0x23 || type_id == 0x24)
+				ai_barrier_7f6d();
+			else if(type_id == 0x22)
+				ai_hold_89d2();
 			else if(type_id == 0x57)
 				ai_mountain_8581();
 			else if(type_id == 0x29)
@@ -8608,6 +8621,42 @@ void ai_solid_7ac6(void)
 void ai_platform_7a91(void)
 {
 	FUN_1fe9();
+}
+
+/*
+ * ai_barrier_7f6d - guest t$23 @$7F6D / t$24 @$8030 (STAX barriers).
+ * Identical body: $1C55(5,7) palette then JMP $1FE9. No motion; scroll
+ * with stage. Indestructible (no score/explode). t$23 = horizontal bar,
+ * t$24 = vertical bar (sprite/extents differ; AI shared). Cart @$9370/@$9433.
+ */
+void ai_barrier_7f6d(void)
+{
+	FUN_1c55(5, 7);
+	FUN_1fe9();
+}
+
+/*
+ * ai_hold_89d2 - guest t$22 @$89D2 (end-of-stage scroll hold).
+ * Invisible helper (SPRIMAGE often $14D8). While +$1F counts down:
+ *   ORA $0A,#$02 (hold scroll bit). At 0: STZ $0A, FUN_35f7 free.
+ * Not a barrier — PC debug draw shows a rect; Gear paints nothing.
+ * Cart @$9352; STAX end dump: xy~$004C,$009D under portal.
+ */
+void ai_hold_89d2(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	n = (byte)(obj[0x1f] - 1);
+	if(n == 0) {
+		DAT_000a = 0;
+		g_ram[0x0a] = 0;
+		FUN_35f7();
+		return;
+	}
+	obj[0x1f] = n;
+	DAT_000a = (byte)(DAT_000a | 0x02);
+	g_ram[0x0a] = DAT_000a;
 }
 
 /*

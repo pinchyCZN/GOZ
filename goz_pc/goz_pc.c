@@ -381,7 +381,7 @@ static int rect_intersects_fb(const SDL_Rect *r)
 /* Non-combat props that crowd BASE before the portal. */
 static int draw_is_clutter(byte t)
 {
-	return t == 0x08 || t == 0x11 || t == 0xa9;
+	return t == 0x08 || t == 0x11 || t == 0xa9 || t == 0x22;
 }
 
 static int draw_is_portal_prop(byte t)
@@ -571,6 +571,15 @@ static void draw_live_object_rects(void)
 			cr = 140; cg = 140; cb = 150; break;
 		case 0x54: /* NYET floating dish platform */
 			cr = 160; cg = 170; cb = 190; break;
+		case 0x23: /* STAX horizontal barrier */
+			cr = 170; cg = 170; cb = 200; break;
+		case 0x24: /* STAX vertical barrier */
+			cr = 150; cg = 150; cb = 190; break;
+		case 0x22: /* end-gate scroll-hold helper (invisible on Gear) */
+			cr = 80; cg = 80; cb = 120;
+			outline_only = 1;
+			dim_label = 1;
+			break;
 		case 0x57: /* TRYX/ZAXX mountain solid */
 			cr = 120; cg = 100; cb = 70; break;
 		case 0x29: /* EBYX/TRAX mid-screen floor divider */
@@ -854,7 +863,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_nyet.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_stax.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)
