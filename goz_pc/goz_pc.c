@@ -539,8 +539,10 @@ static void draw_live_object_rects(void)
 			cr = 120; cg = 255; cb = 80; break;
 		case 0x5F: /* BASE/NEXA stream missile */
 			cr = 100; cg = 140; cb = 255; break;
-		case 0x60: /* NEXA vertical missile */
+		case 0x60: /* NEXA/TRAX vertical missile */
 			cr = 255; cg = 140; cb = 80; break;
+		case 0x4F: /* TRAX floor tank */
+			cr = 180; cg = 200; cb = 60; break;
 		case 0x59: /* SEBB vertical spinner */
 			cr = 255; cg = 100; cb = 200; break;
 		case 0x5A: /* SEBB Game-of-Life boss cell */
@@ -838,7 +840,7 @@ int main(int argc, char *argv[])
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_xrxs.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_level_anex.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_sebb.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_trax.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
 
 	if(argc >= 2)

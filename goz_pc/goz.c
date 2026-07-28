@@ -652,7 +652,8 @@ void ai_gunner_9148(void); /* guest t$43 STAR gun operator AI $9148 */
 void ai_wasp_3d(void); /* guest t$3D STAR wasp (cart file $3E) */
 void ai_hostile_7716(void); /* guest t$66 solo AI $7716 */
 void ai_hostile_761f(void); /* guest t$5F AI $761F */
-void ai_vmissile_7d45(void); /* guest t$60 NEXA vertical missile @$7D45 */
+void ai_vmissile_7d45(void); /* guest t$60 NEXA/TRAX vertical missile */
+void ai_tank_77ba(void); /* guest t$4F TRAX floor tank @$77BA */
 void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
 void ai_fractal_7869(void); /* guest t$5A SEBB Game-of-Life boss @$7869 */
 void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
@@ -669,6 +670,7 @@ byte FUN_1fff(void); /* laser/projectile hit vs ($3D); 1=SEC hit */
 byte FUN_2289(void); /* hostile vs player bump; 1=SEC damaged */
 void FUN_1f93(void); /* arm hostile death: +$1F=3, type=$0B */
 void FUN_1c55(byte param_1, byte param_2);
+void FUN_1c37(byte param_1, byte param_2); /* palette blend ascending (guest $1C37) */
 void FUN_1c6f(byte param_1, byte param_2);
 byte FUN_1c98(byte param_1);
 byte FUN_1cad(byte param_1);
@@ -2712,7 +2714,11 @@ void FUN_165f(void)
 		ai_hostile_761f(); /* t$5F (NEXA reloc @$7C8E) */
 		break;
 	case 0x7D45:
-		ai_vmissile_7d45(); /* t$60 NEXA vertical missile */
+	case 0x7920:
+		ai_vmissile_7d45(); /* t$60 NEXA @$7D45 / TRAX reloc @$7920 */
+		break;
+	case 0x77BA:
+		ai_tank_77ba(); /* t$4F TRAX floor tank */
 		break;
 	case 0x7909:
 		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
@@ -2961,6 +2967,8 @@ void FUN_165f(void)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
 			else if(type_id == 0x60)
 				ai_vmissile_7d45();
+			else if(type_id == 0x4f)
+				ai_tank_77ba();
 			else if(type_id == 0x59)
 				ai_spinner_7909();
 			else if(type_id == 0x5a)
@@ -7584,6 +7592,51 @@ void ai_vmissile_7d45(void)
 }
 
 /*
+ * ai_tank_77ba - guest t$4F @$77BA (TRAX floor tank).
+ * Once: +$1F=1, X=$FFEF (enter from left). Optional +$21: RNG re-roll
+ * +$20 from $33CC {+2,+3,-2,-3} and +$22 fire thresh 0..$0F.
+ * Palette $1C37(4,6) if +$20>=0 else $1C55(4,6); X+=+$20.
+ * If RNG < +$22: FUN_1b42(t$60, dx=3, dy=$E4) + SFX $0C.
+ * Laser $1FC9 #$59; JMP $2289.
+ */
+void ai_tank_77ba(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte thr;
+	byte idx;
+
+	if(obj[0x1f] == 0) {
+		obj[0x1f] = 1;
+		obj[7] = 0xef;
+		obj[8] = 0xff;
+	}
+
+	if(obj[0x21] != 0) {
+		thr = obj[0x21];
+		if(FUN_1fa0() < thr) {
+			idx = (byte)(FUN_1fa0() & 3);
+			obj[0x20] = g_ram[(ushort)(0x33cc + idx)];
+			obj[0x22] = (byte)(FUN_1fa0() & 0x0f);
+		}
+	}
+
+	if((signed char)obj[0x20] < 0)
+		FUN_1c55(4, 6);
+	else
+		FUN_1c37(4, 6);
+
+	FUN_1b02(obj[0x20]);
+
+	if(FUN_1fa0() < obj[0x22]) {
+		(void)FUN_1b42(0x60, 3, 0xe4);
+		(void)FUN_1cad(0x0c);
+	}
+
+	FUN_1fc9(0x59);
+	FUN_2289();
+}
+
+/*
  * ai_fractal_7869 - guest t$5A @$7869 (SEBB midway boss).
  * Controller (+$1F!=0): park scroll $0A=5; 16×16 board at page
  * ($36AD+1); first time seed 5 cells via +$24 lo; then Conway-like
@@ -8686,7 +8739,36 @@ void FUN_1c55(byte param_1, byte param_2)
 	return;
 }
 
+/*
+ * FUN_1c37 - guest $1C37. Same pen range as $1C55 but shifts ascending
+ * (Y from X toward AB). Tank t$4F uses this when +$20>=0 (driving right).
+ */
+// FUN_1c37
+void FUN_1c37(byte param_1, byte param_2)
+{
+	byte bVar1;
+	byte y;
 
+	DAT_00aa = param_1;
+	DAT_00ab = param_2;
+	DAT_00ac = FUN_1c98(DAT_00aa);
+	y = DAT_00aa;
+	do {
+		y = (byte)(y + 1);
+		bVar1 = FUN_1c98(y);
+		FUN_1c6f(bVar1, (byte)(y - 1));
+	} while(y != DAT_00ab);
+	DAT_00a9 = DAT_00ac;
+	bVar1 = (byte)((y >> 1) + 0xf);
+	if((y & 1) == 0) {
+		DAT_00a9 = (byte)(DAT_00ac << 4);
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] =
+			(byte)(g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf | DAT_00a9);
+	} else {
+		g_ram[(ushort)(DAT_003d + (ushort)bVar1)] =
+			(byte)(g_ram[(ushort)(DAT_003d + (ushort)bVar1)] & 0xf0 | DAT_00ac);
+	}
+}
 
 void FUN_1c6f(byte param_1, byte param_2)
 
