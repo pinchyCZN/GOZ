@@ -1547,7 +1547,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   last.bin $0A=7 after ~seconds; live list starved (scripts off). Cause:
   host forced sign +$21=1 and smashed +$1F 0→2→1; offscreen t$09
   Xlo=$FF >=$50 → $0A=7 immediately. Guest only parks when spawn/stream
-  already armed +$21. Sign AI now matches that; no state-machine hack.
+  already armed +$21.   Sign AI now matches that; no state-machine hack.
+
+2026-07 soft-Suzy player sprite (goz_pc.c):
+  draw_player_rect -> soft_suzy_blit_scb(pl, sx, sy) by default.
+  Decoder mirrors GearLynx DrawSprite / tools/lynx_sprite_browser.py:
+    line offset, packed 5-bit headers (literal/RLE), MSB-first bits,
+    quadrant walk (offset 1 = next quad), pen_map from SCB +$0F..+$16,
+    H/VSIZ 8.8 + HSIZOFF/VSIZOFF $007F. SKIP / img $14D8 -> debug rect.
+  Colors from $0320/$0330 (FUN_0926 bank) else $FDA0 else greyscale.
+  P toggles sprite vs old cyan/green/orange rect. Enemies still rects.
+  Next: same blit for draw_live_object_rects; stretch/tilt later.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

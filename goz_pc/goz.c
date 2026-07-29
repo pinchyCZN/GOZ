@@ -67,6 +67,8 @@ void goz_godmode_toggle(void);
  *   +$0F..+$16 = 8-byte pen palette (+$10/$15/$16 idle-cycle).
  * Display list = pool linked list; FUN_0576 sets SCBNEXT=$4450 each frame.
  * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
+ * PC soft-Suzy (goz_pc.c soft_suzy_blit_scb): paints player from SPRIMAGE
+ * packed data + SCB palette; P toggles sprite vs debug rect. Enemies still rects.
  *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad via FUN_1b02 family @$1B0F:
  * Left +x, Right -x, Up -y, Down +y in game feel (guest stick: Up=+y
