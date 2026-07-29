@@ -1615,8 +1615,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   t$46: $16/$17 Y move (2x/frame) + pen blink +$0F; FUN_371f($F7) at 0.
   Guest FUN_0de7: $15 -> score+LAB_0E97 timers; $88 -> lives+LAB_0E97.
   Host: goz_host_dock_land_tick unrolls that across main_loop (no nested
-  FUN_0f9d); fly-out still goz_dock_exit_to_stage on $85. Removed prior
-  $15 iframe hack (not retail).
+  FUN_0f9d). Pilot lower-deck snap must use _DAT_00f6[9]=$E8 (not
+  g_ram[(ushort)(ptr+9)] — truncates host pointer). After FUN_23a1+
+  FUN_23b6(1) boards lower t$01: INC $1C (FUN_2dc1 forces Left/+X),
+  STZ $85/$9A, wait until clamps set $85 (X>=$8C), then fade exit.
+  goz_dock_exit must key off $85 only — $1C alone is auto-fly steer;
+  treating $1C as exit faded early, replayed land mid-fade ("reverse").
+  Manual X>=$8C fly-out without land script = death-respawn (FUN_0f53).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

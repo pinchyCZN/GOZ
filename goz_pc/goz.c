@@ -828,8 +828,8 @@ void main_loop_tick(void);
  * Host advances phases across main_loop frames (no nested FUN_0f9d).
  *
  * Phases: 0 idle; 1 zap pause; 2 score settle; 3 wait pilot1; 4 elev settle;
- * 5 wait elev; 6 pilot2 settle; 7 wait pilot2; 8 tube settle; 9 wait $85;
- * 10 exit dock.
+ * 5 wait elev down; 6 pilot to lower deck; 7 elev-up arm; 8 wait pilot2;
+ * 9 board lower t$01 + arm $1C auto-fly; 10 wait $85 then dock exit.
  */
 static void goz_host_dock_land_tick(void)
 {
@@ -924,15 +924,15 @@ static void goz_host_dock_land_tick(void)
 		s_dock_land_phase = 6;
 		break;
 	case 6:
+		/* Snap pilot onto lower deck (guest LAB_0e97 after elev down). */
 		_DAT_00f6 = _DAT_003f;
 		DAT_00f6 = DAT_003f;
 		DAT_00f7 = (char)DAT_0040;
 		g_ram[0xf6] = DAT_00f6;
 		g_ram[0xf7] = (byte)DAT_00f7;
 		FUN_23b6(0x48);
-		g_ram[(ushort)(_DAT_00f6 + 9)] = 0xe8;
-		g_ram[(ushort)(_DAT_00f6 + 7)] =
-			(byte)(g_ram[(ushort)(_DAT_00f6 + 7)] + 1);
+		_DAT_00f6[9] = 0xe8;
+		_DAT_00f6[7] = (byte)(_DAT_00f6[7] + 1);
 		DAT_0019 = 1;
 		DAT_001a = 45;
 		g_ram[0x19] = DAT_0019;
@@ -955,6 +955,13 @@ static void goz_host_dock_land_tick(void)
 		s_dock_land_phase = 9;
 		break;
 	case 9:
+		/*
+		 * Board lower t$01 (guest $0EFC..$0F2E): $F6=$3F, FUN_23a1,
+		 * FUN_23b6(1) -> replacement ship. Tube clamps, Y-3, unlock +$1F.
+		 * INC $1C forces tilt Left (+X) in FUN_2dc1 so the ship auto-flies
+		 * to X>=$8C; STZ $85 then wait (guest $0F30) -- do NOT exit on $1C
+		 * alone and do NOT force $85 (that skipped the fly-out).
+		 */
 		_DAT_00f6 = _DAT_003f;
 		DAT_00f6 = DAT_003f;
 		DAT_00f7 = (char)DAT_0040;
@@ -970,24 +977,25 @@ static void goz_host_dock_land_tick(void)
 		DAT_001c = (char)(DAT_001c + 1);
 		g_ram[0x1c] = (byte)DAT_001c;
 		FUN_0d6c();
-		g_ram[(ushort)(_DAT_003f + 9)] =
-			(byte)(g_ram[(ushort)(_DAT_003f + 9)] - 3);
+		_DAT_003f[9] = (byte)(_DAT_003f[9] - 3);
 		DAT_0067 = 0;
-		g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
+		_DAT_003f[0x1f] = 0;
 		DAT_001b = 0;
 		DAT_0085 = 0;
+		DAT_009a = 0;
 		g_ram[0x1b] = 0;
 		g_ram[0x85] = 0;
+		g_ram[0x9a] = 0;
 		s_dock_land_phase = 10;
 		break;
 	case 10:
-		/* Guest waits $85 then LAB_0f37; host clears land phase and
-		 * leaves $85 for goz_dock_exit_to_stage (called after). */
+		/* Guest $0F30: FUN_0f9d until $85 (auto-fly via $1C). */
 		if(DAT_0085 == 0)
 			break;
-		s_dock_land_phase = 0;
+		/* Host: drop $15 before phase idle so land does not re-arm. */
 		DAT_0015 = 0;
 		g_ram[0x15] = 0;
+		s_dock_land_phase = 0;
 		break;
 	default:
 		s_dock_land_phase = 0;
@@ -2302,8 +2310,8 @@ LAB_0e97:
 	FUN_0f92();
 	_DAT_00f6 = _DAT_003f;
 	FUN_23b6(0x48);
-	g_ram[(ushort)(_DAT_00f6 + 9)] = 0xe8;
-	g_ram[(ushort)(_DAT_00f6 + 7)] = g_ram[(ushort)(_DAT_00f6 + 7)] + 1;
+	_DAT_00f6[9] = 0xe8;
+	_DAT_00f6[7] = (byte)(_DAT_00f6[7] + 1);
 	DAT_0019 = 1;
 	DAT_001a = 45;
 	FUN_0f92();
@@ -2318,13 +2326,20 @@ LAB_0e97:
 	FUN_23a1();
 	FUN_23b6(1);
 	_DAT_003f = _DAT_00f6;
+	DAT_003f = DAT_00f6;
+	DAT_0040 = (byte)DAT_00f7;
+	g_ram[0x3f] = DAT_003f;
+	g_ram[0x40] = DAT_0040;
 	DAT_001c = DAT_001c + 1;
 	FUN_0d6c();
-	g_ram[(ushort)(_DAT_003f + 9)] = g_ram[(ushort)(_DAT_003f + 9)] + -3;
+	_DAT_003f[9] = (byte)(_DAT_003f[9] - 3);
 	DAT_0067 = 0;
-	g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
+	_DAT_003f[0x1f] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
+	DAT_009a = 0;
+	/* Guest $0F30 waits FUN_0f9d until $85 (auto-fly via $1C). Nested
+	 * under SDL that soft-locks — host land uses goz_host_dock_land_tick. */
 	goz_host_finish_dock_exit_wait();
 LAB_0f37:
 	FUN_1cad(0xb);
@@ -14401,7 +14416,9 @@ void goz_dock_exit_to_stage(void)
 
 	if(DAT_0062 == 0)
 		return;
-	if(DAT_0085 == 0 && DAT_001c == 0)
+	/* Guest $0F30 / $74A2: exit only when $85 (Xlo>=$8C). $1C alone is the
+	 * land auto-fly steer flag (FUN_2dc1 forces Left) and must not exit. */
+	if(DAT_0085 == 0)
 		return;
 
 	/* Guest $0F37..$0F3C: SFX then start fade (do not nest FUN_0954). */
