@@ -90,8 +90,9 @@ static Uint64 g_frame_start = 0;
  *   2 all    — filled rects for everything (old dense view)
  */
 static int g_draw_filter = 0;
-/* P toggles player soft-Suzy blit vs old debug rect. */
+/* P = player soft-Suzy vs rect. O = other live objs soft-Suzy vs rect. */
 static int g_draw_player_sprite = 1;
+static int g_draw_live_sprites = 1;
 
 #define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
 #pragma warning(disable:4996)
@@ -735,10 +736,13 @@ static int draw_is_portal_prop(byte t)
 	return t == 0x09 || t == 0x7c;
 }
 
+static void draw_player_overlays(int sx, int sy);
+
 /*
- * Draw every live list object (except player t$01 — draw_player_rect).
- * Includes ship parts $02-$06 with type IDs. Filter (H): hide/dim
- * queue+spawner clutter; portal props stay as outlines.
+ * Draw pool in Suzy painters order (SCBNEXT from $4450): earlier = behind.
+ * Includes player t$01 mid-list so dock bg (e.g. t$49 huge HV) stays under
+ * the ship. t$03 exhaust volume is never drawn (SKIP / collision only).
+ * P/O select soft-Suzy vs debug rect for player / others.
  */
 static void draw_live_object_rects(void)
 {
@@ -751,6 +755,9 @@ static void draw_live_object_rects(void)
 	Uint8 cr, cg, cb;
 	int outline_only;
 	int dim_label;
+	int drew_sprite;
+	int use_sprite;
+	int pl_sx = -1, pl_sy = -1;
 
 	if(!g_renderer)
 		return;
@@ -763,21 +770,60 @@ static void draw_live_object_rects(void)
 		t = g_ram[(ushort)(b + 2)];
 		if(t == 0xff)
 			break;
-		/* Player drawn in draw_player_rect; t$03 exhaust volume drawn below
-		 * for debug (retail SKIP — flame is in t$01 art). */
-		if(t == 0x01)
+		/* Exhaust hit volume -- logic only; flame is in t$01 art. */
+		if(t == 0x03)
 			goto next;
-		/* Suzy SPRCTL1 bit2 = SKIP: still in list, not painted (Gear).
-		 * t$02 laser / t$04 shield clear it when active.
-		 * Debug: always show t$03 so we can verify $2D7E glue. */
-		if(t != 0x03 && (g_ram[(ushort)(b + 1)] & 4) != 0)
+		/* SPRCTL1 SKIP: not painted (except we already dropped t$03). */
+		if((g_ram[(ushort)(b + 1)] & 4) != 0)
 			goto next;
 		/* Combat focus: drop queue / spawner / list-head marker */
-		if(g_draw_filter == 0 && draw_is_clutter(t))
+		if(t != 0x01 && g_draw_filter == 0 && draw_is_clutter(t))
 			goto next;
 		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
 		guest_xy_to_fb(x, y, &sx, &sy);
+		if(t == 0x01) {
+			pl_sx = sx;
+			pl_sy = sy;
+		}
+
+		/* Loose cull before decode; soft blit clips pixels to FB. */
+		if(sx < -80 || sx >= LYNX_W + 80 || sy < -80 || sy >= LYNX_H + 80)
+			goto next;
+
+		use_sprite = (t == 0x01) ? g_draw_player_sprite : g_draw_live_sprites;
+		drew_sprite = 0;
+		if(use_sprite)
+			drew_sprite = soft_suzy_blit_scb(b, sx, sy);
+		if(drew_sprite) {
+			draw_type_id(sx, sy - 8, sy + 8, t, 0);
+			goto next;
+		}
+
+		if(t == 0x01) {
+			r.x = sx - 6;
+			r.y = sy - 4;
+			r.w = 12;
+			r.h = 8;
+			{
+				ushort mode = (ushort)(g_ram[b + 5] | (g_ram[b + 6] << 8));
+				Uint8 pr = 80, pg = 220, pb = 255;
+				if(mode == 0x2A3A) {
+					pr = 80; pg = 255; pb = 80;
+				} else if(mode == 0x29BE) {
+					pr = 255; pg = 180; pb = 40;
+				} else if(mode != 0x294D) {
+					pr = 255; pg = 80; pb = 255;
+				}
+				SDL_SetRenderDrawColor(g_renderer, pr, pg, pb, 255);
+			}
+			SDL_RenderFillRect(g_renderer, &r);
+			SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
+			SDL_RenderDrawRect(g_renderer, &r);
+			draw_type_id(sx, r.y, r.y + r.h, 0x01, 0);
+			goto next;
+		}
+
 		obj_debug_rect(b, sx, sy, &r);
 		/* Make floor turrets obvious in the bottom clutter */
 		if(t == 0x4B) {
@@ -1049,60 +1095,17 @@ static void draw_live_object_rects(void)
 	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}
+
+	/* Player HUD after painters pass so it stays on top. */
+	if(pl_sx >= 0)
+		draw_player_overlays(pl_sx, pl_sy);
 }
 
 /*
- * Phase 0 draw: player soft-Suzy sprite (default) or filled debug rect (P).
- * X Suzy-like; Y = VPOS - $C8 (guest +Y = screen-down).
+ * Shield / fire / energy debug HUD for the player (not Suzy art).
  */
-static void draw_player_rect(ushort pl, int *out_sx, int *out_sy)
+static void draw_player_overlays(int sx, int sy)
 {
-	ushort x, y;
-	int sx, sy;
-	SDL_Rect r;
-	int drew_sprite = 0;
-
-	*out_sx = -1;
-	*out_sy = -1;
-	if(!pl || !g_renderer)
-		return;
-
-	x = (ushort)(g_ram[pl + 7] | (g_ram[pl + 8] << 8));
-	y = (ushort)(g_ram[pl + 9] | (g_ram[pl + 10] << 8));
-	guest_xy_to_fb(x, y, &sx, &sy);
-	*out_sx = sx;
-	*out_sy = sy;
-
-	if(g_draw_player_sprite)
-		drew_sprite = soft_suzy_blit_scb(pl, sx, sy);
-
-	if(!drew_sprite) {
-		r.x = sx - 6;
-		r.y = sy - 4;
-		r.w = 12;
-		r.h = 8;
-		/* Debug: color by SPRIMAGE mode word (+5/+6). */
-		{
-			ushort mode = (ushort)(g_ram[pl + 5] | (g_ram[pl + 6] << 8));
-			Uint8 cr = 80, cg = 220, cb = 255; /* idle $294D cyan */
-			if(mode == 0x2A3A) { /* up */
-				cr = 80; cg = 255; cb = 80;
-			} else if(mode == 0x29BE) { /* down */
-				cr = 255; cg = 180; cb = 40;
-			} else if(mode != 0x294D) {
-				cr = 255; cg = 80; cb = 255; /* unexpected */
-			}
-			SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
-		}
-		SDL_RenderFillRect(g_renderer, &r);
-		SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
-		SDL_RenderDrawRect(g_renderer, &r);
-		draw_type_id(sx, r.y, r.y + r.h, 0x01, 0);
-	} else {
-		/* Small type id above hotspot when sprite painted. */
-		draw_type_id(sx, sy - 10, sy + 8, 0x01, 0);
-	}
-
 	/* Debug: shield ring when $BE==1. */
 	if(DAT_00be != 0) {
 		SDL_Rect ring;
@@ -1208,6 +1211,10 @@ void main_loop(void)
 					g_draw_player_sprite = !g_draw_player_sprite;
 					fprintf(stderr, "goz: player draw=%s\n",
 						g_draw_player_sprite ? "sprite" : "rect");
+				} else if(ev.key.keysym.sym == SDLK_o) {
+					g_draw_live_sprites = !g_draw_live_sprites;
+					fprintf(stderr, "goz: live objs draw=%s\n",
+						g_draw_live_sprites ? "sprite" : "rect");
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -1251,12 +1258,9 @@ void main_loop(void)
 		}
 
 		if(g_renderer) {
-			ushort pl = goz_find_player();
-			int sx = 0, sy = 0;
-
 			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
 			SDL_RenderClear(g_renderer);
-			draw_player_rect(pl, &sx, &sy);
+			/* Painters order from pool head (includes player mid-list). */
 			draw_live_object_rects();
 			SDL_RenderPresent(g_renderer);
 		}
@@ -1301,11 +1305,12 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter, P=player sprite/rect\n"
-		"G=godmode (default ON).\n");
-	fprintf(stderr, "goz: godmode %s; player draw=%s\n",
+		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter\n"
+		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n");
+	fprintf(stderr, "goz: godmode %s; player=%s; live=%s\n",
 		goz_godmode_get() ? "ON" : "OFF",
-		g_draw_player_sprite ? "sprite" : "rect");
+		g_draw_player_sprite ? "sprite" : "rect",
+		g_draw_live_sprites ? "sprite" : "rect");
 	main_loop();
 	return 0;
 }

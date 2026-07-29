@@ -1570,6 +1570,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Sync now includes $06/$07/$9B/$9C. Soft ship colors after exit depend on
   this push + stream FUN_0968(DAT_0006) at end of load_stage.
 
+2026-07 live soft-Suzy (enemies/parts/FX):
+  draw_live_object_rects calls soft_suzy_blit_scb for non-player GoObjs
+  (default ON; O toggles rects). SKIP / $14D8 skipped; H filter unchanged.
+  Type hex id still drawn. Player remains P / draw_player_rect.
+
+2026-07 painters order + t$03:
+  Lynx Suzy = painters only (SCB list order); no Z-buffer. Earlier list =
+  behind. Host was drawing player first then the list, so dock t$49
+  (HSIZ=$0400 VSIZ=$2000 floor/bg) covered the ship. Now one list walk
+  including t$01. t$03 exhaust volume never drawn (collision only).
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
