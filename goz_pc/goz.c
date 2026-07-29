@@ -525,8 +525,10 @@ static void goz_host_finish_dock_exit_wait(void);
 static void goz_host_enter_dock_from_portal(void);
 /* Host unrolled dock-exit fade (guest $0954 nested under $0F3C). */
 static byte s_dock_exit_fade = 0;
-/* Host iframes after t$47 zap ($88); keeps $15 set so pad stays SKIP. */
-static byte s_dock_zap_iframes = 0;
+/* Host unroll of guest FUN_0de7 land cutscene (LAB_0e8f / LAB_0e97). */
+static byte s_dock_land_phase = 0;
+static byte s_dock_land_settle = 0;
+static byte s_dock_land_skip_score = 0; /* 1 = entered via $88 (skip FUN_225e) */
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -704,6 +706,9 @@ void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
 void ai_electric_81d1(void); /* guest t$47 dock electric pad AI $81D1 */
+void ai_park_753c(void); /* guest t$4A dock land surrogate AI $753C */
+void ai_pilot_8171(void); /* guest t$48 dock pilot AI $8171 */
+void ai_elevator_8100(void); /* guest t$46 dock elevator AI $8100 */
 void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
@@ -812,6 +817,184 @@ static byte goz_next_playable_stage(byte cur)
  */
 void main_loop_tick(void);
 
+void main_loop_tick(void);
+
+/*
+ * goz_host_dock_land_tick - host stand-in for guest FUN_0de7 land path.
+ *
+ * Guest (dock nested LAB_0E3F): $15!=0 -> FUN_225e(1)/FUN_0f92 then
+ * LAB_0E97 pilot/elevator timers; $88 -> DEC lives, pause, then LAB_0E97.
+ * Timers $1A/$17 are DECed by t$48/t$46 AI during update_objects.
+ * Host advances phases across main_loop frames (no nested FUN_0f9d).
+ *
+ * Phases: 0 idle; 1 zap pause; 2 score settle; 3 wait pilot1; 4 elev settle;
+ * 5 wait elev; 6 pilot2 settle; 7 wait pilot2; 8 tube settle; 9 wait $85;
+ * 10 exit dock.
+ */
+static void goz_host_dock_land_tick(void)
+{
+	ushort pl;
+
+	if(DAT_0062 == 0) {
+		s_dock_land_phase = 0;
+		s_dock_land_settle = 0;
+		s_dock_land_skip_score = 0;
+		return;
+	}
+
+	/* $88 electrocute preamble (guest LAB_0E3F). */
+	if(DAT_0088 != 0 && s_dock_land_phase == 0) {
+		DAT_0088 = 0;
+		g_ram[0x88] = 0;
+		DAT_0082 = (char)(DAT_0082 - 1);
+		g_ram[0x82] = (byte)DAT_0082;
+		DAT_0083 = 1;
+		g_ram[0x83] = 1;
+		if(DAT_0082 < 0) {
+			DAT_0062 = 0;
+			g_ram[0x62] = 0;
+			DAT_0015 = 0;
+			g_ram[0x15] = 0;
+			return;
+		}
+		FUN_07bb();
+		DAT_0015 = 1;
+		g_ram[0x15] = 1;
+		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END ||
+			g_ram[(ushort)(pl + 2)] != 0x01)
+			pl = goz_find_player();
+		if(pl != 0) {
+			g_ram[(ushort)(pl + 0x1f)] = 1;
+			g_ram[(ushort)(pl + 1)] =
+				(byte)(g_ram[(ushort)(pl + 1)] | 4);
+		}
+		s_dock_land_skip_score = 1;
+		s_dock_land_settle = 19;
+		s_dock_land_phase = 1;
+		return;
+	}
+
+	/* t$4A arms $15 on successful park — scored land (code_r0x0e8f). */
+	if(s_dock_land_phase == 0 && DAT_0015 != 0) {
+		if(s_dock_land_skip_score == 0)
+			FUN_225e(1);
+		s_dock_land_skip_score = 0;
+		s_dock_land_settle = 5;
+		s_dock_land_phase = 2;
+		return;
+	}
+
+	if(s_dock_land_phase == 0)
+		return;
+
+	if(s_dock_land_settle != 0) {
+		s_dock_land_settle = (byte)(s_dock_land_settle - 1);
+		if(s_dock_land_settle != 0)
+			return;
+	}
+
+	switch(s_dock_land_phase) {
+	case 1: /* zap pause done -> LAB_0e97 */
+	case 2: /* score settle done -> LAB_0e97 */
+		DAT_0019 = 0xff;
+		DAT_001a = 30;
+		g_ram[0x19] = DAT_0019;
+		g_ram[0x1a] = (byte)DAT_001a;
+		s_dock_land_phase = 3;
+		break;
+	case 3:
+		if(DAT_001a != 0)
+			break;
+		s_dock_land_settle = 5;
+		s_dock_land_phase = 4;
+		break;
+	case 4:
+		DAT_0016 = 1;
+		DAT_0017 = 40;
+		g_ram[0x16] = DAT_0016;
+		g_ram[0x17] = (byte)DAT_0017;
+		FUN_1cad(9);
+		s_dock_land_phase = 5;
+		break;
+	case 5:
+		if(DAT_0017 != 0)
+			break;
+		s_dock_land_settle = 5;
+		s_dock_land_phase = 6;
+		break;
+	case 6:
+		_DAT_00f6 = _DAT_003f;
+		DAT_00f6 = DAT_003f;
+		DAT_00f7 = (char)DAT_0040;
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		FUN_23b6(0x48);
+		g_ram[(ushort)(_DAT_00f6 + 9)] = 0xe8;
+		g_ram[(ushort)(_DAT_00f6 + 7)] =
+			(byte)(g_ram[(ushort)(_DAT_00f6 + 7)] + 1);
+		DAT_0019 = 1;
+		DAT_001a = 45;
+		g_ram[0x19] = DAT_0019;
+		g_ram[0x1a] = (byte)DAT_001a;
+		s_dock_land_settle = 5;
+		s_dock_land_phase = 7;
+		break;
+	case 7:
+		DAT_0016 = 0xff;
+		DAT_0017 = 0x28;
+		g_ram[0x16] = DAT_0016;
+		g_ram[0x17] = (byte)DAT_0017;
+		FUN_1cad(9);
+		s_dock_land_phase = 8;
+		break;
+	case 8:
+		if(DAT_001a != 0)
+			break;
+		s_dock_land_settle = 5;
+		s_dock_land_phase = 9;
+		break;
+	case 9:
+		_DAT_00f6 = _DAT_003f;
+		DAT_00f6 = DAT_003f;
+		DAT_00f7 = (char)DAT_0040;
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		FUN_23a1();
+		FUN_23b6(1);
+		_DAT_003f = _DAT_00f6;
+		DAT_003f = DAT_00f6;
+		DAT_0040 = (byte)DAT_00f7;
+		g_ram[0x3f] = DAT_003f;
+		g_ram[0x40] = DAT_0040;
+		DAT_001c = (char)(DAT_001c + 1);
+		g_ram[0x1c] = (byte)DAT_001c;
+		FUN_0d6c();
+		g_ram[(ushort)(_DAT_003f + 9)] =
+			(byte)(g_ram[(ushort)(_DAT_003f + 9)] - 3);
+		DAT_0067 = 0;
+		g_ram[(ushort)(_DAT_003f + 0x1f)] = 0;
+		DAT_001b = 0;
+		DAT_0085 = 0;
+		g_ram[0x1b] = 0;
+		g_ram[0x85] = 0;
+		s_dock_land_phase = 10;
+		break;
+	case 10:
+		/* Guest waits $85 then LAB_0f37; host clears land phase and
+		 * leaves $85 for goz_dock_exit_to_stage (called after). */
+		if(DAT_0085 == 0)
+			break;
+		s_dock_land_phase = 0;
+		DAT_0015 = 0;
+		g_ram[0x15] = 0;
+		break;
+	default:
+		s_dock_land_phase = 0;
+		break;
+	}
+}
+
 /*
  * main_loop_frame - ONE gameplay frame. Use from the host SDL loop.
  */
@@ -826,59 +1009,11 @@ void main_loop_frame(void)
 	FUN_190e();
 	update_objects();
 	FUN_12cb();
-	/* Dock: X>=$8C sets $85/$1C; finish guest $0F53 epilogue + load. */
-	goz_dock_exit_to_stage();
-
-	/*
-	 * Dock electrocute (t$47 AI $81D1 sets $88 on FUN_2349 hit).
-	 * Guest handles inside nested FUN_0de7 LAB_0E3F (19x FUN_0f9d then
-	 * elevator). Host SDL dock stay never nests that — apply life loss
-	 * here and brief $15 iframes so the pad stays SKIP while recovering.
-	 * Do not call FUN_0dc2 (nests main_loop_tick under SDL).
-	 */
-	if(s_dock_zap_iframes != 0) {
-		s_dock_zap_iframes = (byte)(s_dock_zap_iframes - 1);
-		if(s_dock_zap_iframes == 0) {
-			ushort pl;
-
-			DAT_0015 = 0;
-			g_ram[0x15] = 0;
-			pl = goz_find_player();
-			if(pl != 0) {
-				g_ram[(ushort)(pl + 0x1f)] = 0;
-				g_ram[(ushort)(pl + 1)] =
-					(byte)(g_ram[(ushort)(pl + 1)] & 0xfb);
-			}
-		}
-	}
-	if(DAT_0062 != 0 && DAT_0088 != 0) {
-		ushort pl;
-
-		DAT_0088 = 0;
-		g_ram[0x88] = 0;
-		DAT_0082 = (char)(DAT_0082 - 1);
-		g_ram[0x82] = (byte)DAT_0082;
-		DAT_0083 = 1;
-		g_ram[0x83] = 1;
-		if(DAT_0082 < 0) {
-			DAT_0062 = 0;
-			g_ram[0x62] = 0;
-			s_dock_zap_iframes = 0;
-			DAT_0015 = 0;
-			g_ram[0x15] = 0;
-		} else {
-			FUN_07bb();
-			DAT_0015 = 1;
-			g_ram[0x15] = 1;
-			s_dock_zap_iframes = 45;
-			pl = goz_find_player();
-			if(pl != 0) {
-				g_ram[(ushort)(pl + 0x1f)] = 1;
-				g_ram[(ushort)(pl + 1)] =
-					(byte)(g_ram[(ushort)(pl + 1)] | 4);
-			}
-		}
-	}
+	/* Dock land / $88 first (may clear phase on $85 handoff). */
+	goz_host_dock_land_tick();
+	/* Fly-out X>=$8C — idle dock only (land tick owns cutscene). */
+	if(s_dock_land_phase == 0)
+		goz_dock_exit_to_stage();
 
 	/* Guest $052B..$0544 — $13 fade: JSR $0954 / $0DE7 / $07C3.
 	 * Portal (t$09): $1B=1, no $AD bit5 → $0DE7 dock stay (upper bay
@@ -1961,9 +2096,11 @@ static void goz_host_enter_dock_from_portal(void)
 	DAT_0068 = (byte)((DAT_fcb0 ^ 0xFF) & 3);
 	g_ram[0x15] = 0;
 	g_ram[0x62] = 1;
-	/* Cancel any in-progress host dock-exit fade / zap iframes. */
+	/* Cancel any in-progress host dock-exit fade / land cutscene. */
 	s_dock_exit_fade = 0;
-	s_dock_zap_iframes = 0;
+	s_dock_land_phase = 0;
+	s_dock_land_settle = 0;
+	s_dock_land_skip_score = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
 	g_ram[0x0e] = 0;
@@ -3112,6 +3249,17 @@ void FUN_165f(void)
 	case 0x81D1:
 		ai_electric_81d1(); /* t$47 dock electric landing pad */
 		break;
+	case 0x753C:
+		ai_park_753c(); /* t$4A dock land surrogate / auto-park */
+		break;
+	case 0x8171:
+		ai_pilot_8171(); /* t$48 dock pilot */
+		break;
+	case 0x8100:
+		ai_elevator_8100(); /* t$46 dock elevator */
+		break;
+	case 0x81B9:
+		break; /* t$49 dock pad art — RTS */
 	case 0x67A3:
 		ai_sign_67a3(); /* t$09 ENTER PORTAL — $0A park + touch */
 		break;
@@ -3327,6 +3475,12 @@ void FUN_165f(void)
 				ai_queue_1750();
 			else if(type_id == 0x47)
 				ai_electric_81d1();
+			else if(type_id == 0x4a)
+				ai_park_753c();
+			else if(type_id == 0x48)
+				ai_pilot_8171();
+			else if(type_id == 0x46)
+				ai_elevator_8100();
 			else if(type_id == 0x7c)
 				ai_gate_7a77();
 			else if(type_id == 0x09)
@@ -8834,11 +8988,11 @@ void ai_gate_7a77(void)
  * ai_electric_81d1 - guest t$47 @$81D1 (electrified dock landing pad).
  * Template $81C1: SPRIMAGE $8216, AI $81D1. Dump: dump_electric_dock_raze.
  *
- * Gates (force SKIP / off): $AD bit7, or $14|$15 nonzero (dock intro).
+ * Gates (force SKIP / off): $AD bit7, or $14|$15 nonzero (auto-park / land).
  * Else INC +$1F each tick; bit4 of +$1F selects phase (~16 frames):
  *   clear -> CTL1 |= $04 (SKIP, invisible / no hit)
  *   set   -> CTL1 &= ~$04; FUN_1c55(1,6) pen churn; FUN_2349 vs player;
- *            on hit STA $88 (dock electrocute — host checks in main_loop).
+ *            on hit STA $88 (dock electrocute — host land tick).
  * Rising edge of low nibble==0: FUN_1cad(5) zap SFX.
  */
 // FUN_81d1 / tmpl AI $81D1
@@ -8867,6 +9021,149 @@ void ai_electric_81d1(void)
 	FUN_1c55(1, 6);
 	if(FUN_2349() != 0)
 		DAT_0088 = 1;
+}
+
+/*
+ * ai_park_753c - guest t$4A @$753C (dock land surrogate).
+ * Template $752F: SPRIMAGE $75B1, AI $753C. dump_electric_dock_raze @$47D1.
+ *
+ * Always FUN_1c55(4,6); every 4th frame also FUN_1c55($0D,$0F).
+ * If $AD bit6: RTS. If $15 already set: RTS (cutscene owns dock).
+ * If $14==0: FUN_2349 touch -> STA $14=1 (begin auto-park).
+ * If $14!=0: snap ($3F) ship toward X=$41 Y=$C0 (1px/frame).
+ *   X outside [$37,$4B): STA $88 (zap). On exact park: $15=$1B=1,
+ *   player +$1F=1 (locks ship; electric gates off via $15).
+ */
+// FUN_753c / tmpl AI $753C
+void ai_park_753c(void)
+{
+	byte *player;
+	ushort pl;
+	byte x, y;
+	byte ad = (byte)(DAT_00ad | g_ram[0xad]);
+
+	FUN_1c55(4, 6);
+	if((DAT_0008 & 3) == 0)
+		FUN_1c55(0x0d, 0x0f);
+
+	if((ad & 0x40) != 0)
+		return;
+	if(DAT_0015 != 0)
+		return;
+
+	pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+	if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
+		return;
+	player = GUEST_PTR(pl);
+
+	if(DAT_0014 == 0) {
+		if(FUN_2349() != 0) {
+			DAT_0014 = 1;
+			g_ram[0x14] = 1;
+		}
+		return;
+	}
+
+	/* Auto-park: STZ $14 then re-arm while adjusting (guest $755F). */
+	DAT_0014 = 0;
+	g_ram[0x14] = 0;
+
+	x = player[7];
+	if(x >= 0x4b || x < 0x37) {
+		DAT_0088 = 1;
+		g_ram[0x88] = 1;
+		return;
+	}
+	if(x < 0x41) {
+		player[7] = (byte)(x + 1);
+		DAT_0014 = 1;
+		g_ram[0x14] = 1;
+	} else if(x > 0x41) {
+		player[7] = (byte)(x - 1);
+		DAT_0014 = 1;
+		g_ram[0x14] = 1;
+	}
+
+	y = player[9];
+	if(y < 0xc0) {
+		player[9] = (byte)(y + 1);
+		DAT_0014 = 1;
+		g_ram[0x14] = 1;
+	} else if(y > 0xc0) {
+		player[9] = (byte)(y - 1);
+		DAT_0014 = 1;
+		g_ram[0x14] = 1;
+	}
+
+	if(DAT_0014 != 0)
+		return;
+
+	/* Arrived: arm land cutscene. */
+	DAT_0015 = 1;
+	DAT_001b = 1;
+	g_ram[0x15] = 1;
+	g_ram[0x1b] = 1;
+	player[0x1f] = 1;
+}
+
+/*
+ * ai_pilot_8171 - guest t$48 @$8171 (dock tiny pilot).
+ * Template $8168: SPRIMAGE $819F, AI $8171. Driven by ZP $19/$1A from
+ * FUN_0de7 land cutscene (host goz_host_dock_land_tick).
+ *
+ * While $1A!=0: DEC $1A, X += $19, CTL0 = (($19>>2)&$20)^$20 | $45.
+ * CTL1: $1A==0 -> SKIP; else clear SKIP.
+ */
+// FUN_8171 / tmpl AI $8171
+void ai_pilot_8171(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte ctl1;
+
+	if(DAT_001a != 0) {
+		DAT_001a = (char)(DAT_001a - 1);
+		g_ram[0x1a] = (byte)DAT_001a;
+		obj[7] = (byte)(obj[7] + (byte)DAT_0019);
+		obj[0] = (byte)(((((byte)DAT_0019 >> 2) & 0x20) ^ 0x20) | 0x45);
+	}
+
+	ctl1 = obj[1];
+	if(DAT_001a == 0)
+		ctl1 = (byte)(ctl1 | 4);
+	else
+		ctl1 = (byte)(ctl1 & 0xfb);
+	obj[1] = ctl1;
+}
+
+/*
+ * ai_elevator_8100 - guest t$46 @$8100 (dock elevator).
+ * Template $80F5: SPRIMAGE $8135, AI $8100. Driven by ZP $16/$17.
+ *
+ * Pen blink: store 5 or 8 at +$0F from frame bit3.
+ * While $17!=0: DEC $17 and Y += $16 (up to twice/frame). When the
+ * second DEC hits 0: FUN_371f($F7) (audio voice clear).
+ */
+// FUN_8100 / tmpl AI $8100
+void ai_elevator_8100(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte pen;
+
+	pen = ((DAT_0008 & 8) != 0) ? (byte)5 : (byte)8;
+	obj[0x0f] = pen;
+
+	if(DAT_0017 != 0) {
+		DAT_0017 = (char)(DAT_0017 - 1);
+		g_ram[0x17] = (byte)DAT_0017;
+		obj[9] = (byte)(obj[9] + (byte)DAT_0016);
+	}
+	if(DAT_0017 != 0) {
+		DAT_0017 = (char)(DAT_0017 - 1);
+		g_ram[0x17] = (byte)DAT_0017;
+		if(DAT_0017 == 0)
+			FUN_371f((char)0xf7);
+		obj[9] = (byte)(obj[9] + (byte)DAT_0016);
+	}
 }
 
 /*
@@ -14217,6 +14514,10 @@ void goz_sync_from_ram(void)
 	DAT_0013 = g_ram[0x13];
 	DAT_0014 = g_ram[0x14];
 	DAT_0015 = (char)g_ram[0x15];
+	DAT_0016 = g_ram[0x16];
+	DAT_0017 = (char)g_ram[0x17];
+	DAT_0019 = g_ram[0x19];
+	DAT_001a = (char)g_ram[0x1a];
 	DAT_001b = g_ram[0x1b];
 	DAT_001c = (char)g_ram[0x1c];
 	DAT_001e = (char)g_ram[0x1e];
@@ -14306,6 +14607,10 @@ void goz_sync_to_ram(void)
 	g_ram[0x13] = DAT_0013;
 	g_ram[0x14] = DAT_0014;
 	g_ram[0x15] = (byte)DAT_0015;
+	g_ram[0x16] = DAT_0016;
+	g_ram[0x17] = (byte)DAT_0017;
+	g_ram[0x19] = DAT_0019;
+	g_ram[0x1a] = (byte)DAT_001a;
 	g_ram[0x1b] = (byte)DAT_001b;
 	g_ram[0x1c] = (byte)DAT_001c;
 	g_ram[0x1e] = (byte)DAT_001e;

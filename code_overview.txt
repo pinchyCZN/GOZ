@@ -1603,10 +1603,20 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   dump_electric_dock_raze: obj @$47AA t$47 img=$8216 CTL1=$10 +$1F=$1F;
   tmpl $81C1 AI word $81D1. Pulse via INC +$1F; bit4 clear = SKIP off,
   bit4 set = visible + FUN_1c55(1,6) + FUN_2349 -> STA $88. Gates off when
-  $AD.7 or $14|$15. Host: case $81D1 + type $47 fallback; main_loop_frame
-  on $62+$88 DEC lives + 45-frame $15 iframes (pad forced SKIP); no nested
-  FUN_0de7/FUN_0dc2. Sync $15/$88. Godmode makes FUN_2349 miss — G off to
-  test zap. ~1s period = bit4 of +$1F (~16 frames on / 16 off at 60Hz).
+  $AD.7 or $14|$15. Host: case $81D1 + type $47 fallback. Godmode makes
+  FUN_2349 miss -- G off to test zap / land touch.
+
+2026-07 dock land t$4A / pilot t$48 / elev t$46:
+  dump_electric_dock_raze live list: t$4A@$47D1 img=$75B1 AI=$753C,
+  t$48@$47F8 AI=$8171, t$46@$4846 AI=$8100, t$49@$486D AI=$81B9 (RTS).
+  t$4A: FUN_1c55 pens; touch FUN_2349 -> $14=1; snap ($3F) to X=$41 Y=$C0;
+  X outside [$37,$4B) -> $88; on arrive $15=$1B=1 and player +$1F=1.
+  $14|$15 force t$47 SKIP (land safe). t$48: $19/$1A walk + HFLIP/SKIP.
+  t$46: $16/$17 Y move (2x/frame) + pen blink +$0F; FUN_371f($F7) at 0.
+  Guest FUN_0de7: $15 -> score+LAB_0E97 timers; $88 -> lives+LAB_0E97.
+  Host: goz_host_dock_land_tick unrolls that across main_loop (no nested
+  FUN_0f9d); fly-out still goz_dock_exit_to_stage on $85. Removed prior
+  $15 iframe hack (not retail).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
@@ -1640,8 +1650,12 @@ KEY GLOBALS
   DAT_0062 / $62   nonzero -> dock @$747C clamps; 0 -> level $2Exx
   DAT_001e / $1E   knock impulse X (accum @$217C/$2193; apply @$2E15->$1B02)
   DAT_001f / $1F   knock impulse Y (apply @$2E1C->$1AFE); shield shove often $FC
-  DAT_0014 / $14   if nonzero skips joy->tilt path; also forces t$47 pad SKIP
-  DAT_0015 / $15   dock elevator/zap arm; forces t$47 pad SKIP while set
+  DAT_0014 / $14   auto-park arm (t$4A); skips joy->tilt; forces t$47 SKIP
+  DAT_0015 / $15   land cutscene arm (t$4A arrive / $88 path); t$47 SKIP
+  DAT_0016 / $16   elevator Y delta (t$46; signed)
+  DAT_0017 / $17   elevator timer (t$46 DECs up to 2/frame)
+  DAT_0019 / $19   pilot X delta (t$48; signed)
+  DAT_001a / $1A   pilot timer (t$48)
   DAT_0067 / $67   damage stage 0/1/2 (INC @$22CD; death when hit at 2)
   DAT_001b / $1B   set 1 on combat death arm @$2305
   DAT_0010 / $10   frame delay; death arm sets $13; expire -> DEC lives
