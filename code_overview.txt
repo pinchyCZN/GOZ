@@ -1630,6 +1630,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   dual fly-out. Fix: s_dock_land_arm only from t$4A/$88; FUN_0f53 matches
   guest free/bind; $1C=0 manual exit. t$7D warning AI $863B: free when
   +$1F==0 and $B0==0 (was missing so sign never despawned).
+2026-07 death dock HUD + fade polish:
+  t$4D AI $7FB2 was missing: lives @$8006 ($14DC from $82, $83 blink) and
+  password letters from $74,X via FUN_2762+$276E. Death re-dock showed no
+  code/lives. Soft-Suzy clear was hardcoded (12,12,28) so fade left a dark
+  blue field; pen0 clear + all-zero $0320 = true black. Fade arm restores
+  saved bay hover and skips FUN_2dc1 while $20/fade so t$01 sits parked
+  (retail) instead of sliding out while black.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

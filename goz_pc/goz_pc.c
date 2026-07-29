@@ -324,8 +324,9 @@ static int suzy_bits_get(SuzyBits *b, int n)
 
 /*
  * Mikey RGB from guest palette bank $0320/$0330 (copied to $FDA0 in FUN_0926).
- * Fallback $FDA0/$FDB0. All-zero banks = true black (dock fade template),
- * not a greyscale silhouette — that made "fade to black" show a grey dock.
+ * Prefer $0320 when any nibble is live. If the working bank is all zero
+ * (dock fade template @$099F), return true black -- do not fall back to a
+ * stale $FDA0 dock palette (that left a dark-blue clear behind black sprites).
  */
 static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 {
@@ -340,19 +341,14 @@ static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 			break;
 		}
 	}
-	if(any) {
-		gv = (byte)(g_ram[(ushort)(0x320 + pen)] & 0x0f);
-		br = g_ram[(ushort)(0x330 + pen)];
-	} else {
-		gv = (byte)(g_ram[(ushort)(0xfda0 + pen)] & 0x0f);
-		br = g_ram[(ushort)(0xfdb0 + pen)];
-		if(gv == 0 && br == 0) {
-			*r = 0;
-			*g = 0;
-			*b = 0;
-			return;
-		}
+	if(!any) {
+		*r = 0;
+		*g = 0;
+		*b = 0;
+		return;
 	}
+	gv = (byte)(g_ram[(ushort)(0x320 + pen)] & 0x0f);
+	br = g_ram[(ushort)(0x330 + pen)];
 	rv = (byte)(br & 0x0f);
 	bv = (byte)((br >> 4) & 0x0f);
 	*r = (Uint8)(rv * 255 / 15);
@@ -1271,7 +1267,13 @@ void main_loop(void)
 		}
 
 		if(g_renderer) {
-			SDL_SetRenderDrawColor(g_renderer, 12, 12, 28, 255);
+			/* Clear with pen0 from $0320 so dock fade reaches true black.
+			 * Hardcoded (12,12,28) left a dark-blue field behind black SCBs. */
+			{
+				Uint8 cr, cg, cb;
+				suzy_pen_rgb(0, &cr, &cg, &cb);
+				SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
+			}
 			SDL_RenderClear(g_renderer);
 			/* Painters order from pool head (includes player mid-list). */
 			draw_live_object_rects();

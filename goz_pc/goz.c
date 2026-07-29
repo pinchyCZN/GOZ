@@ -527,6 +527,11 @@ static void goz_host_enter_dock_from_portal(void);
  * 0=off, 1=lerp to black ($9B), 2=black hold (guest $0F94 #$10). */
 static byte s_dock_exit_fade = 0;
 static byte s_dock_exit_settle = 0;
+/* Lower-bay hover snapped at dock stay; restored when fade arms so the
+ * t$01 "reappears" parked (retail) instead of sliding out while black. */
+static byte s_dock_hover_x = 0;
+static byte s_dock_hover_y = 0;
+static byte s_dock_hover_valid = 0;
 /* Host unroll of guest FUN_0de7 land cutscene (LAB_0e8f / LAB_0e97). */
 static byte s_dock_land_phase = 0;
 static byte s_dock_land_settle = 0;
@@ -714,6 +719,7 @@ void ai_park_753c(void); /* guest t$4A dock land surrogate AI $753C */
 void ai_pilot_8171(void); /* guest t$48 dock pilot AI $8171 */
 void ai_elevator_8100(void); /* guest t$46 dock elevator AI $8100 */
 void ai_warn_863b(void); /* guest t$7D dock warning sign AI $863B */
+void ai_dock_hud_7fb2(void); /* guest t$4D lives/password digit AI $7FB2 */
 void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
@@ -996,6 +1002,10 @@ static void goz_host_dock_land_tick(void)
 		g_ram[0x1b] = 0;
 		g_ram[0x85] = 0;
 		g_ram[0x9a] = 0;
+		/* Bay hover before auto-fly -- fade restores here. */
+		s_dock_hover_x = _DAT_003f[7];
+		s_dock_hover_y = _DAT_003f[9];
+		s_dock_hover_valid = 1;
 		s_dock_land_phase = 10;
 		break;
 	case 10:
@@ -2135,6 +2145,9 @@ static void goz_host_enter_dock_from_portal(void)
 		g_ram[0x40] = DAT_0040;
 		_DAT_003f = GUEST_PTR(pl);
 		g_ram[(ushort)(pl + 0x1f)] = 0;
+		s_dock_hover_x = g_ram[(ushort)(pl + 7)];
+		s_dock_hover_y = g_ram[(ushort)(pl + 9)];
+		s_dock_hover_valid = 1;
 	}
 }
 
@@ -2476,6 +2489,12 @@ void FUN_0f53(void)
 	g_ram[0x68] = DAT_0068;
 	g_ram[0x14] = 0;
 	g_ram[0x15] = 1;
+	/* Remember tube hover for fade reappear. */
+	if(pl != 0) {
+		s_dock_hover_x = g_ram[(ushort)(pl + 7)];
+		s_dock_hover_y = g_ram[(ushort)(pl + 9)];
+		s_dock_hover_valid = 1;
+	}
 	return;
 }
 
@@ -3334,6 +3353,10 @@ void FUN_165f(void)
 	case 0x863B:
 		ai_warn_863b(); /* t$7D LAND HERE warning */
 		break;
+	case 0x7FB2:
+	case 0x8006:
+		ai_dock_hud_7fb2(); /* t$4D lives + password digits */
+		break;
 	case 0x67A3:
 		ai_sign_67a3(); /* t$09 ENTER PORTAL — $0A park + touch */
 		break;
@@ -3557,6 +3580,8 @@ void FUN_165f(void)
 				ai_elevator_8100();
 			else if(type_id == 0x7d)
 				ai_warn_863b();
+			else if(type_id == 0x4d)
+				ai_dock_hud_7fb2();
 			else if(type_id == 0x7c)
 				ai_gate_7a77();
 			else if(type_id == 0x09)
@@ -9270,6 +9295,84 @@ void ai_warn_863b(void)
 }
 
 /*
+ * ai_dock_hud_7fb2 - guest t$4D @$7FB2 (lives numeral + 4 password letters).
+ * Template AI: FUN_2762($0A) glyph table, then +$1F selects slot:
+ *   +$1F==4: lives @$8006 -- $14DC/$14E7 from $82 (DEX while $DF), blink
+ *            when $83!=0 and ($08&8)==0 via CTL1 SKIP; else bind + CTL1=$10.
+ *   +$1F=0..3: password letter from $74,X; blank $0B -> SKIP; else FUN_276e
+ *            from type_rec table and clear SKIP. $29+$86 cursor pen pulse.
+ * Without this AI, death re-dock left letters unbound and lives stuck SKIP.
+ */
+// FUN_7fb2 / tmpl AI $7FB2
+void ai_dock_hud_7fb2(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte slot = obj[0x1f];
+	byte idx;
+	byte *tab;
+	byte lo, hi;
+
+	FUN_2762(0x0a);
+
+	if(slot == 4) {
+		/* Lives digit @$8006 */
+		if(DAT_00df != 0) {
+			DAT_00df = (byte)(DAT_00df - 1);
+			g_ram[0xdf] = DAT_00df;
+			if(DAT_00df == 0)
+				FUN_1cad(4);
+		} else if((DAT_0008 & 8) == 0 && DAT_0083 != 0) {
+			obj[1] = (byte)(obj[1] | 4);
+			return;
+		}
+		idx = (byte)DAT_0082;
+		if(DAT_00df != 0) {
+			if(idx == 0) {
+				obj[1] = (byte)(obj[1] | 4);
+				return;
+			}
+			idx = (byte)(idx - 1);
+		}
+		if((signed char)idx < 0) {
+			obj[1] = (byte)(obj[1] | 4);
+			return;
+		}
+		obj[5] = (&DAT_14dc)[idx];
+		obj[6] = (&DAT_14e7)[idx];
+		obj[0] = 0x45;
+		obj[0x0f] = 8;
+		obj[0x10] = 0xcc;
+		obj[1] = 0x10;
+		return;
+	}
+
+	/* Password letter @$7FDB: X = +$1F slot into $74 */
+	idx = slot;
+	if(DAT_0029 != 0 && idx == (byte)DAT_0086) {
+		byte pen = (byte)((obj[0x0f] + 1) & 7);
+		pen = (byte)(pen | 8);
+		if(pen >= 0x0d)
+			pen = 8;
+		obj[0x0f] = pen;
+	} else {
+		obj[0x0f] = 0x0c;
+	}
+
+	{
+		byte letter = g_ram[(ushort)(0x74 + idx)];
+		if(letter == 0x0b) {
+			obj[1] = (byte)(obj[1] | 4);
+			return;
+		}
+		tab = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
+		lo = tab[(ushort)(letter << 1)];
+		hi = tab[(ushort)((letter << 1) + 1)];
+		FUN_276e(lo, hi);
+		obj[1] = (byte)(obj[1] & 0xfb);
+	}
+}
+
+/*
  * ai_queue_1750 - guest @$1750 (t$11 AI via template $7BC5 JMP).
  *   if $62!=0 or ($0A&4) or ($0382&1): RTS
  *   else LDA #1 / JMP $1B02  — cancel half of the listwalk X-1 scroll
@@ -13011,14 +13114,20 @@ void ai_player_7402(void)
 	/* Same gate as update_objects' -1 scroll: net 0 for player */
 	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
 		FUN_1b02(1);
-	if(DAT_0013 != 0) {
-		return;
-	}
-	if(DAT_009a != 0) {
-		return;
-	}
-	FUN_2dc1();
+	/* Guest $7471: $13|$9A skip tilt but still run dock clamps.
+	 * Host also freezes tilt during fade ($20 / s_dock_exit_fade) so the
+	 * bay ship does not keep auto-sliding while black. */
+	if(DAT_0013 == 0 && DAT_009a == 0 && DAT_0020 == 0 &&
+		s_dock_exit_fade == 0)
+		FUN_2dc1();
 	player_dock_clamps_747c();
+	/* During fade, do not re-arm $85/$1C from X>=$8C (ship is parked). */
+	if(DAT_0020 != 0 || s_dock_exit_fade != 0) {
+		DAT_0085 = 0;
+		DAT_001c = 0;
+		g_ram[0x85] = 0;
+		g_ram[0x1c] = 0;
+	}
 	player_apply_tilt_mode_word();
 	/* Guest $2F20: FUN_11a3 + $E8..$EC -> $0368..$036C (clears inhibit). */
 	player_refresh_hitbox_2f20();
@@ -14539,6 +14648,20 @@ void goz_dock_exit_to_stage(void)
 	DAT_001c = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
+	/* Retail: during fade the bay t$01 sits at hover, not sliding out.
+	 * Host previously left $1C/X at the exit edge so FUN_2dc1 kept +X. */
+	{
+		ushort pl = goz_find_player();
+		if(pl != 0 && s_dock_hover_valid != 0) {
+			g_ram[(ushort)(pl + 7)] = s_dock_hover_x;
+			g_ram[(ushort)(pl + 8)] = 0;
+			g_ram[(ushort)(pl + 9)] = s_dock_hover_y;
+			g_ram[(ushort)(pl + 10)] = 0;
+			g_ram[(ushort)(pl + 0x1f)] = 0;
+		}
+	}
+	DAT_0023 = 0;
+	g_ram[0x23] = 0;
 }
 
 
