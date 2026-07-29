@@ -1393,7 +1393,12 @@ void load_stage(void)
 	DAT_00e6 = 1;
 	DAT_00e7 = 1;
 	DAT_0043 = 1;
+	/* Channel-4 script timer. cart_script_vm reads/writes g_ram[$8E+ch] only
+	 * (never DAT_0092). Arm g_ram[$92]=1 so the next FUN_1766 runs FD and
+	 * fills $0340; do not put $92 in goz_sync_* or a stale C copy re-fires
+	 * the script every frame (random stage skips). */
 	DAT_0092 = 1;
+	g_ram[0x92] = 1;
 	DAT_00ec = 1;
 	DAT_036c = 1;
 	DAT_0371 = 1;
@@ -14139,6 +14144,8 @@ void goz_sync_from_ram(void)
 	DAT_009a = (char)g_ram[0x9a];
 	DAT_009b = (char)g_ram[0x9b];
 	DAT_009c = g_ram[0x9c];
+	/* Do NOT sync $92: cart_script_vm owns g_ram[$8E+ch]; pushing a stale
+	 * DAT_0092 each frame re-arms the channel and re-runs FD/FF (level skip). */
 	DAT_0006 = g_ram[0x06];
 	DAT_0007 = g_ram[0x07];
 	DAT_00ad = g_ram[0xad];

@@ -273,7 +273,12 @@ static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 
 /* ---- Soft Suzy (player first; GearLynx DrawSprite / lynx_sprite_browser) ---- */
 
-/* DR=0 DL=1 UR=2 UL=3; bit0=left bit1=up. Same table as Gear ComputeQuadLUT. */
+/*
+ * DR=0 DL=1 UR=2 UL=3; bit0=left bit1=up. Same table as Gear ComputeQuadLUT.
+ * Screen step = sequence[start][quad] XOR (HFLIP|VFLIP). H/VSIZOFF init uses
+ * the unflipped size cell (Gear). HFLIP must yield dx=-1 so partners at X and
+ * X-1 (dock t$10 / level t$14) abut instead of stacking rightward.
+ */
 static const int s_quad_seq[4][4] = {
 	{ 0, 2, 3, 1 },
 	{ 1, 0, 2, 3 },
@@ -486,14 +491,16 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 /*
  * Soft-paint one GoObj SCB into the Lynx FB at camera-relative (sx,sy).
  * Returns 1 if any attempt to paint (incl. empty end), 0 if SKIP / bad ptr.
- * No stretch/tilt yet (player H/VSIZ $0100). Mirrors Gear DrawSprite.
+ * No stretch/tilt yet. Mirrors Gear DrawSprite: quadrant XOR flip; HSIZOFF
+ * from unflipped size_pos. HFLIP => dx=-1 so tiles at X and X-1 abut
+ * (dock t$10 / level t$14).
  */
 static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 {
 	/* Avoid Windows dlgs.h macros ctl0/ctl1. */
 	byte sprctl0, sprctl1;
 	ushort img, hsiz, vsiz;
-	int bpp, type, flip, start_quad;
+	int bpp, type, spr_flip, start_quad;
 	int literal_only, reload_depth, reload_palette;
 	byte pen_map[16];
 	int i;
@@ -521,7 +528,8 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 
 	bpp = ((sprctl0 >> 6) & 3) + 1;
 	type = sprctl0 & 7;
-	flip = ((sprctl0 & 0x20) ? 1 : 0) | ((sprctl0 & 0x10) ? 2 : 0);
+	/* SPRCTL0 bit5 HFLIP -> XOR bit0 (left); bit4 VFLIP -> XOR bit1 (up). */
+	spr_flip = ((sprctl0 & 0x20) ? 1 : 0) | ((sprctl0 & 0x10) ? 2 : 0);
 	literal_only = (sprctl1 & 0x80) != 0;
 	reload_depth = (sprctl1 >> 4) & 3;
 	reload_palette = (sprctl1 & 8) == 0;
@@ -547,7 +555,7 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 
 	quadrant = 0;
 	{
-		int fq = s_quad_seq[start_quad][quadrant] ^ flip;
+		int fq = s_quad_seq[start_quad][quadrant] ^ spr_flip;
 		int sq = s_quad_seq[start_quad][quadrant]; /* size_pos ignores flip */
 		pos_left = (fq & 1) != 0;
 		pos_up = (fq & 2) != 0;
@@ -576,7 +584,7 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 			/* next quadrant */
 			quadrant = (quadrant + 1) & 3;
 			{
-				int fq = s_quad_seq[start_quad][quadrant] ^ flip;
+				int fq = s_quad_seq[start_quad][quadrant] ^ spr_flip;
 				int sq = s_quad_seq[start_quad][quadrant];
 				pos_left = (fq & 1) != 0;
 				pos_up = (fq & 2) != 0;
@@ -603,8 +611,10 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 			int start_x = sx;
 			unsigned haccum_init;
 
+			/* Later quads that reverse H get one-pixel shift (Gear). */
 			if(pos_left != start_pos_left)
 				start_x += dx;
+			/* Gear: HSIZOFF from unflipped size_pos (not draw dir). */
 			haccum_init = size_left ? 0u : hsizoff;
 			suzy_paint_line(data_begin, data_end, start_x, cur_y, dx, bpp,
 				type, hsiz, haccum_init, literal_only, pen_map);
@@ -725,10 +735,11 @@ static int rect_intersects_fb(const SDL_Rect *r)
 		r->y < LYNX_H && (r->y + r->h) > 0;
 }
 
-/* Non-combat props that crowd BASE before the portal. */
+/* Non-combat props that crowd BASE. t$11 is queue-ship / scroll scenery
+ * (img $7BC8) -- keep visible; not clutter. */
 static int draw_is_clutter(byte t)
 {
-	return t == 0x08 || t == 0x11 || t == 0xa9 || t == 0x22;
+	return t == 0x08 || t == 0xa9 || t == 0x22;
 }
 
 static int draw_is_portal_prop(byte t)
@@ -1194,7 +1205,7 @@ void main_loop(void)
 						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_h) {
 					static const char *names[] = {
-						"combat (hide 08/11/A9)",
+						"combat (hide 08/A9/22)",
 						"props (dim outlines)",
 						"all filled"
 					};

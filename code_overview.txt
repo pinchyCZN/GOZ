@@ -1581,6 +1581,24 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   (HSIZ=$0400 VSIZ=$2000 floor/bg) covered the ship. Now one list walk
   including t$01. t$03 exhaust volume never drawn (collision only).
 
+2026-07 soft-Suzy HFLIP abutment:
+  Dock t$10 / level t$14 alternate CTL0 $41 / $61 (HFLIP) at X and X-1.
+  soft_suzy keeps Gear rules: dx=-1 on HFLIP (quad XOR bit0); start_x += dx
+  when pos.left != start_pos.left; HSIZOFF from unflipped size_pos. Verified
+  coverage for 41px tiles fills [0..200] with no mid-screen gap; ignoring
+  HFLIP (always dx=+1) leaves gap ~81..118 ("every other column").
+
+2026-07 BASE bg t$11 vs t$10 (goz_last_base vs dump_ingame_base):
+  Gear: 10x t$11 img=$7BC8 pens `04 78 F1 00...`, $0340=`81 41 C1 81 01 FF`.
+  PC: 4x t$10 same img ptr but wall pens `0B 25 30 C2...`; $0340 still boot
+  `00 00 00 00 80..FF` so FUN_1935 type=(q&$3F)+$10 -> $10; first FUN_1a45
+  steals heap $7BBC (Gear's t$11 slot). Correct pens still at $93C6 unused.
+  Cause: load_stage set DAT_0092=1 but cart_script_vm ticks g_ram[$92];
+  leftover $92 (e.g. $54) delayed FD, so queue never filled. Fix: write
+  g_ram[$92]=1 in load_stage only. Do NOT sync $92 -- sync_to_ram was
+  restoring stale DAT_0092=1 every frame and re-running FD/FF (level skips).
+  Also drop t$11 from draw_is_clutter (queue ships = scroll scenery).
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
