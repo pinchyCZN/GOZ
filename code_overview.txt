@@ -1559,6 +1559,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   P toggles sprite vs old cyan/green/orange rect. Enemies still rects.
   Next: same blit for draw_live_object_rects; stretch/tilt later.
 
+2026-07 dock-exit fade + palette push (goz_asm.txt / Gear):
+  `$0608` is NOT a separate FUN -- tail of suzy_wait_blit ($0576):
+    if $9C: copy 32B $0320 -> $FDA0, STZ $9C. Ghidra marked unreachable.
+  Fade: FUN_0954 -> FUN_0968(0) loads black template @$099F into $0300,
+    $0B7F nibble-lerps $320 toward targets, sets $9C, next blit pushes.
+  FUN_0968 was broken (fake DAT_0981/2 BSS) -- now reads g_ram@$0981 words.
+  Dock exit guest $0F3C JSR $0954; host unrolls across frames in
+  goz_dock_exit_to_stage (SFX #$0B, arm fade, wait $9B==0, then load_stage).
+  Sync now includes $06/$07/$9B/$9C. Soft ship colors after exit depend on
+  this push + stream FUN_0968(DAT_0006) at end of load_stage.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

@@ -69,6 +69,8 @@ void goz_godmode_toggle(void);
  * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
  * PC soft-Suzy (goz_pc.c soft_suzy_blit_scb): paints player from SPRIMAGE
  * packed data + SCB palette; P toggles sprite vs debug rect. Enemies still rects.
+ * Colors: $0320 bank lerped by $0B7F; suzy_wait_blit @$05FA copies to $FDA0
+ * when $9C set. Dock exit fades via FUN_0968(0) black template then load_stage.
  *
  * X/Y (LE words): +7/+8 = x, +9/+10 = y. Dpad via FUN_1b02 family @$1B0F:
  * Left +x, Right -x, Up -y, Down +y in game feel (guest stick: Up=+y
@@ -521,6 +523,8 @@ void FUN_0c4b(void);
 void FUN_0d6c(void);
 static void goz_host_finish_dock_exit_wait(void);
 static void goz_host_enter_dock_from_portal(void);
+/* Host unrolled dock-exit fade (guest $0954 nested under $0F3C). */
+static byte s_dock_exit_fade = 0;
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -1027,24 +1031,36 @@ void boot_and_run(void)
  * DAT_fc92 is Suzy SPRSYS ($FC92). Bit 0 (SPRITEWORKING) is set while the
  * sprite engine is painting; this routine busy-waits until that bit clears.
  *
- * Real 65C02 at $0576 (main_menu.bin / level1) does more than Ghidra kept:
+ * Real 65C02 at $0576 (goz_asm.txt / Gear):
  *   - VOFF $FC06/7 <- camera $C8/$C9 (also mirrored @$4459)
  *   - SCBNEXT $FC10/11 <- $4450 (display-list head / pool base)
  *   - VIDBAS $FC08/9 <- $36AC/$36AD (active render buffer)
  *   - STZ $FD90 (SDONEACK), kick SPRGO ($FC91)=1, STZ $FD91 (CPUSLEEP)
  *   - Poll SPRSYS ($FC92) bit0 until sprites finish
- *   - Flip buffer state ($36AC/$36AD/$36B4), optional palette copy -> $FDA0
- *   - RTS
- * (Older notes swapped HOFF/VIDBAS names - GearLynx map is authoritative.)
- * The exported `do {} while(true)` is a decompiler artifact of CPUSLEEP /
- * flow after the Suzy wait - not an intentional hang.
+ *   - Flip buffer state ($36AC/$36AD/$36B4)
+ *   - If $9C!=0: copy 32B $0320 -> $FDA0 (LDA ($00),Y / STA $FDA0,Y @$0608),
+ *     then STZ $9C. Ghidra dropped this as "unreachable" -- it is live.
+ * Soft Suzy / ship colors depend on that push; FUN_0b7f sets $9C after lerp.
  */
 // FUN_0576
 void suzy_wait_blit(void)
 
 {
+	byte y;
+
 	/* Phase 0: no Suzy hardware - do not spin on DAT_fc92. */
 	DAT_fc92 = (byte)(DAT_fc92 & (byte)~1);
+
+	/* Guest $05FA..$0610 -- push working palette bank to Mikey. */
+	if(DAT_009c != 0) {
+		y = 0x1f;
+		do {
+			g_ram[(ushort)(0xfda0 + y)] = g_ram[(ushort)(0x320 + y)];
+			y--;
+		} while((char)y >= 0);
+		DAT_009c = 0;
+		g_ram[0x9c] = 0;
+	}
 }
 
 
@@ -1551,6 +1567,14 @@ void FUN_0926(void)
 
 
 
+/*
+ * FUN_0954 - guest $0954. Fade / settle colors to template 0 (black @$099F).
+ * Sets $07=0, $20=1, FUN_0968(0), then FUN_0f9d until $9B==0 (nibble lerp
+ * done via $0B7F + $0576 push). Host dock-exit unrolls across frames
+ * (goz_dock_exit_to_stage) so SDL can Present the fade; nested callers
+ * (portal $13 / $10 coda) still use this blocking form.
+ */
+// FUN_0954
 void FUN_0954(void)
 
 {
@@ -1566,19 +1590,35 @@ void FUN_0954(void)
 
 
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+/*
+ * FUN_0968 - guest $0968. Load 32-byte color target bank into $0300..$033F
+ * from template table @$0981 (word ptrs). Index 0 = black fade ($099F);
+ * stage stream / $0DBA pick the rest. Sets $9B so $0B7F lerps $320 toward
+ * targets and flags $9C for the $0576 Mikey push.
+ *
+ * Ghidra left DAT_0981/DAT_0982 as fake C bytes -- those were always 0, so
+ * this copied g_ram[0..] and never applied real templates (ship went black
+ * after dock exit). Read the table from g_ram.
+ */
+// FUN_0968
 void FUN_0968(char param_1)
 
 {
 	byte bVar1;
+	byte idx;
+	ushort ptr;
 
-	_DAT_0046 = &g_ram[(ushort)CONCAT11((&DAT_0982)[(byte)(param_1 << 1)],
-		(&DAT_0981)[(byte)(param_1 << 1)])];
+	idx = (byte)(param_1 << 1);
+	ptr = (ushort)(g_ram[(ushort)(0x0981 + idx)] |
+		(g_ram[(ushort)(0x0982 + idx)] << 8));
+	DAT_0046 = (byte)ptr;
+	DAT_0047 = (byte)(ptr >> 8);
+	_DAT_0046 = GUEST_PTR(ptr);
 	bVar1 = 0x1f;
 	DAT_009b = 0x1f;
+	g_ram[0x9b] = 0x1f;
 	do {
-		g_ram[(ushort)(bVar1 + 0x300)] = _DAT_0046[(ushort)bVar1];
+		g_ram[(ushort)(0x300 + bVar1)] = g_ram[(ushort)(ptr + bVar1)];
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
 	return;
@@ -1586,33 +1626,43 @@ void FUN_0968(char param_1)
 
 
 
+/*
+ * FUN_0b7f - guest $0B7F. Nibble-lerp $0320/$0330 toward $0300/$0310.
+ * If $07 < 0, only run when ($08 & 7) == 0 (throttle). When $9B busy:
+ * one step via FUN_0BDB, set $9C so suzy_wait_blit pushes to $FDA0.
+ */
+// FUN_0b7f
 void FUN_0b7f(void)
 
 {
-	/* Pre-blit HUD nibble lerp ($300/$310 targets -> $320/$330). Not dock lives. */
 	undefined1 uVar1;
 	char cVar2;
 	byte bVar3;
 
-	if((DAT_0007 < 0) && ((DAT_0008 & 7) != 0)) {
+	/* Guest: BPL skip; BMI path: AND $08/#$07 / BEQ continue / RTS. */
+	if((char)DAT_0007 < 0 && (DAT_0008 & 7) != 0) {
 		return;
 	}
 	if(DAT_009b != 0) {
 		DAT_009b = 0;
+		g_ram[0x9b] = 0;
 		bVar3 = 0xf;
 		do {
-			DAT_0046 = g_ram[(ushort)(bVar3 + 0x300)] & 0xf;
-			/* A = $320,X nibble; Y = 1 (reload flag for DAT_009b) */
-			uVar1 = FUN_0bdb(g_ram[(ushort)(bVar3 + 800)], 1);
-			g_ram[(ushort)(bVar3 + 800)] = uVar1;
-			DAT_0046 = g_ram[(ushort)(bVar3 + 0x310)] & 0xf;
-			DAT_0047 = FUN_0bdb(g_ram[(ushort)(bVar3 + 0x330)], 1);
-			DAT_0046 = g_ram[(ushort)(bVar3 + 0x310)] >> 4;
-			cVar2 = FUN_0bdb(g_ram[(ushort)(bVar3 + 0x330)] >> 4, 1);
-			g_ram[(ushort)(bVar3 + 0x330)] = cVar2 << 4 | DAT_0047;
+			DAT_0046 = g_ram[(ushort)(0x300 + bVar3)] & 0xf;
+			/* A = $320,X; Y = 1 (reload $9B if stepped) */
+			uVar1 = FUN_0bdb(g_ram[(ushort)(0x320 + bVar3)], 1);
+			g_ram[(ushort)(0x320 + bVar3)] = uVar1;
+			DAT_0046 = g_ram[(ushort)(0x310 + bVar3)] & 0xf;
+			DAT_0047 = FUN_0bdb(g_ram[(ushort)(0x330 + bVar3)], 1);
+			DAT_0046 = g_ram[(ushort)(0x310 + bVar3)] >> 4;
+			cVar2 = FUN_0bdb(g_ram[(ushort)(0x330 + bVar3)] >> 4, 1);
+			g_ram[(ushort)(0x330 + bVar3)] =
+				(byte)((cVar2 << 4) | DAT_0047);
 			bVar3 = bVar3 - 1;
 		} while(-1 < (char)bVar3);
 		DAT_009c = 1;
+		g_ram[0x9c] = 1;
+		g_ram[0x9b] = (byte)DAT_009b;
 	}
 	return;
 }
@@ -1852,6 +1902,8 @@ static void goz_host_enter_dock_from_portal(void)
 	DAT_0068 = (byte)((DAT_fcb0 ^ 0xFF) & 3);
 	g_ram[0x15] = 0;
 	g_ram[0x62] = 1;
+	/* Cancel any in-progress host dock-exit fade. */
+	s_dock_exit_fade = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
 	g_ram[0x0e] = 0;
@@ -13909,38 +13961,59 @@ int goz_load_rom(const char *path)
 /*
  * goz_dock_exit_to_stage - host stand-in for guest dock $85-wait wake.
  *
- * Portal: goz_host_enter_dock_from_portal leaves $62=1 in upper bay
- * (guest $0DE7 LAB_0E3F). Lives/$10: FUN_0f53 leaves $62=1 in tube.
- * When player_dock_clamps sets $85/$1C (X>=$8C), run guest epilogue
- * ($2F/$84←$87, $62=0) + load_stage. Skips nested FUN_0f94 settle.
- * Guest: $0F3C..$0F52 then caller JSR $07C3.
+ * Guest after X>=$8C: SFX #$0B, JSR $0954 (fade to black @$0968 idx0),
+ * $13=1, $0F94 settle, then $2F/$84<-$87, $62=0; caller load_stage.
+ *
+ * Host cannot nest FUN_0954 under SDL Present -- arm fade once, let
+ * main_loop FUN_0b7f + suzy_wait_blit advance $9B across frames, then
+ * epilogue + load_stage when lerp done.
  */
 void goz_dock_exit_to_stage(void)
 
 {
+	/* Finish armed fade from a prior X>=$8C. */
+	if(s_dock_exit_fade != 0) {
+		if(DAT_009b != 0)
+			return;
+		DAT_0020 = 0;
+		s_dock_exit_fade = 0;
+
+		DAT_002f = DAT_0087;
+		DAT_0084 = (char)DAT_0087;
+		DAT_001b = 0;
+		DAT_0062 = 0;
+		DAT_0085 = 0;
+		DAT_001c = 0;
+		DAT_0013 = 0;
+		DAT_000e = 0;
+		g_ram[0x2f] = DAT_002f;
+		g_ram[0x84] = (byte)DAT_0084;
+		g_ram[0x62] = 0;
+		g_ram[0x85] = 0;
+		g_ram[0x1c] = 0;
+		g_ram[0x0e] = 0;
+
+		load_stage();
+		(void)goz_verify_load_stage_fill();
+		return;
+	}
+
 	if(DAT_0062 == 0)
 		return;
 	if(DAT_0085 == 0 && DAT_001c == 0)
 		return;
 
-	DAT_002f = DAT_0087;
-	DAT_0084 = (char)DAT_0087;
-	DAT_001b = 0;
-	DAT_0062 = 0;
+	/* Guest $0F37..$0F3C: SFX then start fade (do not nest FUN_0954). */
+	FUN_1cad(0x0b);
+	DAT_0007 = 0;
+	DAT_0020 = 1;
+	FUN_0968(0);
+	s_dock_exit_fade = 1;
+	/* Eat the exit gate so we do not re-arm every frame. */
 	DAT_0085 = 0;
 	DAT_001c = 0;
-	DAT_0013 = 0;
-	DAT_000e = 0;
-	g_ram[0x2f] = DAT_002f;
-	g_ram[0x84] = (byte)DAT_0084;
-	g_ram[0x62] = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
-	g_ram[0x0e] = 0;
-
-	load_stage();
-
-	(void)goz_verify_load_stage_fill();
 }
 
 
@@ -14064,6 +14137,10 @@ void goz_sync_from_ram(void)
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
 	DAT_009a = (char)g_ram[0x9a];
+	DAT_009b = (char)g_ram[0x9b];
+	DAT_009c = g_ram[0x9c];
+	DAT_0006 = g_ram[0x06];
+	DAT_0007 = g_ram[0x07];
 	DAT_00ad = g_ram[0xad];
 	DAT_00ae = g_ram[0xae];
 	DAT_00be = g_ram[0xbe];
@@ -14144,6 +14221,10 @@ void goz_sync_to_ram(void)
 	g_ram[0x8a] = (byte)DAT_008a;
 	g_ram[0x8b] = (byte)DAT_008b;
 	g_ram[0x9a] = (byte)DAT_009a;
+	g_ram[0x9b] = (byte)DAT_009b;
+	g_ram[0x9c] = (byte)DAT_009c;
+	g_ram[0x06] = (byte)DAT_0006;
+	g_ram[0x07] = (byte)DAT_0007;
 	g_ram[0xa3] = DAT_00a3;
 	g_ram[0xad] = DAT_00ad;
 	g_ram[0xae] = (byte)DAT_00ae;
