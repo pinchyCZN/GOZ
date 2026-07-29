@@ -1599,6 +1599,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   restoring stale DAT_0092=1 every frame and re-running FD/FF (level skips).
   Also drop t$11 from draw_is_clutter (queue ships = scroll scenery).
 
+2026-07 dock electric pad t$47 (ai_electric_81d1):
+  dump_electric_dock_raze: obj @$47AA t$47 img=$8216 CTL1=$10 +$1F=$1F;
+  tmpl $81C1 AI word $81D1. Pulse via INC +$1F; bit4 clear = SKIP off,
+  bit4 set = visible + FUN_1c55(1,6) + FUN_2349 -> STA $88. Gates off when
+  $AD.7 or $14|$15. Host: case $81D1 + type $47 fallback; main_loop_frame
+  on $62+$88 DEC lives + 45-frame $15 iframes (pad forced SKIP); no nested
+  FUN_0de7/FUN_0dc2. Sync $15/$88. Godmode makes FUN_2349 miss — G off to
+  test zap. ~1s period = bit4 of +$1F (~16 frames on / 16 off at 60Hz).
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
@@ -1631,7 +1640,8 @@ KEY GLOBALS
   DAT_0062 / $62   nonzero -> dock @$747C clamps; 0 -> level $2Exx
   DAT_001e / $1E   knock impulse X (accum @$217C/$2193; apply @$2E15->$1B02)
   DAT_001f / $1F   knock impulse Y (apply @$2E1C->$1AFE); shield shove often $FC
-  DAT_0014 / $14   if nonzero skips joy->tilt path
+  DAT_0014 / $14   if nonzero skips joy->tilt path; also forces t$47 pad SKIP
+  DAT_0015 / $15   dock elevator/zap arm; forces t$47 pad SKIP while set
   DAT_0067 / $67   damage stage 0/1/2 (INC @$22CD; death when hit at 2)
   DAT_001b / $1B   set 1 on combat death arm @$2305
   DAT_0010 / $10   frame delay; death arm sets $13; expire -> DEC lives
@@ -1660,7 +1670,7 @@ KEY GLOBALS
   DAT_00bb / $BB   pending kill points before FUN_2269
   DAT_006f bit7    score-add inhibit
   DAT_14dc/14e7    digit glyph lo/hi tables (score + dock lives)
-  DAT_0088 / $88   death-armed (FUN_0de7 only; often unused in combat)
+  DAT_0088 / $88   death-armed: t$47 dock zap (FUN_2349) / FUN_0de7 DEC lives
   DAT_0010 / $10   frame delay (death/transition often $13)
   DAT_0013         stage-transition countdown
   DAT_0fc6         password table (packed nibbles)

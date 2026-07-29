@@ -365,7 +365,7 @@ byte DAT_0087;
 undefined1 DAT_0089; /* dock Y max; FUN_0d6c=$E6 / FUN_0d79=$C0 */
 undefined1 DAT_008a; /* dock Y min; FUN_0d6c=$D4 / FUN_0d79=$75 */
 undefined1 DAT_008b; /* dock X min (screen-left wall); $39 / $1C */
-char DAT_0088; /* death armed (ZP $88); non-zero -> FUN_0de7 DEC lives */
+char DAT_0088; /* death armed (ZP $88); t$47 dock zap / FUN_0de7 DEC lives */
 undefined1 DAT_001d;
 undefined DAT_0fc6; /* password table $0FC6: packed nibbles, alphabet ABENORSTXYZ */
 char DAT_0029;
@@ -525,6 +525,8 @@ static void goz_host_finish_dock_exit_wait(void);
 static void goz_host_enter_dock_from_portal(void);
 /* Host unrolled dock-exit fade (guest $0954 nested under $0F3C). */
 static byte s_dock_exit_fade = 0;
+/* Host iframes after t$47 zap ($88); keeps $15 set so pad stays SKIP. */
+static byte s_dock_zap_iframes = 0;
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -701,6 +703,7 @@ byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
 void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
+void ai_electric_81d1(void); /* guest t$47 dock electric pad AI $81D1 */
 void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
@@ -825,6 +828,57 @@ void main_loop_frame(void)
 	FUN_12cb();
 	/* Dock: X>=$8C sets $85/$1C; finish guest $0F53 epilogue + load. */
 	goz_dock_exit_to_stage();
+
+	/*
+	 * Dock electrocute (t$47 AI $81D1 sets $88 on FUN_2349 hit).
+	 * Guest handles inside nested FUN_0de7 LAB_0E3F (19x FUN_0f9d then
+	 * elevator). Host SDL dock stay never nests that — apply life loss
+	 * here and brief $15 iframes so the pad stays SKIP while recovering.
+	 * Do not call FUN_0dc2 (nests main_loop_tick under SDL).
+	 */
+	if(s_dock_zap_iframes != 0) {
+		s_dock_zap_iframes = (byte)(s_dock_zap_iframes - 1);
+		if(s_dock_zap_iframes == 0) {
+			ushort pl;
+
+			DAT_0015 = 0;
+			g_ram[0x15] = 0;
+			pl = goz_find_player();
+			if(pl != 0) {
+				g_ram[(ushort)(pl + 0x1f)] = 0;
+				g_ram[(ushort)(pl + 1)] =
+					(byte)(g_ram[(ushort)(pl + 1)] & 0xfb);
+			}
+		}
+	}
+	if(DAT_0062 != 0 && DAT_0088 != 0) {
+		ushort pl;
+
+		DAT_0088 = 0;
+		g_ram[0x88] = 0;
+		DAT_0082 = (char)(DAT_0082 - 1);
+		g_ram[0x82] = (byte)DAT_0082;
+		DAT_0083 = 1;
+		g_ram[0x83] = 1;
+		if(DAT_0082 < 0) {
+			DAT_0062 = 0;
+			g_ram[0x62] = 0;
+			s_dock_zap_iframes = 0;
+			DAT_0015 = 0;
+			g_ram[0x15] = 0;
+		} else {
+			FUN_07bb();
+			DAT_0015 = 1;
+			g_ram[0x15] = 1;
+			s_dock_zap_iframes = 45;
+			pl = goz_find_player();
+			if(pl != 0) {
+				g_ram[(ushort)(pl + 0x1f)] = 1;
+				g_ram[(ushort)(pl + 1)] =
+					(byte)(g_ram[(ushort)(pl + 1)] | 4);
+			}
+		}
+	}
 
 	/* Guest $052B..$0544 — $13 fade: JSR $0954 / $0DE7 / $07C3.
 	 * Portal (t$09): $1B=1, no $AD bit5 → $0DE7 dock stay (upper bay
@@ -1907,8 +1961,9 @@ static void goz_host_enter_dock_from_portal(void)
 	DAT_0068 = (byte)((DAT_fcb0 ^ 0xFF) & 3);
 	g_ram[0x15] = 0;
 	g_ram[0x62] = 1;
-	/* Cancel any in-progress host dock-exit fade. */
+	/* Cancel any in-progress host dock-exit fade / zap iframes. */
 	s_dock_exit_fade = 0;
+	s_dock_zap_iframes = 0;
 	g_ram[0x85] = 0;
 	g_ram[0x1c] = 0;
 	g_ram[0x0e] = 0;
@@ -3054,6 +3109,9 @@ void FUN_165f(void)
 	case 0x7A77:
 		ai_gate_7a77(); /* t$7C portal gate — FUN_1c55(1,3) */
 		break;
+	case 0x81D1:
+		ai_electric_81d1(); /* t$47 dock electric landing pad */
+		break;
 	case 0x67A3:
 		ai_sign_67a3(); /* t$09 ENTER PORTAL — $0A park + touch */
 		break;
@@ -3267,6 +3325,8 @@ void FUN_165f(void)
 
 			if(type_id == 0x11)
 				ai_queue_1750();
+			else if(type_id == 0x47)
+				ai_electric_81d1();
 			else if(type_id == 0x7c)
 				ai_gate_7a77();
 			else if(type_id == 0x09)
@@ -8771,6 +8831,45 @@ void ai_gate_7a77(void)
 }
 
 /*
+ * ai_electric_81d1 - guest t$47 @$81D1 (electrified dock landing pad).
+ * Template $81C1: SPRIMAGE $8216, AI $81D1. Dump: dump_electric_dock_raze.
+ *
+ * Gates (force SKIP / off): $AD bit7, or $14|$15 nonzero (dock intro).
+ * Else INC +$1F each tick; bit4 of +$1F selects phase (~16 frames):
+ *   clear -> CTL1 |= $04 (SKIP, invisible / no hit)
+ *   set   -> CTL1 &= ~$04; FUN_1c55(1,6) pen churn; FUN_2349 vs player;
+ *            on hit STA $88 (dock electrocute — host checks in main_loop).
+ * Rising edge of low nibble==0: FUN_1cad(5) zap SFX.
+ */
+// FUN_81d1 / tmpl AI $81D1
+void ai_electric_81d1(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte st;
+	byte ad = (byte)(DAT_00ad | g_ram[0xad]);
+
+	if((ad & 0x80) != 0 || DAT_0014 != 0 || DAT_0015 != 0) {
+		obj[1] = (byte)(obj[1] | 4);
+		return;
+	}
+
+	st = (byte)(obj[0x1f] + 1);
+	obj[0x1f] = st;
+	if((st & 0x10) == 0) {
+		obj[1] = (byte)(obj[1] | 4);
+		return;
+	}
+
+	if((st & 0x0f) == 0)
+		(void)FUN_1cad(5);
+
+	obj[1] = (byte)(obj[1] & 0xfb);
+	FUN_1c55(1, 6);
+	if(FUN_2349() != 0)
+		DAT_0088 = 1;
+}
+
+/*
  * ai_queue_1750 - guest @$1750 (t$11 AI via template $7BC5 JMP).
  *   if $62!=0 or ($0A&4) or ($0382&1): RTS
  *   else LDA #1 / JMP $1B02  — cancel half of the listwalk X-1 scroll
@@ -14117,6 +14216,7 @@ void goz_sync_from_ram(void)
 	DAT_0012 = g_ram[0x12];
 	DAT_0013 = g_ram[0x13];
 	DAT_0014 = g_ram[0x14];
+	DAT_0015 = (char)g_ram[0x15];
 	DAT_001b = g_ram[0x1b];
 	DAT_001c = (char)g_ram[0x1c];
 	DAT_001e = (char)g_ram[0x1e];
@@ -14138,6 +14238,7 @@ void goz_sync_from_ram(void)
 	DAT_0084 = (char)g_ram[0x84];
 	DAT_0085 = (char)g_ram[0x85];
 	DAT_0087 = g_ram[0x87];
+	DAT_0088 = (char)g_ram[0x88];
 	DAT_0089 = g_ram[0x89];
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
@@ -14204,6 +14305,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x12] = DAT_0012;
 	g_ram[0x13] = DAT_0013;
 	g_ram[0x14] = DAT_0014;
+	g_ram[0x15] = (byte)DAT_0015;
 	g_ram[0x1b] = (byte)DAT_001b;
 	g_ram[0x1c] = (byte)DAT_001c;
 	g_ram[0x1e] = (byte)DAT_001e;
@@ -14224,6 +14326,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x84] = (byte)DAT_0084;
 	g_ram[0x85] = (byte)DAT_0085;
 	g_ram[0x87] = DAT_0087;
+	g_ram[0x88] = (byte)DAT_0088;
 	g_ram[0x89] = (byte)DAT_0089;
 	g_ram[0x8a] = (byte)DAT_008a;
 	g_ram[0x8b] = (byte)DAT_008b;

@@ -1296,8 +1296,8 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	//const char *dump = "n:\\DEV\\GOZ\\dump_level_zybx.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
+	const char *dump = "b:\\dump_electric_dock_raze.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_final_boss.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_ending.bin";
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
