@@ -1621,7 +1621,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   STZ $85/$9A, wait until clamps set $85 (X>=$8C), then fade exit.
   goz_dock_exit must key off $85 only — $1C alone is auto-fly steer;
   treating $1C as exit faded early, replayed land mid-fade ("reverse").
-  Manual X>=$8C fly-out without land script = death-respawn (FUN_0f53).
+  Keep $15 through fly-out+fade (gates t$47); clearing it at $85 re-sparked
+  the pad. After $9B==0 hold black 16 frames (guest $0F94) before load_stage.
+2026-07 death dock FUN_0f53 vs land cutscene:
+  Guest $0F53: $15=1 (t$47 gate only), free upper t$01 via $35F7 after
+  $23A1+$23B6(1) binds lower, JMP $0F16 tube manual fly ($1C=0). Host was
+  treating any $15 as land cutscene + keeping both ships -> pilot anim,
+  dual fly-out. Fix: s_dock_land_arm only from t$4A/$88; FUN_0f53 matches
+  guest free/bind; $1C=0 manual exit. t$7D warning AI $863B: free when
+  +$1F==0 and $B0==0 (was missing so sign never despawned).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

@@ -324,7 +324,8 @@ static int suzy_bits_get(SuzyBits *b, int n)
 
 /*
  * Mikey RGB from guest palette bank $0320/$0330 (copied to $FDA0 in FUN_0926).
- * Fallback $FDA0/$FDB0, then greyscale from pen so empty dumps still show shape.
+ * Fallback $FDA0/$FDB0. All-zero banks = true black (dock fade template),
+ * not a greyscale silhouette — that made "fade to black" show a grey dock.
  */
 static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 {
@@ -345,10 +346,11 @@ static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 	} else {
 		gv = (byte)(g_ram[(ushort)(0xfda0 + pen)] & 0x0f);
 		br = g_ram[(ushort)(0xfdb0 + pen)];
-		if(gv == 0 && br == 0 && pen != 0) {
-			/* Greyscale silhouette when both banks empty. */
-			gv = (byte)(pen);
-			br = (byte)((pen << 4) | pen);
+		if(gv == 0 && br == 0) {
+			*r = 0;
+			*g = 0;
+			*b = 0;
+			return;
 		}
 	}
 	rv = (byte)(br & 0x0f);
