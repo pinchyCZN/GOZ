@@ -582,6 +582,8 @@ void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
 byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
 byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
+void FUN_3018(void); /* guest $3018: XOR child CTL0 with (rng<<2)&$30 */
+void FUN_1b59(void); /* guest $1B59: place child at parent AABB center */
 void FUN_31fc(byte phase_off); /* INC (obj+Y)&$0F → H/VSIZ lo breathe */
 void FUN_1fc1(byte score); /* like $1FC9 but $BC=1 -> FUN_3031 on hit */
 void ai_blob_7542(void); /* guest t$31 scale-blob AI $7542 */
@@ -5595,11 +5597,57 @@ void ai_shot_7053(void)
 }
 
 /*
+ * FUN_3018 - guest $3018. XOR child ($F6) SPRCTL0 with (rng<<2)&$30 —
+ * random HFLIP/VFLIP bits on new explosion sparks.
+ */
+// FUN_3018
+void FUN_3018(void)
+{
+	byte *child = _DAT_00f6;
+	byte bits = (byte)((FUN_1fa0() << 2) & 0x30);
+
+	child[0] = (byte)(child[0] ^ bits);
+}
+
+/*
+ * FUN_1b59 - guest $1B59. Place child ($F6) at parent ($3D) AABB center.
+ * Guest $1B78: FUN_1167/$11A3 screen box; if $EC==0:
+ *   Y = mid(top,bot) + $9D, X = mid(left,right); else FUN_1BAD.
+ * Same midpoint as goz_24a8. Fixes t$36 frog death sparks (and other
+ * large-body $3058/$3031 callers) that Phase 0 put at origin+(10,-6).
+ */
+// FUN_1b59
+void FUN_1b59(void)
+{
+	byte *child = _DAT_00f6;
+	byte mid;
+	ushort wy;
+	ushort wx;
+
+	DAT_0041 = DAT_003d;
+	g_ram[0x41] = (byte)DAT_003d;
+	g_ram[0x42] = (byte)(DAT_003d >> 8);
+	FUN_11a3();
+	if(DAT_00ec != 0) {
+		FUN_1bad();
+		return;
+	}
+	/* $F3:$F4 = mid(top,bot)+$9D; $F1 = mid(left,right); $F2=0 */
+	mid = (byte)(DAT_00e8 + ((byte)(DAT_00ea - DAT_00e8) >> 1));
+	wy = (ushort)(mid + 0x9d);
+	wx = (ushort)(DAT_00eb + ((byte)(DAT_00e9 - DAT_00eb) >> 1));
+	child[9] = (byte)wy;
+	child[10] = (byte)(wy >> 8);
+	child[7] = (byte)wx;
+	child[8] = 0;
+}
+
+/*
  * FUN_3058 - spawn t$07 explosion FX (guest $3058).
- * Alloc via FUN_3420(Y=7), +$1F=9, place at parent xy.
- * Guest also JSR $3018 (flags) + $1B59 (Suzy-space place); Phase 0 uses
- * FUN_1bad + small deltas. Dump callers: death/FX ($1FD6,$5CC8,$794D) —
- * B-fire bomb is t$05 via $2F48, not this.
+ * Alloc via FUN_3420(Y=7), +$1F=9, FUN_3018 (CTL0 flicker), FUN_1B59
+ * (AABB-center place). Phase 0 used FUN_1bad + (10,-6) -- wrong for large
+ * bodies (t$36 frog: guest center is ~+28X/+23Y vs that stub; blasts sat
+ * high/left of the body).
  */
 // FUN_3058
 byte FUN_3058(void)
@@ -5615,16 +5663,15 @@ byte FUN_3058(void)
 		return 1;
 	}
 	_DAT_00f6[0x1f] = 9;
-	FUN_1bad();
-	FUN_1b1d(0x0A);
-	FUN_1b19(0xFA); /* -6 Y: drop slightly below nose */
+	FUN_3018();
+	FUN_1b59();
 	DAT_35f6 = saved;
 	return 0;
 }
 
 /*
  * FUN_3031 - guest $3031. Sister of $3058 for FUN_1FC1 ($BC!=0):
- * SFX $02, FUN_3420(7), child +$20=2, place at parent.
+ * SFX $02, FUN_3420(7), child +$20=2, FUN_1B59 then FUN_3018.
  */
 // FUN_3031
 byte FUN_3031(void)
@@ -5639,9 +5686,8 @@ byte FUN_3031(void)
 		return 1;
 	}
 	_DAT_00f6[0x20] = 2;
-	FUN_1bad();
-	FUN_1b1d(0x0A);
-	FUN_1b19(0xFA);
+	FUN_1b59();
+	FUN_3018();
 	DAT_35f6 = saved;
 	return 0;
 }
@@ -7726,12 +7772,93 @@ turret_hit:
 }
 
 /*
- * ai_shot_7e16 - guest t$45 @$7E16 (shot from t$4B).
- * Bump; X+=+$1F; $288F(#$C8) floor — on bounce free; else $2522 anim stub.
+ * goz_256b - guest $256B. Fold signed X/Y (ASR until both in
+ * {-4..3}) into 6-bit index; $C4 = $259D[idx]. Used by $2522.
+ */
+static void goz_256b(byte x, byte y)
+{
+	static const byte s_259d[64] = {
+		0x10, 0x08, 0x08, 0x08, 0x00, 0x00, 0x00, 0x00,
+		0x04, 0x06, 0x07, 0x07, 0x01, 0x01, 0x01, 0x02,
+		0x04, 0x05, 0x06, 0x07, 0x01, 0x02, 0x02, 0x03,
+		0x04, 0x05, 0x05, 0x06, 0x02, 0x02, 0x03, 0x03,
+		0x0c, 0x0b, 0x0b, 0x0a, 0x0e, 0x0e, 0x0d, 0x0d,
+		0x0c, 0x0b, 0x0b, 0x0a, 0x0e, 0x0e, 0x0d, 0x0d,
+		0x0c, 0x0b, 0x0a, 0x09, 0x0f, 0x0f, 0x0e, 0x0d,
+		0x0c, 0x0a, 0x09, 0x09, 0x0f, 0x0f, 0x0f, 0x0e
+	};
+	byte xa, ya, idx;
+	int guard;
+
+	for(guard = 0; guard < 20; guard++) {
+		xa = (byte)(x & 0xfc);
+		if(xa == 0 || xa == 0xfc) {
+			ya = (byte)(y & 0xfc);
+			if(ya == 0 || ya == 0xfc)
+				break;
+		}
+		/* ASR both */
+		x = (byte)((char)x >> 1);
+		y = (byte)((char)y >> 1);
+	}
+	idx = (byte)(((x << 3) | (y & 7)) & 0x3f);
+	g_ram[0xc4] = s_259d[idx];
+}
+
+/*
+ * goz_2522 - guest $2522. Face/mode for t$45 (and peers).
+ * X/Y in: caller passes vel (+$1F) and (+$23 ASR 4). $256B -> $C4;
+ * if $C4==$10 RTS (keep SPRIMAGE). Else (+$19) face-table[$2557,$C4]
+ * -> $2772 SPRIMAGE, and CTL0 = (CTL0&$CF)|$2567[$C4>>2].
+ *
+ * Template mode is $14D8 (empty). Without this, soft-Suzy fails and
+ * PC falls back to a purple debug rect (gears_t45 img $7C2C).
+ */
+static void goz_2522(byte x_vel, byte y_fold)
+{
+	static const byte s_2557[16] = {
+		0x00, 0x02, 0x04, 0x06, 0x08, 0x06, 0x04, 0x02,
+		0x00, 0x02, 0x04, 0x06, 0x08, 0x06, 0x04, 0x02
+	};
+	static const byte s_2567[4] = { 0x00, 0x10, 0x30, 0x20 };
+	byte *obj = GUEST_PTR(DAT_003d);
+	ushort tab;
+	byte c4, off, ctl_i;
+
+	goz_256b(x_vel, y_fold);
+	c4 = g_ram[0xc4];
+	if(c4 == 0x10)
+		return;
+	if(c4 > 0x0f)
+		c4 = 0x0f;
+
+	tab = (ushort)(obj[0x19] | ((ushort)obj[0x1a] << 8));
+	if(tab < 0x6000 || tab >= 0xa000)
+		return;
+
+	off = s_2557[c4];
+	/* Guest: first byte -> $49 (hi), second -> $48 (lo) */
+	g_ram[0x49] = g_ram[(ushort)(tab + off)];
+	g_ram[0x48] = g_ram[(ushort)(tab + off + 1)];
+	FUN_2772();
+
+	ctl_i = (byte)(c4 >> 2);
+	if(ctl_i > 3)
+		ctl_i = 3;
+	obj[0] = (byte)((obj[0] & 0xcf) | s_2567[ctl_i]);
+}
+
+/*
+ * ai_shot_7e16 - guest t$45 @$7AE9 (walker/station bolt; STAR @$7E16).
+ * Bump; X+=+$1F; $288F(#$C8) floor -- on bounce free; else $2522 face
+ * from +$1F / (+$23 ASR 4) so SPRIMAGE leaves stub $14D8.
  */
 void ai_shot_7e16(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte y23;
+	byte y_fold;
+	int i;
 
 	FUN_2289();
 	FUN_1b02(obj[0x1f]);
@@ -7739,8 +7866,12 @@ void ai_shot_7e16(void)
 		FUN_35f7();
 		return;
 	}
-	/* Guest $2522 palette/mode from +$1F/+$23 — Phase 0 omit */
-	(void)obj[0x23];
+	/* Guest: four CMP#$80/ROR = signed ASR x4 on +$23 */
+	y23 = obj[0x23];
+	y_fold = y23;
+	for(i = 0; i < 4; i++)
+		y_fold = (byte)((char)y_fold >> 1);
+	goz_2522(obj[0x1f], y_fold);
 }
 
 /*
@@ -10112,23 +10243,31 @@ void ai_break_7c71(void)
 }
 
 /*
- * ai_break_7fec - guest t$6F @$7FEC. Bump; if +$1F!=0 free; else laser →
- * FUN_3031 + score $80 + +$1F=1 (freed next tick).
+ * ai_break_7fec - guest t$6F @$7FEC (ZORT destructible cone/tower).
+ * Intact (+$1F==0): bump; laser -> FUN_3031, score $80, +$1F=1, fall into
+ * wreck path same tick (BRA $800E).
+ * Wreck (+$1F!=0): +$1B=$13, FUN_276e($32,$02) -> SPRIMAGE type_rec+$0132
+ * ($8110 cracked tower), keep $1FFF. Do NOT FUN_35f7 -- that deleted the
+ * wreck (gears_t70 keeps t$6F img $8110; pc_t70 had no t$6F left).
+ * Dead $800A JMP $35F7 is unreachable from this AI.
  */
+// FUN_7fec
 void ai_break_7fec(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
 	FUN_2289();
-	if(obj[0x1f] != 0) {
-		FUN_35f7();
-		return;
+	if(obj[0x1f] == 0) {
+		if(FUN_1fff() == 0)
+			return;
+		(void)FUN_3031();
+		FUN_2269(0x80);
+		obj[0x1f] = 1;
+		/* guest BRA $800E -- wreck art this frame */
 	}
-	if(FUN_1fff() == 0)
-		return;
-	(void)FUN_3031();
-	FUN_2269(0x80);
-	obj[0x1f] = 1;
+	obj[0x1b] = 0x13;
+	FUN_276e(0x32, 2);
+	(void)FUN_1fff();
 }
 
 /*

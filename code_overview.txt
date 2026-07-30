@@ -1709,6 +1709,19 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Gear: VSIZ~$0250 +$20~$62 HFLIP; PC: VSIZ $0100 +$20=$00 frozen.
   Wired ai_flame_8bd0: HFLIP every 4f, +$20+=+$21 triangle, $312F
   VSIZ, +$1B=A<<1, $2289.
+2026-07 ZORT t$6F wreck (gears_t70 vs pc_t70):
+  After destroy Gear keeps t$6F img $8110 +$1F=1; PC freed object (no
+  t$6F). Guest $7FEC wreck: +$1B=$13, FUN_276e($32,$02) -> $8110; unreachable
+  $35F7. Same class as t$71. Fixed ai_break_7fec (no free).
+2026-07 BRAN t$36 frog death sparks (gears_frog vs pc_frog):
+  Sequence OK but XY not on body. Guest $3058/$3031 place via $1B59
+  (AABB mid from $11A3 + $9D); PC used $1BAD+(10,-6). Frog ext $00/$4D/
+  $23/$00 => guest center ~+28X/+23Y vs stub -- blasts high/left, amount
+  varies with scatter. Wired FUN_1b59 + FUN_3018 into $3058/$3031.
+2026-07 TREY t$45 walker bolts (gears_t45 vs pc_t45):
+  Gear SPRIMAGE $7C2C textured; PC stuck on template stub $14D8 (purple
+  debug rect). Guest $7AE9 ends in $2522/$256B/$2772 face select from
+  (+$19) table; PC Phase 0 omitted it. Wired goz_2522 into ai_shot_7e16.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
