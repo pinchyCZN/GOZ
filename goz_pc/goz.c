@@ -683,7 +683,7 @@ void ai_near_89(void); /* guest t$89 NEAR giant teeth @$83B8 */
 void ai_near_8a(void); /* guest t$8A NEAR sliding claw @$8669 */
 void ai_near_90(void); /* guest t$90 NEAR jaw body @$8815 */
 void ai_botz_91(void); /* guest t$91 BOTZ probe head @$763C */
-void ai_botz_92(void); /* guest t$92 BOTZ probe body @$7824 */
+void ai_botz_92(void); /* guest t$92 BOTZ probe body @$7824; collides ZEBA t$65 */
 void ai_botz_93(void); /* guest t$93 BOTZ probe arm @$7A86 */
 void ai_final_96(void); /* guest t$96 final twin-brain boss @$7508 */
 void ai_ending_27(void); /* guest t$27 ending ship half @$760A */
@@ -3344,7 +3344,15 @@ void FUN_165f(void)
 		ai_botz_91(); /* t$91 BOTZ probe head */
 		break;
 	case 0x7824:
-		ai_botz_92(); /* t$92 BOTZ probe body */
+		/*
+		 * Overlay collision: BOTZ t$92 probe body @$7824 vs ZEBA t$65
+		 * coil (YARB $7FC6 reloc). Bare case->botz made coils run probe
+		 * AI (float/chase) instead of path+$1FC9 coil. Dispatch by type.
+		 */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x65)
+			ai_coil_7fc6();
+		else
+			ai_botz_92();
 		break;
 	case 0x7A86:
 		ai_botz_93(); /* t$93 BOTZ probe arm */
@@ -3817,7 +3825,7 @@ void FUN_165f(void)
 			else if(type_id == 0x84)
 				ai_fuzz_84();
 			else if(type_id == 0x65)
-				ai_coil_7fc6(); /* YARB coil; AI @$7FC6 */
+				ai_coil_7fc6(); /* YARB @$7FC6 / ZEBA @$7824 */
 			else if(type_id == 0x61)
 				ai_plant_76a8();
 			else if(type_id == 0x62)
@@ -13016,12 +13024,14 @@ void ai_ending_9d(void)
 }
 
 /*
- * ai_coil_7fc6 - guest t$65 @$7FC6 (YARB spinning coil).
- * If $0A: X-2. Path @$0C drives coil open/spin ($6E → +$1F). X-1.
- * +$1F==5 (tight): $1FFF ignored, JMP $2314 contact shove — invulnerable.
+ * ai_coil_7fc6 - guest t$65 coil (YARB @$7FC6 / ZEBA overlay @$7824).
+ * If $0A: X-2. Path @$0C drives coil open/spin ($6E -> +$1F). X-1.
+ * +$1F==5 (tight): $1FFF ignored, JMP $2314 contact shove -- invulnerable.
  * Else (open): optional SFX if $6E==2; fat +$1E bump then restore;
- * JMP $1FC9 #$34 killable.
+ * JMP $1FC9 #$34 killable. ZEBA shares PC $7824 with BOTZ t$92 -- see
+ * FUN_165f case $7824 type dispatch.
  */
+// FUN_7fc6 / ZEBA AI $7824
 void ai_coil_7fc6(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);

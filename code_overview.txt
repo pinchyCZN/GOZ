@@ -1850,6 +1850,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Yellow box was host draw_player_overlays ring when $BE==1, not hitbox.
   Fix: full $71B3 size/pen path; remove $BE debug ring.
 
+2026-07 ZEBA t$65 coil floated like bubbles (fixed):
+  gears_zeba/pc_zeba: t$65 tmpl AI @$7824 (same body as YARB $7FC6).
+  FUN_165f case $7824 was bare -> ai_botz_92 (BOTZ t$92 probe). Coils
+  ran probe chase/Y motion instead of coil path+$1FC9. Not a t$52 alias;
+  bubble-like float was botz mis-dispatch. Fix: case $7824 by type
+  ($65 coil / else botz), same pattern as $7909 / $76A8 overlays.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
