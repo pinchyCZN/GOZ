@@ -1834,6 +1834,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Fix: FUN_3026 ($35F6=4, FUN_3420(7), +$20=2, $1B59, $3018; no SFX) +
   call from goz_player_bump_2294. Floor AI $2294 x3 => up to 3 sparks.
 
+2026-07 in-game score HUD missing (fixed):
+  gears_base_points_65 vs pc_base_points: FUN_1265 had bound glyphs on
+  both ($14F2 chain; Gear showed 65, PC 257). Draw walker broke on
+  b<$4450 so never soft-blitted play-list tail @$14F2..$1573. Also
+  FUN_12a7 wrote blank IMG from .bss DAT_14e6/14f1 (0) instead of
+  g_ram[$14E6/$14F1]=$14D8. Fix: follow/paint score SCBs; 12a7 from
+  g_ram; soft-Suzy palette offset follows reload depth (depth0 @+11).
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

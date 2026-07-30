@@ -76,6 +76,19 @@ const char *g_boot_dump = NULL;
 #define GOZ_POOL_BASE  0x4450
 #define GOZ_OBJ_SIZE   0x27
 #define GOZ_POOL_END   0x62C8
+/* Score digit SCB chain (play-list tail; type/SPRCOLL $FF; FUN_12cb). */
+#define GOZ_SCORE_SCB_LO  0x14F2
+#define GOZ_SCORE_SCB_HI  0x1573
+
+static int goz_scb_in_pool(ushort b)
+{
+	return b >= GOZ_POOL_BASE && b < GOZ_POOL_END;
+}
+
+static int goz_scb_is_score(ushort b)
+{
+	return b >= GOZ_SCORE_SCB_LO && b <= GOZ_SCORE_SCB_HI;
+}
 
 /* Lynx framebuffer size; window scaled up so 2-digit type IDs stay readable. */
 #define LYNX_W 160
@@ -526,7 +539,7 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 	unsigned hsizoff = 0x007fu; /* Suzy init $FC28 */
 	unsigned vsizoff = 0x007fu; /* Suzy init $FC2A */
 
-	if(!g_renderer || scb < GOZ_POOL_BASE || scb >= GOZ_POOL_END)
+	if(!g_renderer || (!goz_scb_in_pool(scb) && !goz_scb_is_score(scb)))
 		return 0;
 
 	sprctl0 = g_ram[scb];
@@ -558,8 +571,16 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 	for(i = 0; i < 16; i++)
 		pen_map[i] = (byte)i;
 	if(reload_palette) {
+		/* Palette follows VPOS; size/stretch/tilt words shift it. */
+		ushort pal = (ushort)(scb + 11);
+		if(reload_depth >= 1)
+			pal = (ushort)(pal + 4);
+		if(reload_depth >= 2)
+			pal = (ushort)(pal + 2);
+		if(reload_depth >= 3)
+			pal = (ushort)(pal + 2);
 		for(i = 0; i < 8; i++) {
-			byte pb = g_ram[(ushort)(scb + 0x0f + i)];
+			byte pb = g_ram[(ushort)(pal + i)];
 			pen_map[i * 2] = (byte)((pb >> 4) & 0x0f);
 			pen_map[i * 2 + 1] = (byte)(pb & 0x0f);
 		}
@@ -765,7 +786,9 @@ static void draw_player_overlays(int sx, int sy);
  * Draw pool in Suzy painters order (SCBNEXT from $4450): earlier = behind.
  * Includes player t$01 mid-list so dock bg (e.g. t$49 huge HV) stays under
  * the ship. t$03 exhaust volume is never drawn (SKIP / collision only).
- * P/O select soft-Suzy vs debug rect for player / others.
+ * Play-list continues into score digit SCBs @$14F2..$1573 (SPRCOLL $FF);
+ * those are outside the pool -- still soft-blit. P/O select soft-Suzy vs
+ * debug rect for player / others.
  */
 static void draw_live_object_rects(void)
 {
@@ -786,7 +809,21 @@ static void draw_live_object_rects(void)
 		return;
 	b = GOZ_POOL_BASE;
 	for(guard = 0; guard < 256; guard++) {
-		if(b < GOZ_POOL_BASE || b >= GOZ_POOL_END)
+		/* Score chain: type/SPRCOLL $FF is a glyph, not list end. */
+		if(goz_scb_is_score(b)) {
+			if((g_ram[(ushort)(b + 1)] & 4) != 0)
+				goto next;
+			x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
+			y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
+			guest_xy_to_fb(x, y, &sx, &sy);
+			if(sx < -160 || sx >= LYNX_W + 160 ||
+				sy < -160 || sy >= LYNX_H + 160)
+				goto next;
+			if(g_draw_live_sprites)
+				(void)soft_suzy_blit_scb(b, sx, sy);
+			goto next;
+		}
+		if(!goz_scb_in_pool(b))
 			break;
 		if(g_ram[(ushort)(b + 4)] == 0xff)
 			break;

@@ -3046,8 +3046,9 @@ void FUN_129d(byte param_1)
 void FUN_12a7(void)
 
 {
-	g_ram[(ushort)(DAT_0039 + 5)] = DAT_14e6;
-	g_ram[(ushort)(DAT_0039 + 6)] = DAT_14f1;
+	/* Blank glyph = digit table index 10 @$14E6/$14F1 (in g_ram, not .bss). */
+	g_ram[(ushort)(DAT_0039 + 5)] = g_ram[0x14e6];
+	g_ram[(ushort)(DAT_0039 + 6)] = g_ram[0x14f1];
 	DAT_0039 = (ushort)(g_ram[(ushort)(DAT_0039 + 3)] |
 	                    ((ushort)g_ram[(ushort)(DAT_0039 + 4)] << 8));
 	return;
