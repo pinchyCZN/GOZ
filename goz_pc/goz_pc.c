@@ -521,7 +521,7 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 		return 0; /* SPRCTL1 SKIP */
 
 	img = (ushort)(g_ram[(ushort)(scb + 5)] | (g_ram[(ushort)(scb + 6)] << 8));
-	if(img == 0 || img == 0x14d8)
+	if(img == 0)
 		return 0; /* blank stub */
 
 	bpp = ((sprctl0 >> 6) & 3) + 1;
@@ -1300,7 +1300,9 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	const char *dump = "b:\\dump_electric_dock_raze.bin";
+	//const char *dump = "b:\\dump_electric_dock_raze.bin";
+	const char *dump = "b:\\dump_bran.bin";
+	//const char *dump = "n:\\DEV\\GOZ\\dump_zort.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_final_boss.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_ending.bin";
