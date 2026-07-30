@@ -712,7 +712,7 @@ void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
 void ai_emitter_7ad8(void); /* guest t$1F SEBB beam emitter @$7AD8 */
 byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
-void ai_queue_1750(void); /* guest t$11 via $7BC5 JMP $1750 */
+void ai_queue_1750(void); /* guest $1750 scroll-cancel; t$11 / t$15 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
 void ai_electric_81d1(void); /* guest t$47 dock electric pad AI $81D1 */
 void ai_park_753c(void); /* guest t$4A dock land surrogate AI $753C */
@@ -3363,7 +3363,9 @@ void FUN_165f(void)
 	case 0x7BC5:
 	case 0x1750:
 	case 0x87C2:
-		ai_queue_1750(); /* t$11 queue ship — JMP $1750 (STAR @$87C2) */
+	case 0x7E54: /* BROT t$15 BG strip -- JMP $1750 */
+	case 0x93C3: /* t$11 alt template -- JMP $1750 */
+		ai_queue_1750(); /* scroll-cancel; t$11 queue / t$15 BG */
 		break;
 	case 0x7A77:
 		ai_gate_7a77(); /* t$7C portal gate — FUN_1c55(1,3) */
@@ -3596,14 +3598,14 @@ void FUN_165f(void)
 	default:
 		/*
 		 * Cart-relocated / unmapped AI PCs: dispatch by GoObj type (+$02).
-		 * t$11 template AI is $7BC5 (JMP $1750); if the type-table word is
-		 * wrong/unrelocated (PC logs have shown $7F5C), still run the guest
-		 * crawl so queue ships are not frozen scenery.
+		 * t$11 / t$15 templates JMP $1750 ($7BC5/$7E54/$87C2/$93C3); if the
+		 * type-table word is wrong/unrelocated (PC logs have shown $7F5C),
+		 * still run scroll-cancel so queue/BG strips are not full-speed drift.
 		 */
 		{
 			byte type_id = g_ram[(ushort)(DAT_003d + 2)];
 
-			if(type_id == 0x11)
+			if(type_id == 0x11 || type_id == 0x15)
 				ai_queue_1750();
 			else if(type_id == 0x47)
 				ai_electric_81d1();
@@ -9715,10 +9717,10 @@ void ai_dock_hud_7fb2(void)
 }
 
 /*
- * ai_queue_1750 - guest @$1750 (t$11 AI via template $7BC5 JMP).
+ * ai_queue_1750 - guest @$1750 (t$11 via $7BC5/$87C2/$93C3; t$15 via $7E54).
  *   if $62!=0 or ($0A&4) or ($0382&1): RTS
- *   else LDA #1 / JMP $1B02  — cancel half of the listwalk X-1 scroll
- *   so queue ships crawl at ~1px/2 frames (notes: dx=-1 idle crawl).
+ *   else LDA #1 / JMP $1B02  -- cancel half of the listwalk X-1 scroll
+ *   so queue/BG strips crawl at ~1px/2 frames (notes: dx=-1 idle crawl).
  */
 void ai_queue_1750(void)
 {

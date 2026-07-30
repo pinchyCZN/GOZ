@@ -1732,6 +1732,16 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   spawner Y-drifted. Fix: FUN_261f freezes VPOS for +$1F==$29 and snaps
   cursor/Y if +$1A>=8; path op $269A (case 0x08) no longer stubbed.
 
+2026-07 BROT t$15 BG strips missing (fixed):
+  gears_brot vs pc_brot: Gear 12x t$15 at X ~every $50; PC 10x with a
+  mid-column hole (phase+7 expects $7C/$7D missing). Same IMG $7E57.
+  Cause: type AI $7E54 is JMP $1750 but FUN_165f lacked case $7E54 and
+  type-$15 fallback -- listwalk X-1 with no cancel, columns drift off.
+  Fix: case $7E54/$93C3 + type_id $15 -> ai_queue_1750 (same as t$11).
+  Not every BG needs a unique handler; guest always JMP ($2D), but many
+  types share stubs ($1750 scroll-cancel, RTS). Unmapped PC AI = silent
+  no-op while scroll still applies -- wire aliases as dumps show them.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
