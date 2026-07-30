@@ -1185,23 +1185,11 @@ static void draw_live_object_rects(void)
 }
 
 /*
- * Shield / fire / energy debug HUD for the player (not Suzy art).
+ * Player debug HUD (not Suzy art). Shield bubble is t$04 soft-Suzy
+ * (HSIZ pulse) -- do not draw a host ring when $BE==1.
  */
 static void draw_player_overlays(int sx, int sy)
 {
-	/* Debug: shield ring when $BE==1. */
-	if(DAT_00be != 0) {
-		SDL_Rect ring;
-		ring.x = sx - 10;
-		ring.y = sy - 8;
-		ring.w = 20;
-		ring.h = 16;
-		SDL_SetRenderDrawColor(g_renderer, 255, 255, 120, 255);
-		SDL_RenderDrawRect(g_renderer, &ring);
-		ring.x += 1; ring.y += 1; ring.w -= 2; ring.h -= 2;
-		SDL_RenderDrawRect(g_renderer, &ring);
-	}
-
 	/* Debug: white = fire-arm $11 (bomb tap). Laser = live t$02/$06. */
 	if(DAT_0011 != 0) {
 		SDL_Rect bolt;

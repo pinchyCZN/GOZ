@@ -13485,18 +13485,27 @@ byte FUN_21aa(void)
 }
 
 /*
- * part_shield_recharge_719a - guest $719A on current part ($3D):
- * +2 $AE toward $F0, $93=$10, STZ $BE, flags1 |= 4.
+ * part_shield_skip_71a4 - guest $71A4: $93=$10, STZ $BE, CTL1 |= SKIP.
+ * Entered from $719A after AE+2, or from active path when $67!=0.
  */
-static void part_shield_recharge_719a(void)
+static void part_shield_skip_71a4(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
-	if(DAT_00ae < 0xF0)
-		DAT_00ae = (byte)(DAT_00ae + 2);
 	DAT_0093 = 0x10;
 	DAT_00be = 0;
 	obj[1] = (byte)(obj[1] | 4);
+}
+
+/*
+ * part_shield_recharge_719a - guest $719A on current part ($3D):
+ * +2 $AE toward $F0, then $71A4.
+ */
+static void part_shield_recharge_719a(void)
+{
+	if(DAT_00ae < 0xF0)
+		DAT_00ae = (byte)(DAT_00ae + 2);
+	part_shield_skip_71a4();
 }
 
 /*
@@ -13525,15 +13534,20 @@ void ai_part_6f3d(void)
 }
 
 /*
- * ai_shield_71b3 - guest t$04 part AI @$71B3 (shield ZP + part flags1).
- * Abort/recharge if $62|$13|($3F)+$1F|$67; A-only ($68==2) drains $AE.
- * Size pulse / JSR $2F84 / $1C37 still open.
+ * ai_shield_71b3 - guest t$04 part AI @$71B3.
+ * Single sprite IMG $724C; "grow/envelope" is HSIZ/VSIZ lo pulse from
+ * $21EA[$93] while recharge timer $93 counts $10->0, then $FF steady.
+ * FUN_1c37(1,5) pen churn every active tick. A-only ($68==2) drains $AE;
+ * edge ($B4==2) also -$14. Abort -> $719A. $67!=0 after size -> $71A4.
  */
+// FUN_71b3
 void ai_shield_71b3(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte *via_3f;
-	byte ab;
+	byte size;
+	byte diff;
+	byte mask;
 
 	DAT_0065 = (char)(DAT_0065 + 1);
 	via_3f = GUEST_PTR(CONCAT11(DAT_0040, DAT_003f));
@@ -13542,12 +13556,13 @@ void ai_shield_71b3(void)
 		part_shield_recharge_719a();
 		return;
 	}
-	ab = (byte)(DAT_0068 & 3);
-	if(ab != 2) {
+	/* Guest runs pen churn before the A-only gate. */
+	FUN_1c37(1, 5);
+	if((DAT_0068 & 3) != 2) {
 		part_shield_recharge_719a();
 		return;
 	}
-	/* A-only @$71D0 */
+	/* A-only @$71D0 — $B4==2 is A-edge (extra -$14). */
 	if(((byte)DAT_00b4 & 3) == 2) {
 		if(DAT_00ae < 0x14) {
 			DAT_00ae = 0;
@@ -13567,7 +13582,39 @@ void ai_shield_71b3(void)
 		else
 			DAT_0093 = 0;
 	}
-	/* Active: clear flags1 bit2; $BE=1; guest JSR $2F84 (shield AABB). */
+
+	/*
+	 * Size @$71F9: if AE>$2C -> grow via $21EA[$93] while $93!=0, else
+	 * $FF + optional SFX #$08; if AE<=$2C index $21EA[$2C-AE] (or $93).
+	 */
+	if(DAT_00ae > 0x2c) {
+		if((byte)DAT_0093 != 0) {
+			DAT_00ae = (byte)(DAT_00ae + 1);
+			size = g_ram[(ushort)(0x21ea + (byte)DAT_0093)];
+		} else {
+			mask = (DAT_0063 != 0) ? (byte)7 : (byte)3;
+			if(DAT_00ae < 0x64)
+				mask = (byte)((mask << 1) | 1);
+			if(((byte)DAT_0008 & mask) == 0)
+				FUN_1cad(8);
+			size = 0xff;
+		}
+	} else {
+		diff = (byte)(0x2c - DAT_00ae);
+		if(diff < (byte)DAT_0093) {
+			DAT_00ae = (byte)(DAT_00ae + 1);
+			size = g_ram[(ushort)(0x21ea + (byte)DAT_0093)];
+		} else {
+			size = g_ram[(ushort)(0x21ea + diff)];
+		}
+	}
+	obj[0x0b] = size;
+	obj[0x0d] = size;
+
+	if(DAT_0067 != 0) {
+		part_shield_skip_71a4();
+		return;
+	}
 	obj[1] = (byte)(obj[1] & 0xFB);
 	DAT_00be = 1;
 	(void)FUN_2f84();

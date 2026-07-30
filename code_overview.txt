@@ -1842,6 +1842,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   g_ram[$14E6/$14F1]=$14D8. Fix: follow/paint score SCBs; 12a7 from
   g_ram; soft-Suzy palette offset follows reload depth (depth0 @+11).
 
+2026-07 shield grow anim + yellow debug box (fixed):
+  gears_shield/pc_shield: t$04 IMG $724C (one sprite, not multi-frame).
+  Guest $71B3: FUN_1c37(1,5) pens; HSIZ/VSIZ lo from $21EA[$93] while
+  $93 counts $10->0 after recharge (grow), then $FF; SFX #$08 flicker.
+  PC AI cleared SKIP/$BE/$2F84 but skipped size+$1C37 -- looked static.
+  Yellow box was host draw_player_overlays ring when $BE==1, not hitbox.
+  Fix: full $71B3 size/pen path; remove $BE debug ring.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
