@@ -10007,21 +10007,62 @@ void ai_bar_7c92(void)
 }
 
 /*
- * ai_scenery_7b72 - guest t$6B @$7B72. Optional flicker; FUN_27E2 (open);
- * JMP $1750 scroll-cancel. Not laser-breakable (breakables are $6C/$6F/$71).
+ * FUN_27e2 - guest $27E2. One-shot scale latch from +$1F.
+ *
+ * If +$1F==0: RTS. Else: X=+$1F; clear +$1F; write X into HSIZ/VSIZ hi
+ * (+$0C/+0E) so scale N -> SPRHSIZ/VSIZ = $N00; snapshot +$1B..+$1E into
+ * $ED..$F0; then add that base box onto +$1B..+$1E (N-1) times (expand
+ * collision with the visual scale). ZORT t$6B spawns with +$1F=2 ->
+ * HV=$0200 and doubled hitbox; without this, +$1F stays live and the
+ * flicker branch in $7B72 HFLIP-jitters every frame.
  */
+// FUN_27e2
+static void FUN_27e2(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+	byte i;
+	byte base[4];
+
+	n = obj[0x1f];
+	if(n == 0)
+		return;
+	obj[0x1f] = 0;
+	obj[0x0c] = n; /* HSIZ hi */
+	obj[0x0e] = n; /* VSIZ hi */
+
+	for(i = 0; i < 4; i++) {
+		base[i] = obj[(byte)(0x1b + i)];
+		g_ram[(ushort)(0xed + i)] = base[i];
+	}
+
+	while(n > 1) {
+		n = (byte)(n - 1);
+		for(i = 0; i < 4; i++)
+			obj[(byte)(0x1b + i)] =
+				(byte)(obj[(byte)(0x1b + i)] + base[i]);
+	}
+}
+
+/*
+ * ai_scenery_7b72 - guest t$6B @$7B72 (ZORT green tower).
+ * If +$1F!=0: random HFLIP via FUN_1fa0 (one frame before scale latch).
+ * FUN_27E2 latches scale from +$1F; JMP $1750 scroll-cancel like t$11.
+ */
+// FUN_7b72
 void ai_scenery_7b72(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
 	if(obj[0x1f] != 0)
 		obj[0] = (byte)(obj[0] ^ (byte)((FUN_1fa0() << 1) & 0x20));
+	FUN_27e2();
 	ai_queue_1750();
 }
 
 /*
  * ai_break_7c71 - guest t$6C @$7C71. If +$20!=0: JMP $1FE9 (wreck solid).
- * Else FUN_27E2 (open) + laser: score $37, FUN_3031, +$20=1, FUN_276e wreck.
+ * Else FUN_27E2 + laser: score $37, FUN_3031, +$20=1, FUN_276e wreck.
  */
 void ai_break_7c71(void)
 {
@@ -10031,6 +10072,7 @@ void ai_break_7c71(void)
 		FUN_1fe9();
 		return;
 	}
+	FUN_27e2();
 	if(FUN_1fff() == 0)
 		return;
 	FUN_2269(0x37);

@@ -1681,6 +1681,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   via $F6=$3F + $21E2/$21E0 (1b1d/1b19), FUN_1b02(-5) undo. PC only
   did +5 -- child t$09 walked right ($4F->$77 as $13 counted down) and
   ship froze ($13 skips FUN_2dc1). Fixed goz_portal_enter_from_sign.
+2026-07 ZORT t$6B building flicker (gears_zort vs pc_zort):
+  Guest $7B72: if +$1F!=0 random HFLIP, then FUN_27E2 (clear +$1F, set
+  HSIZ/VSIZ hi from +$1F so $02->$0200, expand +$1B hitbox), JMP $1750.
+  PC skipped $27E2 -- +$1F stayed 2 so HFLIP jittered every frame and
+  HV stayed $0100. Wired FUN_27e2 into $7B72 and $7C71.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
