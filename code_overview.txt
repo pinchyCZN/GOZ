@@ -1760,6 +1760,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   g_boot_dump (goz_pc.c) holds main/argv dump path. R -> goz_load_dump +
   goz_host_clear_dock_fsms (host exit/land FSMs not in RAM image).
 
+2026-07 PC R reload keeps last dock stage select:
+  s_dock_stage_override (-1 until first successful goz_dock_set_stage from
+  +/-). R: load dump, clear FSMs, goz_dock_reapply_stage_override -- if
+  override set, poke that idx again; if never selected, dump stage stands.
+
 2026-07 NERB t$16 BG striped (fixed):
   pc_nerb: 22x t$16 IMG $82AD; type AI $82AA JMP $1750 unmapped (same
   class as BROT t$15 / TERA t$19). Fix: case $82AA + type_id $16 ->
@@ -1768,6 +1773,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 ROXX t$13 BG striped (fixed):
   pc_roxx: 10x t$13 IMG $7BA0; AI $7B9D JMP $1750. Fix: case $7B9D +
   type_id $13 -> ai_queue_1750.
+
+2026-07 YARB t$14 BG + t$64 seafloor:
+  pc_yarb: t$14 AI $8E06 JMP $1750 (also t$12 $8DF3 in table) ->
+  ai_queue_1750. t$64 rocky floor AI $7E84 JMP $2311 (NOT $1750):
+  $1FFF + $2349 then SFX#0 + $217C x2 shove. Positions already staggered
+  (Y $165/$167/$168, uneven X); CTL0 all $85. Green debug outline for
+  t$64 so stagger readable with O=rect / H filter. No Gear dump needed.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

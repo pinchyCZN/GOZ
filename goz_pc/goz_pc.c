@@ -52,6 +52,7 @@ void goz_godmode_toggle(void);
 /* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
 int goz_dock_stage_step(int dir);
 void goz_host_clear_dock_fsms(void);
+void goz_dock_reapply_stage_override(void);
 
 /*
  * Boot dump path for R-reload. Edit the default in main() the same way as
@@ -897,6 +898,11 @@ static void draw_live_object_rects(void)
 			outline_only = 1;
 			dim_label = 1;
 			break;
+		case 0x64: /* YARB rocky seafloor -- staggered Y */
+			cr = 40; cg = 200; cb = 90;
+			/* Outline so 1-2px Y stagger is visible when soft-Suzy is off. */
+			outline_only = (g_draw_filter != 2);
+			break;
 		case 0x37: /* STAR floating city */
 			cr = 160; cg = 160; cb = 180; break;
 		case 0x41: /* STAR tentacle eye / arm */
@@ -1059,7 +1065,12 @@ static void draw_live_object_rects(void)
 			cr = 160; cg = 160; cb = 180; break;
 		case 0x94: /* TRYX metal bar / later vertical crusher */
 			cr = 180; cg = 180; cb = 200; break;
-		case 0x12: /* BOXX (and peers) tall BG tile strip */
+		case 0x12: /* tall/scroll BG strips (BOXX/YARB/ROXX/...) */
+		case 0x13:
+		case 0x14:
+		case 0x15:
+		case 0x16:
+		case 0x19:
 			cr = 90; cg = 90; cb = 110;
 			outline_only = 1;
 			dim_label = 1;
@@ -1253,6 +1264,8 @@ void main_loop(void)
 							g_boot_dump);
 					} else {
 						goz_host_clear_dock_fsms();
+						/* Re-poke last +/- stage if user ever selected one. */
+						goz_dock_reapply_stage_override();
 						fprintf(stderr, "goz: reloaded %s\n", g_boot_dump);
 					}
 				}
