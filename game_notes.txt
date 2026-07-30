@@ -9,9 +9,20 @@ Godmode PC:   goz_pc G key / goz_godmode_* — FUN_2349 always returns miss.
 Dock stage:   numpad +/- (or =/-) while docked — goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
-Reload dump:  R — goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
+Boot:         default cold boot (goz_cold_boot -> menu attract). Pass a
+              64KB dump path as argv[1] to jump mid-run; "-" / "cold" forces
+              cold. R reloads g_boot_dump, or re-cold-boots if none.
+Resident:     cold boot is NOT empty RAM. Guest $0400 only clears pages
+              $00/$200/$300; cart loader already left code/data (FUN_33d8
+              seed @$33D0 ends $FF, template @$35CA, tables). PC loads
+              dump_base.bin as that resident image, then FUN_0765+menu.
+              Mid-run argv dump = continue; resident+menu = cold session.
+Reload dump:  R -- goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
               + goz_dock_reapply_stage_override (last +/- stage if any;
               else leave dump stage). g_boot_dump from main()/argv[1].
+Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
+              A/B leave menu; Tab/V = Option (password); any button skips
+              portal/brain intros.
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
 PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)

@@ -58,6 +58,20 @@ int goz_dock_stage_step(int dir); /* +1 / -1; returns new idx or -1 */
 void goz_host_clear_dock_fsms(void);
 /* After R reload: re-poke last +/- stage if user ever selected one. */
 void goz_dock_reapply_stage_override(void);
+/*
+ * Cold boot / attract (SDL-safe unroll of FUN_0400 + FUN_0dc2 + FUN_0c4b).
+ * Dump load skips attract and jumps straight into gameplay.
+ *
+ * Cold boot is NOT empty RAM: guest $0400 runs after the cart loader left
+ * resident code/data in RAM (FUN_33d8 stream @$33D0, templates @$35CA, ...).
+ * PC uses a 64KB resident snapshot (default dump_base) as that stand-in,
+ * then FUN_0765 + menu attract to reset session -- not a mid-run continue.
+ */
+int goz_cold_boot(void);
+void goz_host_frame(void); /* attract tick or main_loop_frame */
+int goz_attract_active(void);
+/* Optional override for cart-resident RAM image path (NULL = default). */
+void goz_set_resident_dump(const char *path);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -547,6 +561,27 @@ static byte s_dock_land_arm = 0;
 /* Host dock level-select memory for R reload. -1 = never used +/-;
  * else last idx from goz_dock_set_stage. Not taken from dump $87. */
 static int s_dock_stage_override = -1;
+/*
+ * Host attract FSM -- guest title/menu/intro nest FUN_0f9d/FUN_0fae and
+ * soft-lock under SDL (no Present / apply_sdl_joystick). Unroll across
+ * goz_host_frame ticks. OFF = normal main_loop_frame gameplay.
+ */
+#define GOZ_ATTRACT_OFF         0
+#define GOZ_ATTRACT_TITLE       1 /* FUN_0dc2 $2F=2 */
+#define GOZ_ATTRACT_MENU        2 /* FUN_0c4b menu wait $2F=4 */
+#define GOZ_ATTRACT_PW_DELAY    3 /* Option held: guest 5x FUN_0fae */
+#define GOZ_ATTRACT_PASSWORD    4 /* FUN_1064 frame step */
+#define GOZ_ATTRACT_JOY_REL     5 /* wait fcb0 clear after A/B */
+#define GOZ_ATTRACT_PORTAL      6 /* $2F=1 wait (~78) / any button */
+#define GOZ_ATTRACT_BRAIN       7 /* $2F=38 wait (~150) / any button */
+#define GOZ_ATTRACT_DOCK_FINISH 8 /* LAB_0cde compressed then load field */
+static byte s_attract_phase = GOZ_ATTRACT_OFF;
+static byte s_attract_timer = 0;
+static byte s_attract_saved_2f = 4;
+static byte s_attract_ab = 0; /* fcb0&3 at menu leave (B=>$63=1) */
+static void goz_host_attract_enter_menu(void);
+static void goz_host_attract_enter_title(void);
+static void goz_host_attract_tick(void);
 void FUN_0d79(void);
 void FUN_0dc2(void);
 void FUN_0de7(void);
@@ -1983,6 +2018,527 @@ byte FUN_0bdb(byte param_1, undefined1 param_2)
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
+ * Host attract / cold boot (SDL-safe).
+ *
+ * Guest $0400: hw init -> FUN_0765 -> FUN_0c4b (menu) -> load_stage -> play.
+ * Guest game-over: FUN_0dc2 title ($2F=2, timed) -> FUN_0765 -> FUN_0c4b.
+ * Nested FUN_0fae/FUN_0f9d/FUN_1064 soft-lock under SDL -- phases below.
+ * Dump load leaves attract OFF (jump into mid-run state).
+ */
+
+int goz_attract_active(void)
+{
+	return s_attract_phase != GOZ_ATTRACT_OFF;
+}
+
+static void goz_host_attract_enter_menu(void)
+{
+	DAT_0083 = 1;
+	DAT_00ad = 2;
+	g_ram[0x83] = 1;
+	g_ram[0xad] = 2;
+	DAT_002f = 3;
+	g_ram[0x2f] = 3;
+	load_stage();
+	DAT_0063 = (byte)(DAT_0063 + 1);
+	g_ram[0x63] = DAT_0063;
+	DAT_002f = 4;
+	g_ram[0x2f] = 4;
+	FUN_2326();
+	DAT_0074 = 0xb;
+	DAT_0075 = 0xb;
+	DAT_0076 = 0xb;
+	DAT_0077 = 0xb;
+	g_ram[0x74] = 0xb;
+	g_ram[0x75] = 0xb;
+	g_ram[0x76] = 0xb;
+	g_ram[0x77] = 0xb;
+	s_attract_phase = GOZ_ATTRACT_MENU;
+	s_attract_timer = 0;
+}
+
+static void goz_host_attract_enter_title(void)
+{
+	goz_host_clear_dock_fsms();
+	FUN_07bb();
+	DAT_002f = 2;
+	g_ram[0x2f] = 2;
+	DAT_00e5 = (char)(DAT_00e5 + 1);
+	g_ram[0xe5] = (byte)DAT_00e5;
+	load_stage();
+	FUN_2326();
+	/* Guest: 256*3 FUN_0f9d then menu. PC: that timer OR any button. */
+	s_attract_timer = 0; /* counts frames; 0xFF*3 guest ~= 768 */
+	s_attract_phase = GOZ_ATTRACT_TITLE;
+}
+
+/*
+ * LAB_0cde..end of FUN_0c4b, compressed for SDL: keep dock/ship setup,
+ * skip nested FUN_0f9d / FUN_0f92 / FUN_0f94 / FUN_0954 waits (same class
+ * as goz_host_finish_dock_exit_wait). Then load_stage($87) into field.
+ */
+static void goz_host_0c4b_finish_to_field(byte saved_2f, byte ab_is_b)
+{
+	DAT_0063 = ab_is_b ? 1 : 0;
+	g_ram[0x63] = DAT_0063;
+	DAT_008c = 1;
+	g_ram[0x8c] = 1;
+	DAT_002f = saved_2f;
+	g_ram[0x2f] = saved_2f;
+	FUN_0d79();
+	FUN_2ff4();
+	FUN_23ba(0x46);
+	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 9)] = 0xfc;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 9)] = 0xc0;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 7)] = 0x41;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 0x1f)] = 1;
+	DAT_0015 = 1;
+	DAT_001b = 1;
+	g_ram[0x15] = 1;
+	g_ram[0x1b] = 1;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 5)] = 0x4d;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 6)] = 0x29;
+	FUN_1cad(9);
+	/* Skip elev FUN_0f9d wait on $17 */
+	FUN_2ff4();
+	FUN_23ba(0x48);
+	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 7)] = 0x27;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 9)] =
+		g_ram[(ushort)(DAT_0063 + 0xd68)];
+	DAT_001a = (char)g_ram[(ushort)(DAT_0063 + 0xd6a)];
+	DAT_0019 = 1;
+	g_ram[0x1a] = (byte)DAT_001a;
+	g_ram[0x19] = 1;
+	/* Skip pilot FUN_0f9d wait on $1A */
+	if(DAT_0063 == 0) {
+		DAT_009a = 0;
+		g_ram[0x9a] = 0;
+		_DAT_00f6 = _DAT_003f;
+		DAT_00f6 = DAT_003f;
+		DAT_00f7 = (char)DAT_0040;
+		g_ram[0xf6] = DAT_00f6;
+		g_ram[0xf7] = (byte)DAT_00f7;
+		FUN_23a1();
+		FUN_23b6(1);
+		_DAT_003f = _DAT_00f6;
+		DAT_003f = DAT_00f6;
+		DAT_0040 = (byte)DAT_00f7;
+		g_ram[0x3f] = DAT_003f;
+		g_ram[0x40] = DAT_0040;
+		DAT_001c = (char)(DAT_001c + 1);
+		g_ram[0x1c] = (byte)DAT_001c;
+		FUN_0d6c();
+	} else {
+		DAT_001c = (char)(DAT_001c + 1);
+		g_ram[0x1c] = (byte)DAT_001c;
+	}
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 9)] =
+		(byte)(g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 9)] - 3);
+	DAT_0067 = 0;
+	g_ram[0x67] = 0;
+	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 0x1f)] = 0;
+	DAT_001b = 0;
+	DAT_0085 = 0;
+	g_ram[0x1b] = 0;
+	g_ram[0x85] = 0;
+	goz_host_finish_dock_exit_wait();
+	FUN_1cad(0xb);
+	DAT_0013 = 1;
+	g_ram[0x13] = 1;
+	DAT_002f = DAT_0087;
+	DAT_0084 = (char)DAT_0087;
+	DAT_001b = 0;
+	DAT_0062 = 0;
+	g_ram[0x2f] = DAT_002f;
+	g_ram[0x84] = (byte)DAT_0084;
+	g_ram[0x1b] = 0;
+	g_ram[0x62] = 0;
+	load_stage();
+	s_attract_phase = GOZ_ATTRACT_OFF;
+	s_attract_timer = 0;
+}
+
+/* One FUN_1064-style step; returns 1 if back to menu. */
+static int goz_host_password_step(void)
+{
+	byte edge;
+	char cVar1;
+	char trial;
+
+	FUN_0fae();
+	edge = FUN_1156();
+	if((edge & 0x20) == 0) {
+		FUN_1058();
+		DAT_0086 = (char)(DAT_0086 - 1);
+		if(DAT_0086 < 0)
+			DAT_0086 = 0;
+		g_ram[0x86] = (byte)DAT_0086;
+		return 0;
+	}
+	if((edge & 0x10) == 0) {
+		FUN_1058();
+		if(DAT_0086 != 3)
+			DAT_0086 = (char)(DAT_0086 + 1);
+		g_ram[0x86] = (byte)DAT_0086;
+		return 0;
+	}
+	if((edge & 0x40) == 0) {
+		FUN_1cad(4);
+		cVar1 = (char)(g_ram[(ushort)(byte)(DAT_0086 + 0x74)] + 1);
+		if(cVar1 == 11)
+			cVar1 = 0;
+		g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = (byte)cVar1;
+		return 0;
+	}
+	if((edge & 0x80) == 0) {
+		FUN_1cad(4);
+		cVar1 = (char)(g_ram[(ushort)(byte)(DAT_0086 + 0x74)] - 1);
+		if(cVar1 < 0)
+			cVar1 = 10;
+		g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = (byte)cVar1;
+		return 0;
+	}
+	if((DAT_fcb0 & 0xc0) == 0)
+		DAT_005d = 10;
+	if(DAT_005d == 0) {
+		if((DAT_fcb0 & 0x80) != 0) {
+			FUN_1cad(4);
+			cVar1 = (char)(g_ram[(ushort)(byte)(DAT_0086 + 0x74)] - 1);
+			if(cVar1 < 0)
+				cVar1 = 10;
+			g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = (byte)cVar1;
+			return 0;
+		}
+		if((DAT_fcb0 & 0x40) != 0) {
+			FUN_1cad(4);
+			cVar1 = (char)(g_ram[(ushort)(byte)(DAT_0086 + 0x74)] + 1);
+			if(cVar1 == 11)
+				cVar1 = 0;
+			g_ram[(ushort)(byte)(DAT_0086 + 0x74)] = (byte)cVar1;
+			return 0;
+		}
+	} else {
+		DAT_005d = (char)(DAT_005d - 1);
+	}
+	if((DAT_fcb0 & 3) == 0)
+		return 0;
+	/* A/B: trial passwords 58..1 (guest FUN_1064). */
+	trial = 58;
+	do {
+		FUN_103c(trial);
+		cVar1 = 3;
+		while(g_ram[(ushort)(byte)(cVar1 + 0x74)] ==
+			g_ram[(ushort)(byte)(cVar1 + 0x78)]) {
+			cVar1 = (char)(cVar1 - 1);
+			if(cVar1 < 0) {
+				DAT_002f = (byte)trial;
+				DAT_0087 = (byte)trial;
+				DAT_0084 = trial;
+				DAT_0080 = (byte)trial;
+				g_ram[0x2f] = DAT_002f;
+				g_ram[0x87] = DAT_0087;
+				g_ram[0x84] = (byte)DAT_0084;
+				g_ram[0x80] = DAT_0080;
+				cVar1 = 3;
+				do {
+					g_ram[(ushort)(byte)(cVar1 + 0x7c)] =
+						g_ram[(ushort)(byte)(cVar1 + 0x74)];
+					cVar1 = (char)(cVar1 - 1);
+				} while(cVar1 >= 0);
+				DAT_00af = 0;
+				g_ram[0xaf] = 0;
+				return 1; /* HIT -> menu */
+			}
+		}
+		trial = (char)(trial - 1);
+	} while(trial != 0);
+	FUN_1cad(5);
+	cVar1 = 3;
+	do {
+		g_ram[(ushort)(byte)(cVar1 + 0x74)] = 0xb;
+		cVar1 = (char)(cVar1 - 1);
+	} while(cVar1 >= 0);
+	/* PC: stay in password (guest fail reboots whole attract). */
+	return 0;
+}
+
+static void goz_host_password_enter(void)
+{
+	char cVar1;
+
+	DAT_0029 = (byte)(DAT_0029 + 1);
+	g_ram[0x29] = DAT_0029;
+	DAT_005d = 0;
+	g_ram[0x5d] = 0;
+	cVar1 = 3;
+	do {
+		g_ram[(ushort)(byte)(cVar1 + 0x74)] =
+			g_ram[(ushort)(byte)(cVar1 + 0x7c)];
+		cVar1 = (char)(cVar1 - 1);
+	} while(cVar1 >= 0);
+	cVar1 = (char)FUN_1cad(3);
+	DAT_0081 = (byte)(cVar1 - 1);
+	g_ram[0x81] = DAT_0081;
+	DAT_0086 = 3;
+	g_ram[0x86] = 3;
+	s_attract_phase = GOZ_ATTRACT_PASSWORD;
+}
+
+static void goz_host_attract_tick(void)
+{
+	byte ab;
+
+	switch(s_attract_phase) {
+	case GOZ_ATTRACT_TITLE:
+		FUN_0f9d();
+		if(s_attract_timer < 0xff)
+			s_attract_timer = (byte)(s_attract_timer + 1);
+		/* Guest ~768 FUN_0f9d (256*3); we count frames (~256) OR button. */
+		if(DAT_fcb0 != 0 || s_attract_timer >= 0xff) {
+			FUN_0765();
+			goz_host_attract_enter_menu();
+		}
+		break;
+
+	case GOZ_ATTRACT_MENU:
+		FUN_0fae();
+		if((DAT_fcb0 & 8) != 0) {
+			s_attract_timer = 5;
+			s_attract_phase = GOZ_ATTRACT_PW_DELAY;
+			break;
+		}
+		ab = (byte)(DAT_fcb0 & 3);
+		if(ab != 0) {
+			FUN_1cad(4);
+			s_attract_saved_2f = DAT_002f;
+			s_attract_ab = ab;
+			s_attract_phase = GOZ_ATTRACT_JOY_REL;
+		}
+		break;
+
+	case GOZ_ATTRACT_PW_DELAY:
+		FUN_0fae();
+		if(s_attract_timer != 0) {
+			s_attract_timer = (byte)(s_attract_timer - 1);
+			break;
+		}
+		goz_host_password_enter();
+		break;
+
+	case GOZ_ATTRACT_PASSWORD:
+		if(goz_host_password_step() != 0)
+			s_attract_phase = GOZ_ATTRACT_MENU;
+		break;
+
+	case GOZ_ATTRACT_JOY_REL:
+		FUN_0fae();
+		if(DAT_fcb0 != 0)
+			break;
+		DAT_0063 = (s_attract_ab == 2) ? 1 : 0;
+		g_ram[0x63] = DAT_0063;
+		DAT_002f = 1;
+		g_ram[0x2f] = 1;
+		load_stage();
+		s_attract_timer = 78; /* guest cVar3=77 downto -1 */
+		s_attract_phase = GOZ_ATTRACT_PORTAL;
+		break;
+
+	case GOZ_ATTRACT_PORTAL:
+		FUN_0f9d();
+		if(DAT_fcb0 != 0) {
+			s_attract_phase = GOZ_ATTRACT_DOCK_FINISH;
+			break;
+		}
+		if(s_attract_timer != 0) {
+			s_attract_timer = (byte)(s_attract_timer - 1);
+			break;
+		}
+		/* Guest FUN_0954 nests until $9B==0 -- kick black template only. */
+		DAT_0007 = 0;
+		DAT_0020 = 1;
+		FUN_0968(0);
+		DAT_009b = 0;
+		DAT_0020 = 0;
+		g_ram[0x07] = 0;
+		g_ram[0x20] = 0;
+		g_ram[0x9b] = 0;
+		DAT_002f = 0x38;
+		g_ram[0x2f] = 0x38;
+		load_stage();
+		s_attract_timer = 150; /* guest ~$96 */
+		s_attract_phase = GOZ_ATTRACT_BRAIN;
+		break;
+
+	case GOZ_ATTRACT_BRAIN:
+		FUN_0f9d();
+		if(DAT_fcb0 != 0 || s_attract_timer == 0) {
+			s_attract_phase = GOZ_ATTRACT_DOCK_FINISH;
+			break;
+		}
+		s_attract_timer = (byte)(s_attract_timer - 1);
+		break;
+
+	case GOZ_ATTRACT_DOCK_FINISH:
+		goz_host_0c4b_finish_to_field(s_attract_saved_2f,
+			(byte)(s_attract_ab == 2));
+		break;
+
+	default:
+		s_attract_phase = GOZ_ATTRACT_OFF;
+		break;
+	}
+}
+
+void goz_host_frame(void)
+{
+	if(s_attract_phase != GOZ_ATTRACT_OFF) {
+		goz_host_attract_tick();
+		return;
+	}
+	main_loop_frame();
+	/* Guest $0551 BMI -> FUN_0dc2 when lives exhausted. */
+	if(DAT_0082 < 0)
+		goz_host_attract_enter_title();
+}
+
+/*
+ * Cart-resident RAM stand-in (see goz_cold_boot). Mid-run dumps work too
+ * because attract rebuilds menu; dump_base is the usual backbone.
+ */
+static const char *s_resident_dump = "n:\\DEV\\GOZ\\dump_base.bin";
+
+void goz_set_resident_dump(const char *path)
+{
+	s_resident_dump = path;
+}
+
+/*
+ * FUN_33d8 seed stream @$33D0 (ends $FF) + default SCB template @$35CA.
+ * From dump_base; installed if resident image lacks the terminator so the
+ * pool decoder cannot spin forever on zeros.
+ */
+static void goz_install_pool_seeds(void)
+{
+	static const byte seed_33d0[7] = {
+		0xd8, 0x14, 0xd7, 0x33, 0x01, 0x04, 0xff
+	};
+	static const byte tmpl_35ca[0x27] = {
+		0xc5, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x32,
+		0x00, 0xa2, 0x00, 0x00, 0x01, 0x00, 0x01, 0x01,
+		0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x28, 0x64, 0x00, 0x00,
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+	};
+
+	memcpy(g_ram + 0x33d0, seed_33d0, sizeof seed_33d0);
+	memcpy(g_ram + 0x35ca, tmpl_35ca, sizeof tmpl_35ca);
+}
+
+/*
+ * goz_cold_boot - host entry matching guest FUN_0400 through menu, without
+ * nesting main_loop_tick / FUN_0c4b. SDL then drives goz_host_frame.
+ *
+ * Guest does NOT wipe 64KB: only pages $00/$200/$300. Resident banks stay.
+ * PC must load a resident snapshot first (cart-loader stand-in) or FUN_33d8
+ * hangs forever reading zeros @$33D0 (no $FF end marker).
+ */
+// FUN_0400 (host entry; see also boot_and_run)
+int goz_cold_boot(void)
+{
+	byte bVar1;
+	char cVar2;
+
+	/* Cart-loader stand-in: need FUN_33d8 seed terminator @$33D6. */
+	if(g_ram[0x33d6] != 0xff) {
+		if(s_resident_dump == NULL || s_resident_dump[0] == 0 ||
+			goz_load_dump(s_resident_dump) != 0) {
+			fprintf(stderr,
+				"goz_cold_boot: resident RAM missing (set path or %s)\r\n",
+				s_resident_dump ? s_resident_dump : "(null)");
+			goz_install_pool_seeds();
+		}
+	}
+	if(g_ram[0x33d6] != 0xff)
+		goz_install_pool_seeds();
+
+	/* Guest FUN_0400: clear only pages $00, $200, $300 -- not all RAM. */
+	bVar1 = 0;
+	do {
+		g_ram[(ushort)(bVar1)] = 0;
+		g_ram[(ushort)(bVar1 + 0x200)] = 0;
+		g_ram[(ushort)(bVar1 + 0x300)] = 0;
+		bVar1 = (byte)(bVar1 - 1);
+	} while(bVar1 != 0);
+	DAT_36a8 = 8;
+	DAT_fc92 = 8;
+	DAT_36aa = 10;
+	DAT_fd8b = 10;
+	DAT_36ab = 10;
+	DAT_fd8a = 10;
+	DAT_fd8c = 4;
+	DAT_00de = 0;
+	DAT_fff9 = DAT_fff9 | 8;
+	IRQ = 0x40af;
+	bVar1 = 0xf;
+	do {
+		(&DAT_0372)[bVar1] = 6;
+		(&DAT_0372)[(byte)(bVar1 - 1)] = 0x12;
+		bVar1 = (byte)(bVar1 - 2);
+	} while((char)bVar1 >= 0);
+	DAT_40cd = 0;
+	FUN_3a58();
+	DAT_fc0a = 0x18;
+	DAT_fc0b = 0xe0;
+	DAT_fc24 = 2;
+	DAT_fc25 = 0;
+	DAT_fd00 = 0x9e;
+	DAT_fd01 = 0x18;
+	DAT_fd08 = 0x68;
+	DAT_fd09 = 0x9f;
+	DAT_fd93 = 0x29;
+	DAT_36a9 = 0xc;
+	FUN_40ce();
+	DAT_fc83 = 0xf3;
+	DAT_fc28 = 0x7f;
+	DAT_fc29 = 0;
+	DAT_fc2a = 0x7f;
+	DAT_fc2b = 0;
+	DAT_fc90 = 1;
+	DAT_fd90 = 0;
+	DAT_36b0 = 0x18;
+	DAT_36ac = 0x18;
+	DAT_36b2 = 0xe0;
+	DAT_36ad = 0xe0;
+	DAT_36b1 = 0x34;
+	DAT_36ae = 0x34;
+	DAT_36b3 = 0xc0;
+	DAT_36af = 0xc0;
+	DAT_36b4 = 0;
+	DAT_fc04 = 0;
+	DAT_fc05 = 0;
+	DAT_fc06 = 0;
+	DAT_fc07 = 0;
+	DAT_36a9 = (byte)(DAT_36a9 | 1);
+	DAT_fd92 = DAT_36a9;
+	do {
+		cVar2 = 3;
+		do {
+			g_ram[(ushort)(byte)(cVar2 + 0x7c)] = 0;
+			cVar2 = (char)(cVar2 - 1);
+		} while(cVar2 >= 0);
+	} while(DAT_007c == 11);
+	DAT_007c = 0;
+	g_ram[0x7c] = 0;
+	goz_host_clear_dock_fsms();
+	s_dock_stage_override = -1;
+	FUN_0765();
+	/* Faithful $0400: menu next (title is FUN_0dc2 / game-over only). */
+	goz_host_attract_enter_menu();
+	goz_sync_to_ram();
+	return 0;
+}
+
+/*
  * FUN_0c4b - post-boot / menu->game cinematic gate (guest $0C4B).
  * Option->FUN_1064 password; A/B leaves menu with $2F saved.
  * Then: load_stage($01) portal wait (~77) -> load_stage($38) brain wait
@@ -1993,6 +2549,8 @@ byte FUN_0bdb(byte param_1, undefined1 param_2)
  * load_stage(password idx) - ZORT field is $06 (same id as HIT).
  * Brain digi (overlay @$8DA7) runs under $38; separate joy abort inside
  * sample loop. Digi: ($F6)->AUDFx4, vol held, len $46/$47, passes $5D.
+ *
+ * SDL: do not call -- use goz_cold_boot / goz_host_frame attract phases.
  */
 void FUN_0c4b(void)
 
@@ -11234,6 +11792,9 @@ void goz_host_clear_dock_fsms(void)
 	s_dock_land_settle = 0;
 	s_dock_land_skip_score = 0;
 	s_dock_land_arm = 0;
+	/* Dump reload / cold re-entry: leave attract unless caller re-enters. */
+	s_attract_phase = GOZ_ATTRACT_OFF;
+	s_attract_timer = 0;
 }
 
 /*
@@ -15546,6 +16107,9 @@ int goz_load_dump(const char *path)
 		return -1;
 	}
 	goz_sync_from_ram();
+	/* Mid-run dump: gameplay frames, not title/menu attract. */
+	s_attract_phase = GOZ_ATTRACT_OFF;
+	s_attract_timer = 0;
 	return 0;
 }
 
@@ -15579,11 +16143,13 @@ void goz_sync_from_ram(void)
 	DAT_005a = (char)g_ram[0x5a];
 	DAT_0061 = (char)g_ram[0x61];
 	DAT_0062 = (char)g_ram[0x62];
+	DAT_0063 = g_ram[0x63];
 	DAT_0064 = (char)g_ram[0x64];
 	DAT_0065 = (char)g_ram[0x65];
 	DAT_0067 = (char)g_ram[0x67];
 	DAT_0068 = g_ram[0x68];
 	DAT_0082 = (char)g_ram[0x82];
+	DAT_0083 = (char)g_ram[0x83];
 	DAT_0084 = (char)g_ram[0x84];
 	DAT_0085 = (char)g_ram[0x85];
 	DAT_0087 = g_ram[0x87];
@@ -15591,9 +16157,11 @@ void goz_sync_from_ram(void)
 	DAT_0089 = g_ram[0x89];
 	DAT_008a = g_ram[0x8a];
 	DAT_008b = g_ram[0x8b];
+	DAT_008c = g_ram[0x8c];
 	DAT_009a = (char)g_ram[0x9a];
 	DAT_009b = (char)g_ram[0x9b];
 	DAT_009c = g_ram[0x9c];
+	DAT_00e5 = (char)g_ram[0xe5];
 	/* Do NOT sync $92: cart_script_vm owns g_ram[$8E+ch]; pushing a stale
 	 * DAT_0092 each frame re-arms the channel and re-runs FD/FF (level skip). */
 	DAT_0006 = g_ram[0x06];
@@ -15671,11 +16239,13 @@ void goz_sync_to_ram(void)
 	g_ram[0x5a] = (byte)DAT_005a;
 	g_ram[0x61] = (byte)DAT_0061;
 	g_ram[0x62] = (byte)DAT_0062;
+	g_ram[0x63] = DAT_0063;
 	g_ram[0x64] = (byte)DAT_0064;
 	g_ram[0x65] = (byte)DAT_0065;
 	g_ram[0x67] = (byte)DAT_0067;
 	g_ram[0x68] = DAT_0068;
 	g_ram[0x82] = (byte)DAT_0082;
+	g_ram[0x83] = (byte)DAT_0083;
 	g_ram[0x84] = (byte)DAT_0084;
 	g_ram[0x85] = (byte)DAT_0085;
 	g_ram[0x87] = DAT_0087;
@@ -15683,9 +16253,11 @@ void goz_sync_to_ram(void)
 	g_ram[0x89] = (byte)DAT_0089;
 	g_ram[0x8a] = (byte)DAT_008a;
 	g_ram[0x8b] = (byte)DAT_008b;
+	g_ram[0x8c] = (byte)DAT_008c;
 	g_ram[0x9a] = (byte)DAT_009a;
 	g_ram[0x9b] = (byte)DAT_009b;
 	g_ram[0x9c] = (byte)DAT_009c;
+	g_ram[0xe5] = (byte)DAT_00e5;
 	g_ram[0x06] = (byte)DAT_0006;
 	g_ram[0x07] = (byte)DAT_0007;
 	g_ram[0xa3] = DAT_00a3;

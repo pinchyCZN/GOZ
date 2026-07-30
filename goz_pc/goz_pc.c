@@ -2,6 +2,7 @@
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef unsigned char byte;
 typedef unsigned short ushort;
@@ -42,9 +43,11 @@ extern ushort DAT_0052;
 extern byte DAT_006b;
 int goz_load_dump(const char *path);
 int goz_load_rom(const char *path);
+int goz_cold_boot(void);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
+void goz_host_frame(void);
 ushort goz_find_player(void);
 /* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
@@ -55,15 +58,16 @@ void goz_host_clear_dock_fsms(void);
 void goz_dock_reapply_stage_override(void);
 
 /*
- * Boot dump path for R-reload. Edit the default in main() the same way as
- * before; argv[1] overrides. Mid-run assign to switch which file R loads.
+ * Boot dump path for R-reload. NULL = cold boot (title/menu path).
+ * argv[1] dump path overrides; use "-" or "cold" for cold boot.
+ * Mid-run assign to switch which file R loads.
  */
 const char *g_boot_dump = NULL;
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
  *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
- *   OPT2=$04 OPT1=$08  (leave clear - pause/menu paths can hang Phase 0)
+ *   OPT2=$04 OPT1=$08  (Option -> password on menu; Tab/V)
  */
 #define JOY_UP    0x80
 #define JOY_DOWN  0x40
@@ -71,6 +75,7 @@ const char *g_boot_dump = NULL;
 #define JOY_RIGHT 0x10
 #define JOY_A     0x01
 #define JOY_B     0x02
+#define JOY_OPT1  0x08
 
 /* Match goz.c pool: $4450 stride $27, wrap/end $62C8 (200 slots). */
 #define GOZ_POOL_BASE  0x4450
@@ -183,6 +188,9 @@ static void apply_sdl_joystick(void)
 		joy |= JOY_A;
 	if(ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_K] || ks[SDL_SCANCODE_LALT])
 		joy |= JOY_B;
+	/* Option (OPT1): menu -> password (FUN_1064). */
+	if(ks[SDL_SCANCODE_TAB] || ks[SDL_SCANCODE_V])
+		joy |= JOY_OPT1;
 
 	DAT_fcb0 = joy;
 	g_ram[0xfcb0] = joy;
@@ -1298,9 +1306,12 @@ void main_loop(void)
 						fprintf(stderr,
 							"goz: stage step needs dock ($62)\n");
 				} else if(ev.key.keysym.sym == SDLK_r) {
-					/* Reload boot dump (same path main used / g_boot_dump). */
+					/* Reload dump, or re-cold-boot when no dump path. */
 					if(g_boot_dump == NULL || g_boot_dump[0] == 0) {
-						fprintf(stderr, "goz: R reload -- no g_boot_dump\n");
+						if(goz_cold_boot() != 0)
+							fprintf(stderr, "goz: R cold boot failed\n");
+						else
+							fprintf(stderr, "goz: R cold boot\n");
 					} else if(goz_load_dump(g_boot_dump) != 0) {
 						fprintf(stderr, "goz: R reload failed: %s\n",
 							g_boot_dump);
@@ -1345,7 +1356,7 @@ void main_loop(void)
 				for(t = 0; t < speed_num; t++) {
 					goz_sync_from_ram();
 					apply_sdl_joystick();
-					main_loop_frame();
+					goz_host_frame();
 					goz_sync_to_ram();
 				}
 				skip_left = speed_den - 1;
@@ -1386,16 +1397,34 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	//const char *dump = "b:\\dump_electric_dock_raze.bin";
-	//const char *dump = "b:\\dump_bran.bin";
-	const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_final_boss.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_ending.bin";
+	/* Default: cold boot (menu). Pass a 64KB dump path to jump mid-run.
+	 * Examples:
+	 *   goz_pc.exe
+	 *   goz_pc.exe n:\\DEV\\GOZ\\dump_base.bin
+	 *   goz_pc.exe -                    (force cold)
+	 *   goz_pc.exe cold gates.lnx
+	 */
+	const char *dump = NULL;
 	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
+	int cold = 1;
 
-	if(argc >= 2)
-		dump = argv[1];
+	/* Keep dump paths handy for RE -- uncomment to default-load one:
+	 * dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	 * dump = "n:\\DEV\\GOZ\\dump_level06.bin"; cold = 0;
+	 * dump = "n:\\DEV\\GOZ\\dump_menu.bin"; cold = 0;
+	 */
+
+	if(argc >= 2) {
+		if(argv[1][0] == 0 ||
+			strcmp(argv[1], "-") == 0 ||
+			strcmp(argv[1], "cold") == 0) {
+			dump = NULL;
+			cold = 1;
+		} else {
+			dump = argv[1];
+			cold = 0;
+		}
+	}
 	if(argc >= 3)
 		rom = argv[2];
 
@@ -1403,8 +1432,12 @@ int main(int argc, char *argv[])
 
 	if(goz_load_rom(rom) != 0)
 		return 1;
-	if(goz_load_dump(g_boot_dump) != 0)
+	if(cold) {
+		if(goz_cold_boot() != 0)
+			return 1;
+	} else if(goz_load_dump(g_boot_dump) != 0) {
 		return 1;
+	}
 
 	if(window_init() != 0)
 		return 1;
@@ -1413,11 +1446,16 @@ int main(int argc, char *argv[])
 		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter\n"
 		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n"
 		"Numpad +/- (or =/-) = next/prev dock stage CODE\n"
-		"R = reload g_boot_dump (%s)\n", g_boot_dump);
-	fprintf(stderr, "goz: godmode %s; player=%s; live=%s\n",
+		"R = reload %s\n",
+		g_boot_dump ? g_boot_dump : "cold boot");
+	fprintf(stderr, "goz: boot=%s; godmode %s; player=%s; live=%s\n",
+		cold ? "cold (menu via resident RAM)" : "dump",
 		goz_godmode_get() ? "ON" : "OFF",
 		g_draw_player_sprite ? "sprite" : "rect",
 		g_draw_live_sprites ? "sprite" : "rect");
+	if(cold)
+		fprintf(stderr,
+			"goz: cold boot loads dump_base as cart-resident image, then menu\n");
 	main_loop();
 	return 0;
 }

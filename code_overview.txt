@@ -1870,6 +1870,19 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   legs $23EE-miss. Fix: head INC $65; legs $1710 path finds head via
   $23EE then free both; goz_1710 returns freed flag for other callers.
 
+2026-07 PC cold boot / attract (no dump required):
+  Default goz_pc main: goz_cold_boot (FUN_0400 hw + FUN_0765 + menu).
+  SDL drives goz_host_frame: unrolls FUN_0c4b menu/password/portal/brain
+  (nested FUN_0fae/FUN_0f9d soft-lock under Present). A/B -> compressed
+  LAB_0cde dock finish -> load_stage($87). Lives<0 -> title ($2F=2) then
+  menu. argv[1] dump path still jumps mid-run; R reloads dump or re-colds.
+
+2026-07 cold boot FUN_33d8 hang (fixed):
+  Full memset of g_ram wiped resident @$33D0; pool stream never saw $FF
+  and spun in FUN_33d8. Guest $0400 only clears pages $00/$200/$300.
+  Fix: load dump_base as cart-resident stand-in, guest page clears only,
+  seed @$33D0/@$35CA if terminator missing; then FUN_0765 + menu.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
