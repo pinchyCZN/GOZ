@@ -8965,14 +8965,25 @@ void ai_blast_8b3b(void)
 }
 
 /*
- * goz_portal_enter_from_sign - guest t$09 hit path @$686C..
- * On player overlap: SFX $0B, $2F<-sign+$20, $AD<-+$22, $1B=1, $13=$12
- * (fade). Main loop $13→0 runs FUN_0f53 dock-stay / load — NOT script $FF.
- * Caller: +$1F==1 child (or +$22 bit4 shortcut). Needs godmode OFF.
+ * goz_portal_enter_from_sign - guest t$09 hit path @$686C..$68CA.
+ *
+ * First touch ($13==0): FUN_2349 vs player; on hit SFX #$0B, $2F<-+$20,
+ * $AD<-+$22, $1B=1, $13=$12 (fade). Miss → pens only.
+ *
+ * Every armed/fade frame (@$689E): temporary FUN_1b02(+5) on the sign,
+ * $24A8 octant from sign→player, pull player ($3F) via $21E2/$21E0
+ * through $F6 (FUN_1b1d/1b19), then FUN_1b02(-5) to undo the sign nudge.
+ * That is what slides the ship into the portal during fade; without the
+ * undo, the child t$09 walks +5/frame to the right edge (PC bug).
+ *
+ * Main loop $13→0 → dock stay / load. Needs godmode OFF for first touch.
  */
 static void goz_portal_enter_from_sign(byte *sign)
 {
 	byte saved_6f;
+	byte idx;
+	byte dx;
+	byte dy;
 
 	if(sign[0x20] == 0xff) {
 		g_ram[0x0f] = 1;
@@ -9004,8 +9015,22 @@ static void goz_portal_enter_from_sign(byte *sign)
 		g_ram[0x0e] = 0;
 		g_ram[0x10] = 0;
 	}
-	/* Guest @$689E: always nudge on armed/fade path */
+
+	/* Guest @$689E..$68C1 — sign nudge, pull ship, undo nudge */
 	FUN_1b02(5);
+	(void)goz_24a8();
+	idx = (byte)(g_ram[0xc4] & 7);
+	DAT_00f6 = DAT_003f;
+	DAT_00f7 = (char)DAT_0040;
+	_DAT_00f6 = GUEST_PTR(CONCAT11(DAT_0040, DAT_003f));
+	g_ram[0xf6] = DAT_00f6;
+	g_ram[0xf7] = (byte)DAT_00f7;
+	dx = g_ram[(ushort)(0x21e2 + idx)];
+	dy = g_ram[(ushort)(0x21e0 + idx)];
+	FUN_1b1d(dx);
+	FUN_1b19(dy);
+	FUN_1b02(0xfb);
+
 	g_ram[0x0f] = 1;
 	FUN_1c55(4, 7);
 }

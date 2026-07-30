@@ -1676,6 +1676,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   t$06 tip AI $6F3D: FUN_1c55(8,$0F) (was INC $65 only).
   Portal st==2 must end in $2311=FUN_1fff so $6B / FUN_2203 parks tip
   on the gate; without it hold-laser ghosted through t$09.
+2026-07 portal entry ship pull (dump_portal_entry_gears vs goz_last_portal):
+  Guest @$689E: FUN_1b02(+5) on child sign, $24A8 octant, pull player
+  via $F6=$3F + $21E2/$21E0 (1b1d/1b19), FUN_1b02(-5) undo. PC only
+  did +5 -- child t$09 walked right ($4F->$77 as $13 counted down) and
+  ship froze ($13 skips FUN_2dc1). Fixed goz_portal_enter_from_sign.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
