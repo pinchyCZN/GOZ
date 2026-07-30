@@ -1789,6 +1789,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   peeks guest: JMP $1750 -> ai_queue_1750 else spinner. t$3B/$3C flicker
   is separate intentional boss AI; not in these portal-area dumps.
 
+2026-07 XTNT t$16 lower BG blank when camera high (fixed):
+  gears_xtnt/pc_xtnt: t$16 AI $8FA3 JMP $1750 (wired). Lower band at
+  world Y=$164 often CTL0 VFLIP -- Suzy paints upward from sy=Y-C8 into
+  the FB. Host draw early-out used sy>=LYNX_H+80 (=182); at C8<=$AE
+  sy=182+ so those rows never blitted (looked like missing floor BG).
+  Fix: widen pre-decode cull to +/-160; camera subtract uses $C8/$C9
+  word. Soft blit still clips pixels to 0..101.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

@@ -277,8 +277,12 @@ int window_init(void)
  */
 static void guest_xy_to_fb(ushort x, ushort y, int *sx, int *sy)
 {
+	ushort cam;
+
 	*sx = (int)(short)x;
-	*sy = (int)(short)y - (int)g_ram[0xc8];
+	/* Camera word $C8/$C9 (not lo byte alone). */
+	cam = (ushort)(g_ram[0xc8] | ((ushort)g_ram[0xc9] << 8));
+	*sy = (int)(short)y - (int)(short)cam;
 }
 
 /* ---- Soft Suzy (player first; GearLynx DrawSprite / lynx_sprite_browser) ---- */
@@ -806,8 +810,14 @@ static void draw_live_object_rects(void)
 			pl_sy = sy;
 		}
 
-		/* Loose cull before decode; soft blit clips pixels to FB. */
-		if(sx < -80 || sx >= LYNX_W + 80 || sy < -80 || sy >= LYNX_H + 80)
+		/*
+		 * Loose cull before decode. Allow large |sy|: XTNT t$16 floor band
+		 * at world Y=$164 uses VFLIP and paints upward into the FB from
+		 * sy~180 (camera C8~$B0). Old LYNX_H+80 (=182) dropped those
+		 * rows whenever C8<=$AE -- "bottom BG blanks when flying up".
+		 */
+		if(sx < -160 || sx >= LYNX_W + 160 ||
+			sy < -160 || sy >= LYNX_H + 160)
 			goto next;
 
 		use_sprite = (t == 0x01) ? g_draw_player_sprite : g_draw_live_sprites;

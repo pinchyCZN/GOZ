@@ -3423,6 +3423,7 @@ void FUN_165f(void)
 	case 0x7B9D: /* ROXX t$13 BG -- JMP $1750 */
 	case 0x8DF3: /* YARB t$12 -- JMP $1750 */
 	case 0x8E06: /* YARB t$14 BG -- JMP $1750 */
+	case 0x8FA3: /* XTNT t$16 BG -- JMP $1750 */
 		ai_queue_1750(); /* scroll-cancel BG / queue */
 		break;
 	case 0x7E84: /* YARB t$64 rocky seafloor -- JMP $2311 */
