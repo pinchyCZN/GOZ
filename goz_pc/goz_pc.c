@@ -1084,6 +1084,9 @@ static void draw_live_object_rects(void)
 		case 0x18:
 		case 0x19:
 		case 0x10: /* TRAX scroll BG */
+		case 0x1a: /* RATT scroll BG */
+		case 0x1b: /* EBYX scroll BG */
+		case 0x1d: /* YARR scroll BG */
 			cr = 90; cg = 90; cb = 110;
 			outline_only = 1;
 			dim_label = 1;

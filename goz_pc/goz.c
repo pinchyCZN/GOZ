@@ -3427,6 +3427,9 @@ void FUN_165f(void)
 	case 0x7C89: /* SEBB t$17 BG -- JMP $1750 */
 	case 0x7830: /* SZZZ t$18 BG -- JMP $1750 */
 	case 0x7C5D: /* TRAX t$10 BG -- JMP $1750 */
+	case 0x7A7C: /* EBYX t$1B BG -- JMP $1750 */
+	case 0x7D02: /* RATT t$1A BG -- JMP $1750 */
+	case 0x80D6: /* YARR t$1D BG -- JMP $1750 */
 		ai_queue_1750(); /* scroll-cancel BG / queue */
 		break;
 	case 0x7E84: /* YARB t$64 rocky seafloor -- JMP $2311 */
@@ -3673,7 +3676,8 @@ void FUN_165f(void)
 			if(type_id == 0x10 || type_id == 0x11 || type_id == 0x12 ||
 				type_id == 0x13 || type_id == 0x14 || type_id == 0x15 ||
 				type_id == 0x16 || type_id == 0x17 || type_id == 0x18 ||
-				type_id == 0x19)
+				type_id == 0x19 || type_id == 0x1a || type_id == 0x1b ||
+				type_id == 0x1d)
 				ai_queue_1750();
 			else if(type_id == 0x64)
 				ai_seafloor_2311();

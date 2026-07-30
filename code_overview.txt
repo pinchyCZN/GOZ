@@ -1809,6 +1809,18 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   pc_traxx: t$10 AI $7C5D JMP $1750 (not t$18). Fix: case $7C5D +
   type_id $10 -> ai_queue_1750.
 
+2026-07 EBYX t$1B BG striped (fixed):
+  pc_ebyx: t$1B AI $7A7C JMP $1750. Fix: case $7A7C + type_id $1B ->
+  ai_queue_1750.
+
+2026-07 RATT t$1A BG striped (fixed):
+  pc_ratt: t$1A AI $7D02 JMP $1750. Fix: case $7D02 + type_id $1A ->
+  ai_queue_1750.
+
+2026-07 YARR t$1D BG striped (fixed):
+  pc_yarr: t$1D AI $80D6 JMP $1750. Fix: case $80D6 + type_id $1D ->
+  ai_queue_1750.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
