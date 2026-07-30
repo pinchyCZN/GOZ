@@ -2573,37 +2573,47 @@ void FUN_0fae(void)
 
 
 /*
- * FUN_103c - unpack stage password from DAT_0fc6 into $78..$7B.
- * Table bytes store manual order as nibbles (ZORT = A4 57 = Z,O,R,T),
- * but unpack writes REVERSED into $78..$7B (T,R,O,Z). Match compares
- * $74..$77 to that - so entry buffer for "ZORT" is mem TROZ.
- * Alphabet indices 0..10 = A B E N O R S T X Y Z. Stage $04 = BASE
- * (10 62 -> mem ESAB / rev BASE).
+ * FUN_103c - unpack stage password from g_ram@$0FC6 into $78..$7B.
+ * Guest: X=idx<<1, Y=3; unpack table,X to $78,Y / $78,Y-1; DEY#2; INX;
+ * unpack second byte to $79/$78. Table stores screen order as nibbles
+ * (RAZE=$50A2 -> $7B..$78 = R,A,Z,E) but writes land reversed in mem
+ * ($78..$7B = E,Z,A,R). Match / HUD use that mem order; screen L->R is
+ * $77..$74. Alphabet 0..10 = A B E N O R S T X Y Z.
+ *
+ * Host bugs that scrambled death re-dock (RAZE->AAZE, BOTZ garble):
+ * 1) (&DAT_0fc6) is orphan .bss -- must read g_ram[$0FC6+X] (same class
+ *    as DAT_14dc). Savestate load leaves $74 correct; FUN_0d79 re-unpack
+ *    on death then poisons $78..$7B from host zeros / garbage.
+ * 2) Ghidra kept Y=3 for the second byte, overwriting $7B/$7A instead of
+ *    DEY#2 -> $79/$78. Even with g_ram, only two slots were written.
  */
+// FUN_103c
 void FUN_103c(char param_1)
 
 {
-	byte bVar1;
-	byte bVar2;
+	byte x;
 
-	bVar2 = 3;
-	param_1 = param_1 << 1;
-	/* X = param_1<<1, Y = 3; falls through after INX for second nibble pair */
-	FUN_1044(param_1, bVar2);
-	bVar1 = (&DAT_0fc6)[(byte)(param_1 + 1)];
-	g_ram[(ushort)(bVar2 + 0x78)] = bVar1 >> 4;
-	g_ram[(ushort)((byte)(bVar2 - 1) + 0x78)] = bVar1 & 0xf;
+	x = (byte)(param_1 << 1);
+	/* Y=3: first table byte -> $7B/$7A */
+	FUN_1044(x, 3);
+	/* Guest DEY DEY / INX: second byte -> $79/$78 */
+	FUN_1044((byte)(x + 1), 1);
 	return;
 }
 
 
 
+/*
+ * FUN_1044 - unpack one password table byte into $78+Y / $78+Y-1.
+ * Guest: LDA $0FC6,X / LSR*4 -> ($78),Y / AND #$0F -> ($78),Y-1.
+ */
+// FUN_1044
 void FUN_1044(byte param_1, byte param_2)
 
 {
 	byte bVar1;
 
-	bVar1 = (&DAT_0fc6)[param_1];
+	bVar1 = g_ram[(ushort)(0x0fc6 + param_1)];
 	g_ram[(ushort)(param_2 + 0x78)] = bVar1 >> 4;
 	g_ram[(ushort)((byte)(param_2 - 1) + 0x78)] = bVar1 & 0xf;
 	return;

@@ -1637,15 +1637,20 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   blue field; pen0 clear + all-zero $0320 = true black. Fade arm restores
   saved bay hover and skips FUN_2dc1 while $20/fade so t$01 sits parked
   (retail) instead of sliding out while black.
-
-2026-07 dock load \ seed + \ tile burst:
-  load_stage wrote orphan DAT_4453/1509 only -- g_ram head.next never \n  (TAIL=A900). Fixed to write g_ram (head.next=\, score.back=\).
-  Opcode \ (guest \): after FD queue, \=5 / 5x FUN_191c. Ghidra
-  reused cull-loop cVar as \ BCS; guest BCS is \ next-hi==0
+2026-07 dock load $14F2 seed + $FE tile burst:
+  load_stage wrote orphan DAT_4453/1509 only -- g_ram head.next never $14F2
+  (TAIL=A900). Fixed to write g_ram (head.next=$14F2, score.back=$4450).
+  Opcode $FE (guest $18CE): after FD queue, $8D=5 / 5x FUN_191c. Ghidra
+  reused cull-loop cVar as $18F6 BCS; guest BCS is $366B next-hi==0
   (DAT_3689). Fixed all five LAB_1794 clones. Settle matches Gear
   (191c=5, 1935_ok=10, t10~10, dangling=0). Dock lives/score glyphs bind
-  from g_ram@\/\ (not DAT_14dc .bss); ai_dock_hud_7fb2 calls
-  FUN_1a4c(\) before FUN_2762.
+  from g_ram@$14DC/$14E7 (not DAT_14dc .bss); ai_dock_hud_7fb2 calls
+  FUN_1a4c($4D) before FUN_2762.
+2026-07 death re-dock password scramble (RAZE->AAZE / BOTZ garble):
+  FUN_0d79 re-unpacks via FUN_103c($87). Host read (&DAT_0fc6) orphan
+  .bss (zeros) and Ghidra kept Y=3 for the second table byte so only
+  $7B/$7A were written -- $78/$79 leftover + zeroed $7A/$7B => AAZE.
+  Fixed: g_ram[$0FC6+X] + FUN_1044(X,3) then FUN_1044(X+1,1).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
