@@ -1683,6 +1683,19 @@ void load_stage(void)
 		FUN_1a4c(cVar1);
 	}
 	DAT_003d = 0x4450;
+	g_ram[0x3d] = 0x50;
+	g_ram[0x3e] = 0x44;
+	/*
+	 * Guest: LDY#3 / LDA#$F2 / STA ($3D),Y / INY / LDA#$14 / STA ($3D),Y
+	 * then LDA $3D/$3E / STA $1509/$150A (score back -> head).
+	 * Host used orphan DAT_4453/4454/1509/150a -- never touched g_ram, so
+	 * head.next stayed garbage (TAIL=A900) and FUN_191c often could not
+	 * advance $3D off head (few t$10). Fixed to write g_ram.
+	 */
+	g_ram[0x4453] = 0xf2;
+	g_ram[0x4454] = 0x14;
+	g_ram[0x1509] = 0x50;
+	g_ram[0x150a] = 0x44;
 	DAT_4453 = 0xf2;
 	DAT_4454 = 0x14;
 	DAT_1509 = 0x50;
@@ -2958,8 +2971,8 @@ void FUN_129d(byte param_1)
 	else {
 		DAT_00dc = 1;
 	}
-	g_ram[(ushort)(DAT_0039 + 5)] = (&DAT_14dc)[param_1];
-	g_ram[(ushort)(DAT_0039 + 6)] = (&DAT_14e7)[param_1];
+	g_ram[(ushort)(DAT_0039 + 5)] = g_ram[(ushort)(0x14dc + param_1)];
+	g_ram[(ushort)(DAT_0039 + 6)] = g_ram[(ushort)(0x14e7 + param_1)];
 	/* DAT_0039 is guest addr into g_ram, not a host pointer */
 	DAT_0039 = (ushort)(g_ram[(ushort)(DAT_0039 + 3)] |
 	                    ((ushort)g_ram[(ushort)(DAT_0039 + 4)] << 8));
@@ -3932,6 +3945,8 @@ void FUN_1766(void)
  * Spawn place (guest $1812..$1855): after FUN_3420, BCC writes X=$C8 and
  * script Y (+$9D). Types $0C..$0F only get an extra FUN_368a first.
  * Opcode $FC sets $0B then refetches; $0B path walks $10..$1D then back.
+ * Opcode $FE (guest $17A5->$18CE): cull $10..$1D, then $8D=5 / 5x FUN_191c.
+ * Guest BCS after $366B (next hi==0 / DAT_3689) aborts to LAB_1794.
  */
 // FUN_1784
 void cart_script_vm(void)
@@ -4109,12 +4124,16 @@ LAB_1821:
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
+		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
+		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
+		g_ram[0x8d] = 5;
 		while(true) {
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
+			g_ram[0x8d] = (byte)DAT_008d;
 			if(DAT_008d == 0) break;
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
@@ -4123,7 +4142,8 @@ LAB_1821:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
 				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
-				if((bool)cVar5) goto LAB_1794;
+				if(DAT_3689 == 0)
+					goto LAB_1794;
 				cVar5 = 1;
 				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
 					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
@@ -4422,12 +4442,16 @@ LAB_1821:
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
+		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
+		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
+		g_ram[0x8d] = 5;
 		while(true) {
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
+			g_ram[0x8d] = (byte)DAT_008d;
 			if(DAT_008d == 0) break;
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
@@ -4436,7 +4460,8 @@ LAB_1821:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
 				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
-				if((bool)cVar5) goto LAB_1794;
+				if(DAT_3689 == 0)
+					goto LAB_1794;
 				cVar5 = 1;
 				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
 					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
@@ -4632,12 +4657,16 @@ LAB_1821:
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
+		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
+		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
+		g_ram[0x8d] = 5;
 		while(true) {
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
+			g_ram[0x8d] = (byte)DAT_008d;
 			if(DAT_008d == 0) break;
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
@@ -4646,7 +4675,8 @@ LAB_1821:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
 				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
-				if((bool)cVar5) goto LAB_1794;
+				if(DAT_3689 == 0)
+					goto LAB_1794;
 				cVar5 = 1;
 				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
 					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
@@ -4847,12 +4877,16 @@ LAB_1821:
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar4 == 0);
+		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
+		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
+		g_ram[0x8d] = 5;
 		while(true) {
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
+			g_ram[0x8d] = (byte)DAT_008d;
 			if(DAT_008d == 0) break;
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
@@ -4861,7 +4895,8 @@ LAB_1821:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
 				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
-				if((bool)cVar4) goto LAB_1794;
+				if(DAT_3689 == 0)
+					goto LAB_1794;
 				cVar4 = 1;
 				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
 					(cVar4 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar4)) break;
@@ -5053,12 +5088,16 @@ LAB_1821:
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_366b();
 		} while(cVar5 == 0);
+		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
+		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
+		g_ram[0x8d] = 5;
 		while(true) {
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xec;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 			FUN_191c();
 			DAT_008d = DAT_008d + -1;
+			g_ram[0x8d] = (byte)DAT_008d;
 			if(DAT_008d == 0) break;
 			// g_ram[(ushort)((short)register0x22 + -1)] = 0xf3;
 			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
@@ -5067,7 +5106,8 @@ LAB_1821:
 				// g_ram[(ushort)((short)register0x22 + -1)] = 0xf6;
 				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
 				FUN_366b();
-				if((bool)cVar5) goto LAB_1794;
+				if(DAT_3689 == 0)
+					goto LAB_1794;
 				cVar5 = 1;
 				if((0x1d < g_ram[(ushort)(DAT_003d + 2)]) ||
 					(cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], !(bool)cVar5)) break;
@@ -9297,11 +9337,14 @@ void ai_warn_863b(void)
 /*
  * ai_dock_hud_7fb2 - guest t$4D @$7FB2 (lives numeral + 4 password letters).
  * Template AI: FUN_2762($0A) glyph table, then +$1F selects slot:
- *   +$1F==4: lives @$8006 -- $14DC/$14E7 from $82 (DEX while $DF), blink
- *            when $83!=0 and ($08&8)==0 via CTL1 SKIP; else bind + CTL1=$10.
+ *   +$1F==4: lives @$8006 -- g_ram $14DC/$14E7 from $82 (DEX while $DF),
+ *            blink when $83!=0 and ($08&8)==0 via CTL1 SKIP; else bind.
  *   +$1F=0..3: password letter from $74,X; blank $0B -> SKIP; else FUN_276e
- *            from type_rec table and clear SKIP. $29+$86 cursor pen pulse.
- * Without this AI, death re-dock left letters unbound and lives stuck SKIP.
+ *            from type_rec+$0A table and clear SKIP. $29+$86 cursor pen pulse.
+ *
+ * Host: type-table slot for $4D may be empty after load_stage clears
+ * $9D..$10 -- FUN_1a4c before FUN_2762. Digit words from g_ram@$14DC,
+ * not the fake Ghidra DAT_14dc .bss (that drew a flashing strip).
  */
 // FUN_7fb2 / tmpl AI $7FB2
 void ai_dock_hud_7fb2(void)
@@ -9311,6 +9354,19 @@ void ai_dock_hud_7fb2(void)
 	byte idx;
 	byte *tab;
 	byte lo, hi;
+	ushort table;
+	ushort rec;
+
+	/* Ensure type $4D template is resident and $4A points at it. */
+	FUN_1a4c(0x4d);
+	FUN_15b5(0x4d);
+	table = (ushort)CONCAT11(DAT_004d, DAT_004c);
+	rec = (ushort)(g_ram[table] | (g_ram[(ushort)(table + 1)] << 8));
+	if((byte)(rec >> 8) == 0)
+		return;
+	DAT_004a = (short)rec;
+	g_ram[0x4a] = (byte)rec;
+	g_ram[0x4b] = (byte)(rec >> 8);
 
 	FUN_2762(0x0a);
 
@@ -9337,8 +9393,8 @@ void ai_dock_hud_7fb2(void)
 			obj[1] = (byte)(obj[1] | 4);
 			return;
 		}
-		obj[5] = (&DAT_14dc)[idx];
-		obj[6] = (&DAT_14e7)[idx];
+		obj[5] = g_ram[(ushort)(0x14dc + idx)];
+		obj[6] = g_ram[(ushort)(0x14e7 + idx)];
 		obj[0] = 0x45;
 		obj[0x0f] = 8;
 		obj[0x10] = 0xcc;

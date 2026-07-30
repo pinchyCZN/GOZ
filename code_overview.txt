@@ -1638,6 +1638,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   saved bay hover and skips FUN_2dc1 while $20/fade so t$01 sits parked
   (retail) instead of sliding out while black.
 
+2026-07 dock load \ seed + \ tile burst:
+  load_stage wrote orphan DAT_4453/1509 only -- g_ram head.next never \n  (TAIL=A900). Fixed to write g_ram (head.next=\, score.back=\).
+  Opcode \ (guest \): after FD queue, \=5 / 5x FUN_191c. Ghidra
+  reused cull-loop cVar as \ BCS; guest BCS is \ next-hi==0
+  (DAT_3689). Fixed all five LAB_1794 clones. Settle matches Gear
+  (191c=5, 1935_ok=10, t10~10, dangling=0). Dock lives/score glyphs bind
+  from g_ram@\/\ (not DAT_14dc .bss); ai_dock_hud_7fb2 calls
+  FUN_1a4c(\) before FUN_2762.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
