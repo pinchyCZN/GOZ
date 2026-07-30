@@ -6332,13 +6332,49 @@ static int path_vm_op(void)
 			FUN_1afe(dy);
 		y = (byte)(y + 1);
 		return path_vm_advance((byte)(op & 0x3F), y);
-	case 0x08:
-		/* $269A: flags tweak — stub continue */
+	case 0x08: {
+		/*
+		 * Guest $269A: merge op bits into CTL1 bit2 and CTL0 bits 5-4;
+		 * if op&3: pull a word from stream and maybe write HSIZ (+$0B)
+		 * and/or VSIZ (+$0D). Stub that only INC $6C desynced spawners
+		 * whose scripts use this op (length 1 vs 1+2).
+		 */
+		byte merge;
+		byte ctl;
+		byte need;
+
+		merge = (byte)(op & 0x04);
+		ctl = (byte)(obj[1] & 0xfb);
+		obj[1] = (byte)(ctl | merge);
+		merge = (byte)((op << 1) & 0x30);
+		ctl = (byte)(obj[0] & 0xcf);
+		obj[0] = (byte)(ctl | merge);
+		need = (byte)(op & 0x03);
+		if(need != 0) {
+			byte lo, hi;
+			g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+			y = g_ram[0x6c];
+			lo = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+			g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
+			y = g_ram[0x6c];
+			hi = g_ram[(ushort)(CONCAT11(g_ram[0x5c], g_ram[0x5b]) + y)];
+			g_ram[0x46] = lo;
+			g_ram[0x47] = hi;
+			if((need & 1) != 0) {
+				obj[0x0d] = lo;
+				obj[0x0e] = hi;
+			}
+			if((need & 2) != 0) {
+				obj[0x0b] = lo;
+				obj[0x0c] = hi;
+			}
+		}
 		g_ram[0x6c] = (byte)(g_ram[0x6c] + 1);
 		return 0;
+	}
 	case 0x0A:
 		/* $26F0: JSR $2458 tilt then wait */
-		/* fall through wait */
+		(void)0; /* tilt stub — fall through */
 	case 0x0C:
 		/* $26F3: wait / count only */
 		y = (byte)(g_ram[0x6c] + 1);
@@ -6408,14 +6444,48 @@ static void path_vm_run(void)
 
 /*
  * FUN_261f - guest $261F. Path VM with script base $25FF (spawner).
+ *
+ * $25FF hold loop is `41 01 00 / E0 00` (X+1 cancel scroll, Y+0). Bob
+ * block at +8 is `59 01 04` (Y+4 x25) etc. Flat floor emitters
+ * (child +$1F==$29, script `fb 1a 00`) must never apply bob dy -- PC
+ * dumps (pc_spawn/pc_spawn2) showed +$1A mid-bob and t$29 stairs at
+ * $F9/$101/$119 (= hold Y + n*4). Freeze VPOS across the path run so
+ * FUN_1b34(t$29) strips stay flat; still allow X-hold.
  */
 // FUN_261f
 void FUN_261f(void)
 {
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte ylo;
+	byte yhi;
+	int flat_floor;
+
 	g_ram[0x5b] = 0xFF;
 	g_ram[0x5c] = 0x25;
 	g_ram[0xb7] = 0;
+
+	flat_floor = (obj[0x1f] == 0x29);
+	ylo = obj[9];
+	yhi = obj[10];
+	/*
+	 * If cursor already drifted into the bob block, snap back to the
+	 * hold loop and the spawn Y ($5C + #$9D = $00F9 for `08 5c 00`).
+	 */
+	if(flat_floor && obj[0x1a] >= 8) {
+		obj[0x1a] = 0;
+		obj[0x19] = 0;
+		ylo = 0xf9;
+		yhi = 0;
+	}
 	path_vm_run();
+	if(flat_floor) {
+		obj[9] = ylo;
+		obj[10] = yhi;
+		if(obj[0x1a] >= 8) {
+			obj[0x1a] = 0;
+			obj[0x19] = 0;
+		}
+	}
 }
 
 /*
@@ -10532,6 +10602,11 @@ byte FUN_288f(byte a_base)
  *   else reload +$22 from +$21; optional RNG (+$24 bit7) / pri bit6;
  *   FUN_1b34(+$1F, 0, 0); on ok maybe copy +$25 -> child[+$24&$3F];
  *   if +$23 == +$20 free else INC +$20
+ *
+ * TREY floor strips: script `08 5c 00 fb 1f 29 ... fb 1a 00` -- child
+ * t$29 at stream Y $5C+$9D=$F9. FUN_261f freezes Y for +$1F==$29 so a
+ * path cursor that wanders into the $25FF bob block cannot stair-step
+ * the platform (see pc_spawn dumps).
  */
 void ai_spawner_6c3f(void)
 {

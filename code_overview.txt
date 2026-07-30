@@ -1722,6 +1722,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Gear SPRIMAGE $7C2C textured; PC stuck on template stub $14D8 (purple
   debug rect). Guest $7AE9 ends in $2522/$256B/$2772 face select from
   (+$19) table; PC Phase 0 omitted it. Wired goz_2522 into ai_shot_7e16.
+2026-07 TREY end floor stairs + t$5D height (pc_spawn/pc_spawn2 vs
+  gears_spawn):
+  Flat t$29 should all sit at Y=$F9 (script `08 5c 00` + #$9D via t$08
+  spawner, child +$1F=$29, `fb 1a 00`). PC dumps: t$08 at Y=$111 with
+  path +$1A=8 / +$19=6 mid $25FF bob (`59 01 04` dy=+4); live t$29 at
+  $F9/$101/$119 (= hold Y + n*4). Walkers script Y=$46->$E3; look
+  buried/airborne vs stair floors. X spacing 92 vs 98 = emit while
+  spawner Y-drifted. Fix: FUN_261f freezes VPOS for +$1F==$29 and snaps
+  cursor/Y if +$1A>=8; path op $269A (case 0x08) no longer stubbed.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
