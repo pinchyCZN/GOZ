@@ -3424,6 +3424,9 @@ void FUN_165f(void)
 	case 0x8DF3: /* YARB t$12 -- JMP $1750 */
 	case 0x8E06: /* YARB t$14 BG -- JMP $1750 */
 	case 0x8FA3: /* XTNT t$16 BG -- JMP $1750 */
+	case 0x7C89: /* SEBB t$17 BG -- JMP $1750 */
+	case 0x7830: /* SZZZ t$18 BG -- JMP $1750 */
+	case 0x7C5D: /* TRAX t$10 BG -- JMP $1750 */
 		ai_queue_1750(); /* scroll-cancel BG / queue */
 		break;
 	case 0x7E84: /* YARB t$64 rocky seafloor -- JMP $2311 */
@@ -3661,14 +3664,15 @@ void FUN_165f(void)
 	default:
 		/*
 		 * Cart-relocated / unmapped AI PCs: dispatch by GoObj type (+$02).
-		 * Scroll-cancel BG/queue: t$11/$12/$13/$14/$15/$16/$19 JMP $1750.
+		 * Scroll-cancel BG/queue: t$11..$19 (as used) JMP $1750.
 		 * If the type-table word is wrong/unrelocated, still run cancel.
 		 */
 		{
 			byte type_id = g_ram[(ushort)(DAT_003d + 2)];
 
-			if(type_id == 0x11 || type_id == 0x12 || type_id == 0x13 ||
-				type_id == 0x14 || type_id == 0x15 || type_id == 0x16 ||
+			if(type_id == 0x10 || type_id == 0x11 || type_id == 0x12 ||
+				type_id == 0x13 || type_id == 0x14 || type_id == 0x15 ||
+				type_id == 0x16 || type_id == 0x17 || type_id == 0x18 ||
 				type_id == 0x19)
 				ai_queue_1750();
 			else if(type_id == 0x64)

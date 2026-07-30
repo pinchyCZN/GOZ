@@ -1080,7 +1080,10 @@ static void draw_live_object_rects(void)
 		case 0x14:
 		case 0x15:
 		case 0x16:
+		case 0x17:
+		case 0x18:
 		case 0x19:
+		case 0x10: /* TRAX scroll BG */
 			cr = 90; cg = 90; cb = 110;
 			outline_only = 1;
 			dim_label = 1;

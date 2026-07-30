@@ -1797,6 +1797,18 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Fix: widen pre-decode cull to +/-160; camera subtract uses $C8/$C9
   word. Soft blit still clips pixels to 0..101.
 
+2026-07 SEBB t$17 BG striped (fixed):
+  gears_sebb/pc_sebb: t$17 AI $7C89 JMP $1750 unmapped (no case, type
+  fallback lacked $17). Fix: case $7C89 + type_id $17 -> ai_queue_1750.
+
+2026-07 SZZZ t$18 BG striped (fixed):
+  pc_szzz: t$18 AI $7830 JMP $1750. Fix: case $7830 + type_id $18 ->
+  ai_queue_1750.
+
+2026-07 TRAX t$10 BG striped (fixed):
+  pc_traxx: t$10 AI $7C5D JMP $1750 (not t$18). Fix: case $7C5D +
+  type_id $10 -> ai_queue_1750.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
