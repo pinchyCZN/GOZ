@@ -753,7 +753,7 @@ void FUN_1a28(void); /* mark $70,X + set +$1F=1 after hit */
 void ai_shield_71b3(void); /* guest t$04 part AI $71B3 (shield) */
 void ai_weapon_738a(void); /* guest t$02 part AI $738A (B laser) */
 void ai_part_7376(void); /* guest t$03 rear hit-part AI $7376 */
-void ai_part_6f3d(void); /* guest t$06 AI $6F3D (anti-cull) */
+void ai_part_6f3d(void); /* guest t$06 AI $6F3D (laser tip pens) */
 static void player_level_clamp_x_2e3f(void);
 static void player_camera_follow_2e69(void);
 static void player_dock_clamps_747c(void);
@@ -3399,7 +3399,7 @@ void FUN_165f(void)
 		ai_part_7376(); /* t$03 rear kill volume — FUN_2f84 */
 		break;
 	case 0x6F3D:
-		ai_part_6f3d(); /* t$06 — INC $65 anti-cull */
+		ai_part_6f3d(); /* t$06 laser tip — $1C55 pens */
 		break;
 	case 0x7542:
 		ai_blob_7542(); /* t$31 scale blob — $31FC + bump + $1FC1 #$99 */
@@ -9086,6 +9086,9 @@ static void goz_sign_spawn_touch_child(byte *parent)
  * FUN_276e($D2,$03) switches the parent to type_rec+$02D2 ($6A5E) -- the
  * wide portal body. Child keeps $6913 at X-1. Skipping $276E left both
  * SCBs on $6913 so soft-Suzy only showed the edge sliver.
+ *
+ * Hold-laser stop: guest @$68E9 st==2 path ends in $2311 (FUN_1fff) so
+ * $6B parks tip t$06 on the portal; without it the beam ghosts through.
  */
 void ai_sign_67a3(void)
 {
@@ -9140,6 +9143,22 @@ void ai_sign_67a3(void)
 		if((DAT_0008 & 3) == 0)
 			FUN_1c55(5, 7);
 		FUN_1c37(0x0d, 0x0f);
+		if(DAT_0013 != 0)
+			return;
+		/*
+		 * Guest @$68E9: expand box, Y-nudge + $2314 (player bump) x2,
+		 * restore box, then $2311 = FUN_1fff (stops hold-laser / parks
+		 * tip t$06 via $6B) + $2314.
+		 */
+		goz_284c(0x13);
+		FUN_1afe(0x0f);
+		FUN_2314();
+		FUN_1afe(0xe2);
+		FUN_2314();
+		FUN_1afe(0x0f);
+		goz_284c(0x0f);
+		(void)FUN_1fff();
+		FUN_2314();
 		return;
 	}
 	FUN_1c55(4, 7);
@@ -12925,11 +12944,15 @@ void ai_part_7376(void)
 }
 
 /*
- * ai_part_6f3d - guest t$06 @$6F3D. INC $65 then pen blend; Phase 0: anti-cull.
+ * ai_part_6f3d - guest t$06 @$6F3D (hold-laser impact tip).
+ * INC $65 anti-cull; FUN_1c55(8,$0F) animates tip pens. Position / SKIP
+ * come from FUN_2203 ($6B hit X from FUN_1fff).
  */
+// FUN_6f3d
 void ai_part_6f3d(void)
 {
 	DAT_0065 = (char)(DAT_0065 + 1);
+	FUN_1c55(8, 0x0f);
 }
 
 /*
@@ -12983,12 +13006,16 @@ void ai_shield_71b3(void)
 
 /*
  * ai_weapon_738a - guest t$02 part AI @$738A (B-hold laser cue).
- * B-only ($68==1) and $67!=2: flags1 &= ~4 (laser on). Else flags1 |= 4.
- * SFX $07 / pen JSR $1FA0 still open.
+ * Off (dock/$13/$1B / not B-only / $67==2): CTL1 |= SKIP.
+ * On: clear SKIP, SFX #$07 every 4 frames, color-cycle pen1 via
+ * FUN_1fa0: (+$0F & $F0) | ((rand&3)+4) -- guest @$73B3..$73C5.
+ * Beam length is HSIZ hi (+$0C) from FUN_2203; tip is t$06.
  */
+// FUN_738a
 void ai_weapon_738a(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte pen;
 
 	DAT_0065 = (char)(DAT_0065 + 1);
 	if((DAT_0062 != 0) || (DAT_0013 != 0) || (DAT_001b != 0) ||
@@ -12999,6 +13026,9 @@ void ai_weapon_738a(void)
 	if((DAT_0008 & 3) == 0)
 		FUN_1cad(7);
 	obj[1] = (byte)(obj[1] & 0xFB);
+	/* Guest: LDY #$0F / JSR $1FA0 / AND #3 / CLC ADC #4 / ORA into +$0F */
+	pen = (byte)((FUN_1fa0() & 3) + 4);
+	obj[0x0f] = (byte)((obj[0x0f] & 0xf0) | pen);
 }
 
 /*

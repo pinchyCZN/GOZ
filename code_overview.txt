@@ -1664,6 +1664,12 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   -> parent SPRIMAGE = type_rec+$02D2 ($6A5E) wide body; child keeps $6913.
   PC skipped that as "cosmetic" so both stayed on $6913. Fixed in
   ai_sign_67a3; st==2 heals $6913->armed + uses $1C37 for D..F.
+2026-07 laser color cycle + portal beam stop:
+  t$02 AI $738A on B-hold: clear SKIP + pen1 cycle
+  (+$0F=(+$0F&$F0)|((FUN_1fa0&3)+4)); PC had SKIP only -> flat red.
+  t$06 tip AI $6F3D: FUN_1c55(8,$0F) (was INC $65 only).
+  Portal st==2 must end in $2311=FUN_1fff so $6B / FUN_2203 parks tip
+  on the gate; without it hold-laser ghosted through t$09.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
