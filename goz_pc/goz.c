@@ -3381,6 +3381,23 @@ void FUN_165f(void)
 	case 0x7DB2:
 		ai_hostile_7716(); /* t$66 BOTZ reloc of solo ship */
 		break;
+	case 0x7A7C:
+		/*
+		 * Overlay collision: EBYX t$1B BG JMP $1750 @$7A7C vs TRAX t$66
+		 * solo-ship body at the same PC (A2 88... = BASE $7716 reloc).
+		 * Bare case -> ai_queue_1750 left TRAX ships on X-1 only (spawn
+		 * staircase, +$1A stuck at 0). Peek guest bytes.
+		 */
+		{
+			byte *ai = GUEST_PTR(0x7A7C);
+
+			if(ai[0] == 0x4c &&
+				(ushort)(ai[1] | ((ushort)ai[2] << 8)) == 0x1750)
+				ai_queue_1750();
+			else
+				ai_hostile_7716();
+		}
+		break;
 	case 0x7909:
 		/*
 		 * Overlay collision: SEBB t$59 spinner body @$7909 vs ANEX t$11
@@ -3439,7 +3456,6 @@ void FUN_165f(void)
 	case 0x7C89: /* SEBB t$17 BG -- JMP $1750 */
 	case 0x7830: /* SZZZ t$18 BG -- JMP $1750 */
 	case 0x7C5D: /* TRAX t$10 BG -- JMP $1750 */
-	case 0x7A7C: /* EBYX t$1B BG -- JMP $1750 */
 	case 0x7D02: /* RATT t$1A BG -- JMP $1750 */
 	case 0x80D6: /* YARR t$1D BG -- JMP $1750 */
 	case 0x7C04: /* ZYRB t$1C BG -- JMP $1750 */

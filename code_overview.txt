@@ -1813,6 +1813,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   pc_ebyx: t$1B AI $7A7C JMP $1750. Fix: case $7A7C + type_id $1B ->
   ai_queue_1750.
 
+2026-07 TRAX t$66 staircase / stuck (fixed):
+  gears_trax_t66/pc_trax_t66: t$66 tmpl AI @$7A7C (solo-ship body =
+  BASE $7716; bytes A2 88...). Same PC as EBYX t$1B JMP $1750. Bare
+  case $7A7C -> ai_queue_1750 left ships on X-1 only (spawn staircase
+  X+24/Y+8, +$1A=0). Gear one ship at Y=$B1 +$1A=$13. Fix: peek $7A7C
+  for JMP $1750 else ai_hostile_7716 (type_id $66 fallback kept).
+
 2026-07 RATT t$1A BG striped (fixed):
   pc_ratt: t$1A AI $7D02 JMP $1750. Fix: case $7D02 + type_id $1A ->
   ai_queue_1750.
