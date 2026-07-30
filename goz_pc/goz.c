@@ -157,6 +157,8 @@ typedef struct GoObj {
 	                     pipes); NOT under spawn. Spawn ship-height solids
 	                     = t$6A/$6B buildings only (no floor GoObj). Live
 	                     floor-approach $22CD = t$6A dome.
+	                     t$76 mode $8C07 AI $8BD0 - VSIZ breathe ($312F) +
+	                     HFLIP flicker; +$20+=+$21 triangle; +$1B=A<<1.
 	                     t$6E mode $7F99 AI $7F96->$279A->$1FE9 - script
 	                     @$181C->FUN_3420 (scroll VM $1784 / ret $1774);
 	                     1xspawn -> 4-slot Y-column delta$11 (lethal). Pipe-top
@@ -632,6 +634,7 @@ void ai_break_7fec(void); /* guest t$6F ZORT cone AI $7FEC */
 void ai_break_81f7(void); /* guest t$71 ZORT dome AI $81F7 */
 void ai_box_7771(void); /* guest t$77 BOXX destructible crate AI $7771 */
 void ai_column_7f96(void); /* guest t$6E ZORT column/flame AI $7F96 */
+void ai_flame_8bd0(void); /* guest t$76 ZORT stretch flame AI $8BD0 */
 void ai_pipe_1fe9(void); /* guest t$72/$73/$74 JMP $279A/$1FE9 */
 void FUN_261f(void); /* path VM @ $25FF (spawner walk) */
 void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
@@ -3585,6 +3588,9 @@ void FUN_165f(void)
 	case 0x2831:
 		ai_pipe_1fe9(); /* t$70 → $2831 VSIZ latch + $1FE9 */
 		break;
+	case 0x8BD0:
+		ai_flame_8bd0(); /* t$76 ZORT stretch/flicker flame */
+		break;
 	default:
 		/*
 		 * Cart-relocated / unmapped AI PCs: dispatch by GoObj type (+$02).
@@ -3815,6 +3821,8 @@ void FUN_165f(void)
 				ai_box_7771();
 			else if(type_id == 0x6e || type_id == 0x72)
 				ai_column_7f96();
+			else if(type_id == 0x76)
+				ai_flame_8bd0();
 			else if(type_id == 0x73 || type_id == 0x74 || type_id == 0x70)
 				ai_pipe_1fe9();
 		}
@@ -10201,9 +10209,14 @@ void ai_box_7771(void)
 
 /*
  * ai_column_7f96 - guest t$6E/$72 @$7F96/@$84ED → $279A → $27A0 then $1FE9.
- * If +$1F!=0: spawn that many stacked copies (move parent by −ext each),
- * then lethal solid. Vertical “flame column” when script loads +$1F.
+ * If +$1F!=0: spawn that many stacked copies (move parent by −ext−1 each),
+ * then lethal solid. Vertical column when script loads +$1F.
  * NERB relocates t$2F dragon to $7F96 — FUN_165f must gate by type.
+ *
+ * Guest $27B0: LDY#$1B / CLC / LDA#0 / SBC ($3D),Y / STA $ED.
+ * CLC before SBC forces borrow => $ED = -ext - 1 (not plain -ext).
+ * t$6E +$1B=$10 -> $ED=$EF (-$11). gears_t6e Y $120/$131/$142/$153;
+ * PC had -$10 so seams overlapped (missing yellow joint pixels).
  */
 void ai_column_7f96(void)
 {
@@ -10215,7 +10228,8 @@ void ai_column_7f96(void)
 	n = obj[0x1f];
 	if(n != 0) {
 		obj[0x1f] = 0;
-		ed = (byte)(0 - obj[0x1b]); /* guest: LDA#0 SBC +$1B → $ED */
+		/* CLC; LDA #0; SBC (+$1B) => -ext - 1 */
+		ed = (byte)(~obj[0x1b]);
 		saved = DAT_35f6;
 		DAT_35f6 = 1;
 		g_ram[0x35f6] = 1;
@@ -10232,6 +10246,42 @@ void ai_column_7f96(void)
 		g_ram[0x35f6] = saved;
 	}
 	FUN_1fe9();
+}
+
+/*
+ * ai_flame_8bd0 - guest t$76 @$8BD0 (ZORT animated flame).
+ * Template $8BC0: SPRIMAGE $8C07, AI $8BD0. Dump: gears_t76_flame.
+ *
+ * ($08&3)==0: EOR SPRCTL0 #$20 (HFLIP flicker).
+ * +$20 += +$21 (phase step; stream arms +$21=$03).
+ * Triangle from +$20: lo5 = & $1F; if bit5 set EOR #$1F; then +$08.
+ * FUN_312F(A) -> VSIZ word (A<<4); ASL A -> +$1B hitbox tracks stretch.
+ * JMP $2289 contact damage.
+ *
+ * PC had no $8BD0 case: VSIZ stayed $0100, +$20 never advanced
+ * (gears VSIZ~$0250 +$20~$62 vs pc $0100 +$20=$00).
+ */
+// FUN_8bd0 / tmpl AI $8BD0
+void ai_flame_8bd0(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte phase;
+	byte x;
+
+	if((DAT_0008 & 3) == 0)
+		obj[0] = (byte)(obj[0] ^ 0x20);
+
+	phase = (byte)(obj[0x21] + obj[0x20]);
+	obj[0x20] = phase;
+
+	x = (byte)(phase & 0x1f);
+	if((phase & 0x20) != 0)
+		x = (byte)(x ^ 0x1f);
+	x = (byte)(x + 8);
+
+	FUN_312f(x);
+	obj[0x1b] = (byte)(x << 1);
+	(void)FUN_2289();
 }
 
 /*

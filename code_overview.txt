@@ -1699,6 +1699,16 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Also DAT_0015 not cleared with guest STZ $06..$2C (dock leftover;
   dump $15=1). Fix: _DAT_003f[9/10] write; mirror $98/$99; clear $15
   (+$14/$16/$17/$19/$1A) C shadows.
+2026-07 ZORT t$6E tower seams (gears_t6e vs pc_t6e):
+  Four segments mode $7F99; Gear Y delta $11, PC delta $10 (same
+  SPRIMAGE). Guest $27B2: CLC / LDA#0 / SBC (+$1B) => -ext-1 ($1B=$10
+  -> $ED=$EF). PC used plain -ext. Overlap hid yellow joint pixels.
+  Fixed ai_column_7f96: ed = ~(+ $1B).
+2026-07 ZORT t$76 flame (gears_t76_flame vs pc_t76_flame):
+  Mode $8C07 AI $8BD0 present in type table but unmapped in FUN_165f.
+  Gear: VSIZ~$0250 +$20~$62 HFLIP; PC: VSIZ $0100 +$20=$00 frozen.
+  Wired ai_flame_8bd0: HFLIP every 4f, +$20+=+$21 triangle, $312F
+  VSIZ, +$1B=A<<1, $2289.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
