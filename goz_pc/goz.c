@@ -9077,9 +9077,15 @@ static void goz_sign_spawn_touch_child(byte *parent)
 /*
  * ai_sign_67a3 - guest t$09 @$67A3 ("ENTER PORTAL" sign).
  *
- * Park: +$21!=0 → $0A=2; Xlo==$50 → $0A=7 (not >= — offscreen $FF
- * must not park). Arming: +$1F 0→2 + spawn child with +$1F=1; only
+ * Park: +$21!=0 -> $0A=2; Xlo==$50 -> $0A=7 (not >= -- offscreen $FF
+ * must not park). Arming: +$1F 0->2 + spawn child with +$1F=1; only
  * that child (or +$22 bit4 shortcut) runs FUN_2349 touch.
+ *
+ * Visual split (not palette limits): template SPRIMAGE $6913 is the thin
+ * color-cycling edge (data sits right after this AI). Guest @$67F5
+ * FUN_276e($D2,$03) switches the parent to type_rec+$02D2 ($6A5E) -- the
+ * wide portal body. Child keeps $6913 at X-1. Skipping $276E left both
+ * SCBs on $6913 so soft-Suzy only showed the edge sliver.
  */
 void ai_sign_67a3(void)
 {
@@ -9108,7 +9114,12 @@ void ai_sign_67a3(void)
 	}
 	if(st == 0) {
 		obj[0x1f] = 2;
-		/* Guest @$67E1: $284C/$276E pen setup — cosmetic; open */
+		/* Guest @$67E1: hitbox + pen seed + wide SPRIMAGE, then child */
+		goz_284c(0x0f);
+		obj[0x12] = 0x88;
+		obj[0x16] = 0x88;
+		obj[0x15] = 0xcc;
+		FUN_276e(0xd2, 0x03);
 		goz_sign_spawn_touch_child(obj);
 		return;
 	}
@@ -9117,10 +9128,18 @@ void ai_sign_67a3(void)
 		return;
 	}
 	if(st == 2) {
-		/* Guest @$68CD shimmer / drift — palette only for now */
+		/* Heal dumps / prior PC runs that armed without $276E */
+		if(obj[5] == 0x13 && obj[6] == 0x69) {
+			goz_284c(0x0f);
+			obj[0x12] = 0x88;
+			obj[0x16] = 0x88;
+			obj[0x15] = 0xcc;
+			FUN_276e(0xd2, 0x03);
+		}
+		/* Guest @$68CD: even shimmer $1C55; always $1C37 on D..F */
 		if((DAT_0008 & 3) == 0)
 			FUN_1c55(5, 7);
-		FUN_1c55(0x0d, 0x0f);
+		FUN_1c37(0x0d, 0x0f);
 		return;
 	}
 	FUN_1c55(4, 7);

@@ -1657,6 +1657,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   ($0D,$0F)+($02,$03). PC ai_player_7402 omitted that -- dump dock flame
   frozen; post-exit new ship often +$16=0 so pens D..F stay 0 (invisible)
   while t$03 damage still worked. Wired seed + shimmer into $7402.
+2026-07 portal t$09 only thin color-cycling sliver:
+  End-of-level uses two t$09 SCBs (parent +$1F=2, child +$1F=1 at X-1).
+  Template SPRIMAGE $6913 is the thin edge strip (data after AI $67A3).
+  Guest arming @$67E1: $284C($0F), pens +$12/$15/$16, FUN_276e($D2,$03)
+  -> parent SPRIMAGE = type_rec+$02D2 ($6A5E) wide body; child keeps $6913.
+  PC skipped that as "cosmetic" so both stayed on $6913. Fixed in
+  ai_sign_67a3; st==2 heals $6913->armed + uses $1C37 for D..F.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
