@@ -128,8 +128,9 @@ void goz_dock_reapply_stage_override(void);
  *   AABB; hostile FUN_1fff walks that list -> FUN_1f93. Godmode ($2349 CLC)
  *   does not affect this. Laser hold-B is separate geometry inside FUN_1fff.
  * Staged damage ZP $67 via INC @$22CD: 0 full; 1 no shield (A noop);
- * 2 no hold-laser (t02f1 stays $94; tap fire still works). Hit at
- * $67==2 -> death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
+ * 2 no hold-laser (t02f1 stays $94; tap fire still works). Each hit also
+ * FUN_3026 t$07 scale blast at player. Hit at $67==2 -> death arm @$22F0
+ * ($10=$13, +$1F=1, f1|=4, $1B=1); $88 unused.
  * Main loop: DEC $10 -> DEC $82 @$0560 -> FUN_0f53 dock stay; fly-out load
  * (BMI -> game over). Stage-up JSR $217Cx3 -> $24A8 then ADC knock tables
  * into $1E/$1F; frame @$2E11 applies via FUN_1b02/1afe. Soft bump same
@@ -147,7 +148,8 @@ typedef struct GoObj {
 	byte flags1;      /* +1  SPRCTL1; often $10; death arm |=4 */
 	byte type;        /* +2  SPRCOLL + game type: $01 player; $02-$04 parts;
 	                     $08 spawner; $2D hostile (L1); $05 bomb drop (AI $7053);
-	                     $07 explosion FX (FUN_3058 on kill; AI $653F scale);
+	                     $07 explosion FX (FUN_3058/3031 kill; FUN_3026 player
+	                     damage; AI often $6CC8 scale / stage tmpl may $653F);
 	                     $66 scroll hazard
 	                     (AI $7716; +27 when FUN_1FFF commits: B+geometry);
 	                     $0B death FX (FUN_1f93; +$1F countdown); $A9 list/camera
@@ -592,6 +594,7 @@ void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
 byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
 byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
+byte FUN_3026(void); /* spawn t$07 player-damage FX (guest $3026; no SFX) */
 void FUN_3018(void); /* guest $3018: XOR child CTL0 with (rng<<2)&$30 */
 void FUN_1b59(void); /* guest $1B59: place child at parent AABB center */
 void FUN_31fc(byte phase_off); /* INC (obj+Y)&$0F → H/VSIZ lo breathe */
@@ -5770,6 +5773,30 @@ byte FUN_3031(void)
 }
 
 /*
+ * FUN_3026 - guest $3026. Player-damage blast (from $2294 while $3D=player):
+ * $35F6=4, BRA into $3031 body after SFX -- FUN_3420(7), +$20=2, $1B59,
+ * $3018. No SFX here ($2294 plays #$0E x3 after $36C6). Kind +$20=2 drives
+ * ai_scale_6cc8 LUT pulse (IMG $6D1D on stages where t$07 tmpl AI=$6CC8).
+ */
+// FUN_3026
+byte FUN_3026(void)
+{
+	byte saved = DAT_35f6;
+
+	DAT_35f6 = 4;
+	FUN_3420(7);
+	if(DAT_00f7 == 0) {
+		DAT_35f6 = saved;
+		return 1;
+	}
+	_DAT_00f6[0x20] = 2;
+	FUN_1b59();
+	FUN_3018();
+	DAT_35f6 = saved;
+	return 0;
+}
+
+/*
  * FUN_31fc - guest $31FC. Y = phase field; INC & $0F → phase; HSIZ/VSIZ lo
  * from $3213/$321B (16-entry breathe tables). Blobs use +$1F; t$62 chase +$22.
  */
@@ -10058,8 +10085,10 @@ static void FUN_217c(void)
 
 /*
  * goz_player_bump_2294 - guest $2294 body (shared by $2289 / $1FE9).
- * No RNG gate — caller decides. Returns 1 if damage applied.
- * Guest also JSR $3026/$36C6 (open); knock $217C x3 on stage-up path.
+ * No RNG gate -- caller decides. Returns 1 if damage applied.
+ * While $3D=player: FUN_3026 (t$07 scale blast) + FUN_36c6 (voice hush),
+ * then SFX #$0E x3. Stage-up: INC $67 + $217C x3; at $67==2: death arm
+ * ($10=$13, +$1F=1, f1|=4, $1B=1) via ($3F) on guest -- same fields here.
  */
 static byte goz_player_bump_2294(void)
 {
@@ -10076,24 +10105,25 @@ static byte goz_player_bump_2294(void)
 
 	saved = DAT_003d;
 	DAT_003d = pl;
+	(void)FUN_3026();
+	FUN_36c6();
 	FUN_1cad(0x0E);
 	FUN_1cad(0x0E);
 	FUN_1cad(0x0E);
+	DAT_003d = saved;
 	if(DAT_0067 == 2) {
 		DAT_0010 = 0x13;
-		g_ram[(ushort)(DAT_003d + 0x1f)] = 1;
-		g_ram[(ushort)(DAT_003d + 1)] =
-			(byte)(g_ram[(ushort)(DAT_003d + 1)] | 4);
+		g_ram[(ushort)(pl + 0x1f)] = 1;
+		g_ram[(ushort)(pl + 1)] =
+			(byte)(g_ram[(ushort)(pl + 1)] | 4);
 		DAT_001b = 1;
 	} else {
 		DAT_0067 = (char)(DAT_0067 + 1);
-		DAT_003d = saved; /* knock uses hostile in $3D */
+		/* knock tables use hostile still in $3D */
 		FUN_217c();
 		FUN_217c();
 		FUN_217c();
-		DAT_003d = pl;
 	}
-	DAT_003d = saved;
 	return 1;
 }
 

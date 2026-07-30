@@ -1825,6 +1825,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   pc_zyrb: t$1C AI $7C04 JMP $1750. Fix: case $7C04 + type_id $1C ->
   ai_queue_1750.
 
+2026-07 player damage/death explode missing (fixed):
+  gears_styx_explode vs pc_styx_explode mid-blast: both $67=2 / $1B=1 /
+  player SKIP; Gear had 3 live t$07 near ship (IMG $6D1D, +$20=2, HVSIZ
+  pulse via AI $6CC8); PC had none. Guest $2294 (after $3D=player) JSR
+  $3026 then $36C6 then SFX #$0E x3 -- PC bump skipped $3026/$36C6 so
+  part-loss and full death armed with no blast (ship just SKIP/vanish).
+  Fix: FUN_3026 ($35F6=4, FUN_3420(7), +$20=2, $1B59, $3018; no SFX) +
+  call from goz_player_bump_2294. Floor AI $2294 x3 => up to 3 sparks.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
