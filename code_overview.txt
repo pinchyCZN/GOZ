@@ -1821,6 +1821,10 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   pc_yarr: t$1D AI $80D6 JMP $1750. Fix: case $80D6 + type_id $1D ->
   ai_queue_1750.
 
+2026-07 ZYRB t$1C BG striped (fixed):
+  pc_zyrb: t$1C AI $7C04 JMP $1750. Fix: case $7C04 + type_id $1C ->
+  ai_queue_1750.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
