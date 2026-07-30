@@ -1580,6 +1580,14 @@ void load_stage(void)
 	DAT_0012 = 0;
 	DAT_0013 = 0;
 	DAT_0014 = 0;
+	/* Guest STZ $06..$2C includes $15 (land/elevator arm). C shadow was
+	 * omitted -- dock left DAT_0015=1 and sync_to_ram restored it after
+	 * load (ZORT dump $15=1 vs Gear 0). */
+	DAT_0015 = 0;
+	DAT_0016 = 0;
+	DAT_0017 = 0;
+	DAT_0019 = 0;
+	DAT_001a = 0;
 	DAT_001b = 0;
 	DAT_001c = 0;
 	DAT_001e = 0;
@@ -1595,6 +1603,8 @@ void load_stage(void)
 	g_ram[0x0e] = 0;
 	g_ram[0x10] = 0;
 	g_ram[0x13] = 0;
+	g_ram[0x14] = 0;
+	g_ram[0x15] = 0;
 	g_ram[0x1b] = 0;
 	DAT_00e6 = 1;
 	DAT_00e7 = 1;
@@ -1667,6 +1677,10 @@ void load_stage(void)
 	DAT_0006 = FUN_19a5();
 	DAT_0098 = FUN_19a5();
 	DAT_0099 = FUN_19a5();
+	/* Guest keeps $98/$99 in ZP for the whole stage; host must mirror or
+	 * dumps show 0 and any ZP reader sees a miss. */
+	g_ram[0x98] = DAT_0098;
+	g_ram[0x99] = (byte)DAT_0099;
 	while(true) {
 		cVar1 = FUN_19a5();
 		if(cVar1 == -1) break;
@@ -1708,7 +1722,7 @@ void load_stage(void)
 		if(g_ram[(ushort)(byte)(cVar1 + 0x70)] != 0) {
 			FUN_3420(cVar1 + 12);
 			_DAT_00f6 = &g_ram[(ushort)CONCAT11(DAT_00f7, DAT_00f6)];
-			g_ram[(ushort)(_DAT_00f6 + 0x1f)] = 1;
+			_DAT_00f6[0x1f] = 1;
 		}
 		cVar1 = cVar1 + -1;
 	} while(-1 < cVar1);
@@ -1717,10 +1731,18 @@ void load_stage(void)
 	FUN_1265();
 	DAT_00c8 = 0x9d;
 	DAT_00c9 = 0;
+	/*
+	 * Guest $08E0: LDA $98 / BEQ; CLC ADC #$9D / STA ($3F),Y / INY;
+	 * LDA#0 ADC#0 / STA ($3F),Y. Host used g_ram[(ushort)(_DAT_003f+9)]
+	 * which truncates the host pointer -- lo never hit the ship, hi did
+	 * (carry). Defaults Y=$00A2 + hi=1 -> $01A2; camera @$2E7A then
+	 * clamps Ylo to $5D -> $015D (into ZORT t$6A). Gear stays $013D
+	 * ($98=$A0 + $9D). Write via object pointer / guest addr.
+	 */
 	if(DAT_0098 != 0) {
 		bVar2 = 0x62 < DAT_0098;
-		g_ram[(ushort)(_DAT_003f + 9)] = DAT_0098 + 0x9d;
-		*(bool *)(_DAT_003f + 10) = bVar2;
+		_DAT_003f[9] = (byte)(DAT_0098 + 0x9d);
+		_DAT_003f[10] = (byte)bVar2;
 	}
 	if(DAT_0099 != 0) {
 		/* X = DAT_0099 */
@@ -10102,27 +10124,34 @@ void ai_break_7fec(void)
 }
 
 /*
- * ai_break_81f7 - guest t$71 @$81F7 (dome). Bump; laser only if $6A==2
- * (hold-B beam lock): FUN_3031 + score $10 x40 + +$1F=1.
+ * ai_break_81f7 - guest t$71 @$81F7 (ZORT dome).
+ * Intact (+$1F==0): bump; laser only if $6A==2 (hold-B lock) -> FUN_3031,
+ * score $10 x40, +$1F=1, then fall into wreck path same tick.
+ * Wreck (+$1F!=0): +$1B=$11, FUN_276e($B1,$02) -> cracked SPRIMAGE
+ * (type_rec+$01B1 = $839F), keep testing $1FFF. Do NOT FUN_35f7 -- that
+ * deleted the dome top on PC (gears_t71 keeps t$71 img $839F).
  */
+// FUN_81f7
 void ai_break_81f7(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte n;
 
 	FUN_2289();
-	if(obj[0x1f] != 0) {
-		FUN_35f7();
-		return;
+	if(obj[0x1f] == 0) {
+		if(FUN_1fff() == 0)
+			return;
+		if(DAT_006a != 2)
+			return;
+		(void)FUN_3031();
+		for(n = 0x28; n != 0; n--)
+			FUN_2269(0x10);
+		obj[0x1f] = 1;
+		/* guest BRA $8226 -- wreck art this frame */
 	}
-	if(FUN_1fff() == 0)
-		return;
-	if(DAT_006a != 2)
-		return;
-	(void)FUN_3031();
-	for(n = 0x28; n != 0; n--)
-		FUN_2269(0x10);
-	obj[0x1f] = 1;
+	obj[0x1b] = 0x11;
+	FUN_276e(0xb1, 2);
+	(void)FUN_1fff();
 }
 
 /*

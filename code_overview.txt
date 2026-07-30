@@ -1686,6 +1686,19 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   HSIZ/VSIZ hi from +$1F so $02->$0200, expand +$1B hitbox), JMP $1750.
   PC skipped $27E2 -- +$1F stayed 2 so HFLIP jittered every frame and
   HV stayed $0100. Wired FUN_27e2 into $7B72 and $7C71.
+2026-07 ZORT t$71 cracked dome (gears_t71 vs pc_t71):
+  Guest $81F7 wreck (+$1F!=0): +$1B=$11, FUN_276e($B1,$02) -> SPRIMAGE
+  $839F cracked art; keep object. PC FUN_35f7'd on +$1F so the top
+  vanished. Fixed ai_break_81f7 to match guest (no free).
+2026-07 ZORT spawn Y (gears_zort_start vs pc_zort_start):
+  Stream $74AF = $01,$A0,$3C (palette / $98 / $99) match. Gear player
+  Y=$013D ($A0+$9D) above t$6A@$0154; PC Y=$015D into platform.
+  Cause: load_stage wrote spawn via g_ram[(ushort)(_DAT_003f+9)] (host
+  ptr trunc) -- lo missed ship; hi carry landed. Defaults Y=$00A2 + hi
+  -> $01A2; camera @$2E7A clamps Ylo>=$5D down to $5D -> $015D.
+  Also DAT_0015 not cleared with guest STZ $06..$2C (dock leftover;
+  dump $15=1). Fix: _DAT_003f[9/10] write; mirror $98/$99; clear $15
+  (+$14/$16/$17/$19/$1A) C shadows.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
