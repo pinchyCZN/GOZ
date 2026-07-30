@@ -1651,6 +1651,12 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   .bss (zeros) and Ghidra kept Y=3 for the second table byte so only
   $7B/$7A were written -- $78/$79 leftover + zeroed $7A/$7B => AAZE.
   Fixed: g_ram[$0FC6+X] + FUN_1044(X,3) then FUN_1044(X+1,1).
+2026-07 ship exhaust visible but static / missing after dock exit:
+  Flame is in t$01 art (t$03 is SKIP hit volume only). Guest player AI
+  @$7412 seeds +$16/$15/$10 when +$16==0, then even frames FUN_1c55
+  ($0D,$0F)+($02,$03). PC ai_player_7402 omitted that -- dump dock flame
+  frozen; post-exit new ship often +$16=0 so pens D..F stay 0 (invisible)
+  while t$03 damage still worked. Wired seed + shimmer into $7402.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

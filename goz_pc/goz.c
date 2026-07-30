@@ -13150,6 +13150,8 @@ static void player_lock_sprite_1fef(void)
  * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
  * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
  * Mode word +5/+6 from $B1; camera+$21AA inside FUN_2dc1.
+ * Guest $7412..$743A: seed exhaust pens if +$16==0, then even-frame
+ * FUN_1c55($0D,$0F)+($02,$03) pen shimmer (flame in t$01 art).
  * Guest tails JMP $2D7E to glue t$02/$03/$04 to the ship (exhaust box).
  * Shield/laser logic: part AIs $71B3 / $738A.
  *
@@ -13197,6 +13199,23 @@ void ai_player_7402(void)
 	player_apply_tilt_mode_word();
 	/* Guest $2F20: FUN_11a3 + $E8..$EC -> $0368..$036C (clears inhibit). */
 	player_refresh_hitbox_2f20();
+	/*
+	 * Guest $7412..$743A (in type-$01 AI at $7402): exhaust / hull pen
+	 * shimmer. If +$16==0, seed +$16=$56, +$15=$C4, +$10=$45 (dump dock
+	 * ships often land with +$16=0 and pens D..F clear -- no flame art).
+	 * Even frames ($08&1)==0: FUN_1c55($0D,$0F) then ($02,$03). Without
+	 * this, dock dump shows static flame and post-exit ship loses exhaust
+	 * pixels (t$03 hit box still works).
+	 */
+	if(obj[0x16] == 0) {
+		obj[0x16] = 0x56;
+		obj[0x15] = 0xc4;
+		obj[0x10] = 0x45;
+	}
+	if((DAT_0008 & 1) == 0) {
+		FUN_1c55(0x0d, 0x0f);
+		FUN_1c55(2, 3);
+	}
 	/* Guest JMP $2D7E — without this, rear t$03 never follows the ship. */
 	player_attach_parts_2d7e();
 }
