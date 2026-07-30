@@ -9,6 +9,9 @@ Godmode PC:   goz_pc G key / goz_godmode_* — FUN_2349 always returns miss.
 Dock stage:   numpad +/- (or =/-) while docked — goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
+Reload dump:  R — goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms.
+              g_boot_dump set from main() default / argv[1]; reassign to
+              change which file R loads.
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
 PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)

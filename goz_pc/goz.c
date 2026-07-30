@@ -54,6 +54,8 @@ void goz_godmode_toggle(void);
 /* Dock level-select (Gear "GOZ level select"): poke pending stage + CODE HUD. */
 int goz_dock_set_stage(byte idx);
 int goz_dock_stage_step(int dir); /* +1 / -1; returns new idx or -1 */
+/* Clear host dock-exit/land FSMs (not in g_ram). Call after mid-run dump reload. */
+void goz_host_clear_dock_fsms(void);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -715,7 +717,7 @@ void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
 void ai_emitter_7ad8(void); /* guest t$1F SEBB beam emitter @$7AD8 */
 byte FUN_117f(void); /* Y-proximity ($3D) vs ($F6); 1=SEC within ~6px */
 void ai_blast_8b3b(void); /* guest t$63 meteor/blast AI $8B3B */
-void ai_queue_1750(void); /* guest $1750 scroll-cancel; t$11 / t$15 / t$19 */
+void ai_queue_1750(void); /* guest $1750 scroll-cancel; t$11/$13/$15/$16/$19 */
 void ai_gate_7a77(void); /* guest t$7C portal gate AI $7A77 */
 void ai_electric_81d1(void); /* guest t$47 dock electric pad AI $81D1 */
 void ai_park_753c(void); /* guest t$4A dock land surrogate AI $753C */
@@ -3399,7 +3401,9 @@ void FUN_165f(void)
 	case 0x93C3: /* t$11 alt template -- JMP $1750 */
 	case 0x8DA8: /* TERA t$11 -- JMP $1750 */
 	case 0x9067: /* TERA t$19 lower BG -- JMP $1750 */
-		ai_queue_1750(); /* scroll-cancel; t$11 / t$15 / t$19 BG */
+	case 0x82AA: /* NERB t$16 BG -- JMP $1750 */
+	case 0x7B9D: /* ROXX t$13 BG -- JMP $1750 */
+		ai_queue_1750(); /* scroll-cancel BG / queue */
 		break;
 	case 0x7A77:
 		ai_gate_7a77(); /* t$7C portal gate — FUN_1c55(1,3) */
@@ -3632,15 +3636,14 @@ void FUN_165f(void)
 	default:
 		/*
 		 * Cart-relocated / unmapped AI PCs: dispatch by GoObj type (+$02).
-		 * Scroll-cancel BG/queue: t$11/$15/$19 templates JMP $1750 (PCs
-		 * $7BC5/$7E54/$87C2/$93C3/$8DA8/$9067). If the type-table word is
-		 * wrong/unrelocated, still run cancel so strips are not full-speed
-		 * drift (TERA: t$11 ok via type fallback, t$19 striped without it).
+		 * Scroll-cancel BG/queue: t$11/$13/$15/$16/$19 templates JMP $1750.
+		 * If the type-table word is wrong/unrelocated, still run cancel.
 		 */
 		{
 			byte type_id = g_ram[(ushort)(DAT_003d + 2)];
 
-			if(type_id == 0x11 || type_id == 0x15 || type_id == 0x19)
+			if(type_id == 0x11 || type_id == 0x13 || type_id == 0x15 ||
+				type_id == 0x16 || type_id == 0x19)
 				ai_queue_1750();
 			else if(type_id == 0x47)
 				ai_electric_81d1();
@@ -9752,7 +9755,7 @@ void ai_dock_hud_7fb2(void)
 }
 
 /*
- * ai_queue_1750 - guest @$1750 (t$11/$15/$19 via JMP trampolines).
+ * ai_queue_1750 - guest @$1750 (t$11/$13/$15/$16/$19 via JMP trampolines).
  *   if $62!=0 or ($0A&4) or ($0382&1): RTS
  *   else LDA #1 / JMP $1B02  -- cancel half of the listwalk X-1 scroll
  *   so queue/BG strips crawl at ~1px/2 frames (notes: dx=-1 idle crawl).
@@ -11063,6 +11066,20 @@ int goz_dock_stage_step(int dir)
 	if(!goz_dock_set_stage(next))
 		return -1;
 	return (int)next;
+}
+
+/*
+ * goz_host_clear_dock_fsms - host-only dock fade/land state (not in dumps).
+ * Call after goz_load_dump mid-run so a stale exit/land phase cannot fire.
+ */
+void goz_host_clear_dock_fsms(void)
+{
+	s_dock_exit_fade = 0;
+	s_dock_exit_settle = 0;
+	s_dock_land_phase = 0;
+	s_dock_land_settle = 0;
+	s_dock_land_skip_score = 0;
+	s_dock_land_arm = 0;
 }
 
 /*

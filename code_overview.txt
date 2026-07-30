@@ -1756,6 +1756,19 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   rows 4..58 skipping $BBBB; stderr "stage # NAME". Exit fly-out still
   load_stage from $87.
 
+2026-07 PC R reload boot dump:
+  g_boot_dump (goz_pc.c) holds main/argv dump path. R -> goz_load_dump +
+  goz_host_clear_dock_fsms (host exit/land FSMs not in RAM image).
+
+2026-07 NERB t$16 BG striped (fixed):
+  pc_nerb: 22x t$16 IMG $82AD; type AI $82AA JMP $1750 unmapped (same
+  class as BROT t$15 / TERA t$19). Fix: case $82AA + type_id $16 ->
+  ai_queue_1750. PC dump alone enough when AI word is JMP $1750.
+
+2026-07 ROXX t$13 BG striped (fixed):
+  pc_roxx: 10x t$13 IMG $7BA0; AI $7B9D JMP $1750. Fix: case $7B9D +
+  type_id $13 -> ai_queue_1750.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

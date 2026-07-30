@@ -51,6 +51,13 @@ int goz_godmode_get(void);
 void goz_godmode_toggle(void);
 /* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
 int goz_dock_stage_step(int dir);
+void goz_host_clear_dock_fsms(void);
+
+/*
+ * Boot dump path for R-reload. Edit the default in main() the same way as
+ * before; argv[1] overrides. Mid-run assign to switch which file R loads.
+ */
+const char *g_boot_dump = NULL;
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
@@ -1237,6 +1244,17 @@ void main_loop(void)
 					if(goz_dock_stage_step(-1) < 0)
 						fprintf(stderr,
 							"goz: stage step needs dock ($62)\n");
+				} else if(ev.key.keysym.sym == SDLK_r) {
+					/* Reload boot dump (same path main used / g_boot_dump). */
+					if(g_boot_dump == NULL || g_boot_dump[0] == 0) {
+						fprintf(stderr, "goz: R reload -- no g_boot_dump\n");
+					} else if(goz_load_dump(g_boot_dump) != 0) {
+						fprintf(stderr, "goz: R reload failed: %s\n",
+							g_boot_dump);
+					} else {
+						goz_host_clear_dock_fsms();
+						fprintf(stderr, "goz: reloaded %s\n", g_boot_dump);
+					}
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -1326,9 +1344,11 @@ int main(int argc, char *argv[])
 	if(argc >= 3)
 		rom = argv[2];
 
+	g_boot_dump = dump;
+
 	if(goz_load_rom(rom) != 0)
 		return 1;
-	if(goz_load_dump(dump) != 0)
+	if(goz_load_dump(g_boot_dump) != 0)
 		return 1;
 
 	if(window_init() != 0)
@@ -1337,7 +1357,8 @@ int main(int argc, char *argv[])
 	fprintf(stderr,
 		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter\n"
 		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n"
-		"Numpad +/- (or =/-) = next/prev dock stage CODE\n");
+		"Numpad +/- (or =/-) = next/prev dock stage CODE\n"
+		"R = reload g_boot_dump (%s)\n", g_boot_dump);
 	fprintf(stderr, "goz: godmode %s; player=%s; live=%s\n",
 		goz_godmode_get() ? "ON" : "OFF",
 		g_draw_player_sprite ? "sprite" : "rect",
