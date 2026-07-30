@@ -49,6 +49,8 @@ ushort goz_find_player(void);
 /* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
 void goz_godmode_toggle(void);
+/* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
+int goz_dock_stage_step(int dir);
 
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
@@ -1224,6 +1226,17 @@ void main_loop(void)
 					g_draw_live_sprites = !g_draw_live_sprites;
 					fprintf(stderr, "goz: live objs draw=%s\n",
 						g_draw_live_sprites ? "sprite" : "rect");
+				} else if(ev.key.keysym.sym == SDLK_KP_PLUS ||
+					ev.key.keysym.sym == SDLK_EQUALS) {
+					/* Dock level-select (Gear GOZ level select). */
+					if(goz_dock_stage_step(1) < 0)
+						fprintf(stderr,
+							"goz: stage step needs dock ($62)\n");
+				} else if(ev.key.keysym.sym == SDLK_KP_MINUS ||
+					ev.key.keysym.sym == SDLK_MINUS) {
+					if(goz_dock_stage_step(-1) < 0)
+						fprintf(stderr,
+							"goz: stage step needs dock ($62)\n");
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -1301,8 +1314,8 @@ void main_loop(void)
 int main(int argc, char *argv[])
 {
 	//const char *dump = "b:\\dump_electric_dock_raze.bin";
-	const char *dump = "b:\\dump_bran.bin";
-	//const char *dump = "n:\\DEV\\GOZ\\dump_zort.bin";
+	//const char *dump = "b:\\dump_bran.bin";
+	const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_base.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_final_boss.bin";
 	//const char *dump = "n:\\DEV\\GOZ\\dump_ending.bin";
@@ -1323,7 +1336,8 @@ int main(int argc, char *argv[])
 
 	fprintf(stderr,
 		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter\n"
-		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n");
+		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n"
+		"Numpad +/- (or =/-) = next/prev dock stage CODE\n");
 	fprintf(stderr, "goz: godmode %s; player=%s; live=%s\n",
 		goz_godmode_get() ? "ON" : "OFF",
 		g_draw_player_sprite ? "sprite" : "rect",

@@ -1749,6 +1749,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   t$11 half-cancels -- X desync between halves. Fix: case $8DA8/$9067 +
   type_id $19 -> ai_queue_1750.
 
+2026-07 PC dock level-select (Gear parity):
+  goz_dock_set_stage(idx) while $62!=0: poke $87/$84/$80, FUN_103c +
+  copy $78..$7B->$74..$77 (CODE HUD), FUN_0968 dock tint. Numpad +/-
+  (SDLK_KP_PLUS/MINUS; also =/-) via goz_dock_stage_step wraps playable
+  rows 4..58 skipping $BBBB; stderr "stage # NAME". Exit fly-out still
+  load_stage from $87.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

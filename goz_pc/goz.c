@@ -51,6 +51,9 @@ ushort goz_find_player(void);
 int goz_godmode_get(void);
 void goz_godmode_set(int enabled);
 void goz_godmode_toggle(void);
+/* Dock level-select (Gear "GOZ level select"): poke pending stage + CODE HUD. */
+int goz_dock_set_stage(byte idx);
+int goz_dock_stage_step(int dir); /* +1 / -1; returns new idx or -1 */
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -798,14 +801,43 @@ byte FUN_42c9(byte param_1);
 /*
  * Next password-table stage after `cur` (skip $BBBB unset slots).
  * Host heuristic until guest next-stage write is found; BASE $04 -> ZORT $06.
+ * Does not wrap; used by death/portal host paths.
  */
+static int goz_stage_slot_set(byte idx)
+{
+	ushort p;
+
+	if(idx > 58)
+		return 0;
+	p = (ushort)(0x0fc6 + ((ushort)idx << 1));
+	return !(g_ram[p] == 0xbb && g_ram[(ushort)(p + 1)] == 0xbb);
+}
+
 static byte goz_next_playable_stage(byte cur)
 {
 	byte i;
 
-	for(i = (byte)(cur + 1); i < 58; i++) {
-		ushort p = (ushort)(0x0fc6 + ((ushort)i << 1));
-		if(g_ram[p] != 0xbb || g_ram[(ushort)(p + 1)] != 0xbb)
+	for(i = (byte)(cur + 1); i <= 58; i++) {
+		if(goz_stage_slot_set(i))
+			return i;
+	}
+	return cur;
+}
+
+/* Wrap through playable slots in 4..58 (dock debug browse). */
+static byte goz_playable_stage_step(byte cur, int dir)
+{
+	byte i = cur;
+	int n;
+
+	if(dir == 0)
+		return cur;
+	for(n = 0; n < 55; n++) {
+		if(dir > 0)
+			i = (i >= 58) ? 4 : (byte)(i + 1);
+		else
+			i = (i <= 4) ? 58 : (byte)(i - 1);
+		if(goz_stage_slot_set(i))
 			return i;
 	}
 	return cur;
@@ -10959,6 +10991,79 @@ static int s_godmode = 1;
 int goz_godmode_get(void) { return s_godmode; }
 void goz_godmode_set(int enabled) { s_godmode = enabled ? 1 : 0; }
 void goz_godmode_toggle(void) { s_godmode = !s_godmode; }
+
+/*
+ * goz_dock_set_stage - Gear "GOZ level select" poke while docked ($62!=0).
+ * Sets pending exit stage $87/$84/$80 (leave $2F=0 = dock). Unpacks
+ * password table @$0FC6 via FUN_103c into $78..$7B, copies to HUD $74..$77
+ * so t$4D CODE glyphs update. Optional dock tint like FUN_0d79.
+ * Returns 1 on success, 0 if not docked / unset slot / bad idx.
+ */
+int goz_dock_set_stage(byte idx)
+{
+	char c;
+	static const char alpha[] = "ABENORSTXYZ";
+	ushort p;
+	byte b0, b1;
+	char name[5];
+
+	if(DAT_0062 == 0)
+		return 0;
+	if(idx < 4 || idx > 58)
+		return 0;
+	if(!goz_stage_slot_set(idx))
+		return 0;
+
+	DAT_0087 = idx;
+	DAT_0084 = (char)idx;
+	DAT_0080 = (char)idx;
+	g_ram[0x87] = idx;
+	g_ram[0x84] = idx;
+	g_ram[0x80] = idx;
+
+	FUN_103c((char)idx);
+	c = 3;
+	do {
+		g_ram[(ushort)(byte)(c + 0x74)] = g_ram[(ushort)(byte)(c + 0x78)];
+		c = (char)(c - 1);
+	} while(c >= 0);
+
+	FUN_0968(g_ram[(ushort)((idx & 7) + 0xdba)]);
+
+	p = (ushort)(0x0fc6 + ((ushort)idx << 1));
+	b0 = g_ram[p];
+	b1 = g_ram[(ushort)(p + 1)];
+	/* Screen order = hi0 lo0 hi1 lo1 (manual CODE). */
+	name[0] = ((b0 >> 4) <= 10) ? alpha[b0 >> 4] : '?';
+	name[1] = ((b0 & 0x0f) <= 10) ? alpha[b0 & 0x0f] : '?';
+	name[2] = ((b1 >> 4) <= 10) ? alpha[b1 >> 4] : '?';
+	name[3] = ((b1 & 0x0f) <= 10) ? alpha[b1 & 0x0f] : '?';
+	name[4] = 0;
+	fprintf(stderr, "stage %u %s\n", (unsigned)idx, name);
+	return 1;
+}
+
+/*
+ * goz_dock_stage_step - numpad +/- browse. dir>0 next, dir<0 prev.
+ * Returns new index, or -1 if not docked / no change possible.
+ */
+int goz_dock_stage_step(int dir)
+{
+	byte cur;
+	byte next;
+
+	if(DAT_0062 == 0)
+		return -1;
+	cur = DAT_0087;
+	if(goz_stage_slot_set(cur) && cur >= 4 && cur <= 58)
+		next = goz_playable_stage_step(cur, dir);
+	else
+		/* No valid pending: land on first playable toward dir from edge. */
+		next = goz_playable_stage_step(dir > 0 ? (byte)3 : (byte)5, dir);
+	if(!goz_dock_set_stage(next))
+		return -1;
+	return (int)next;
+}
 
 /*
  * FUN_2349 - AABB hit test vs box at $0368..$036B.
