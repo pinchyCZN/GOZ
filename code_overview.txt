@@ -1864,6 +1864,12 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   bubble-like float was botz mis-dispatch. Fix: case $7824 by type
   ($65 coil / else botz), same pattern as $7909 / $76A8 overlays.
 
+2026-07 SNEX/TREY walker orphan at left edge (fixed):
+  PC: legs $1710-free at X=$FFxx while head still linked ($1662 keeps
+  head at ~$FFFB) -> legless t$5D, no path. Gear: head $1662-culled then
+  legs $23EE-miss. Fix: head INC $65; legs $1710 path finds head via
+  $23EE then free both; goz_1710 returns freed flag for other callers.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run

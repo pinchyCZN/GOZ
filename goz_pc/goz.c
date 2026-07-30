@@ -7245,28 +7245,56 @@ void ai_wasp_3d(void)
 
 /*
  * goz_1710 - guest $1710 (A = left cull lo). INC $65; free if X in
- * negative page with Xlo >= A. Extra mode-word stubs open.
+ * negative page with Xlo >= A. Returns 1 if FUN_35f7 ran (guest does
+ * PLA PLA / JMP $35F7 and never returns into the AI).
  */
-static void goz_1710(byte xmin_lo)
+static byte goz_1710(byte xmin_lo)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
 	DAT_0065 = 1;
 	g_ram[0x65] = 1;
-	if((obj[8] & 0x80) != 0 && obj[7] >= xmin_lo)
+	if((obj[8] & 0x80) != 0 && obj[7] >= xmin_lo) {
 		FUN_35f7();
+		return 1;
+	}
+	return 0;
+}
+
+/*
+ * goz_walker_free_head - free live t$5D at `head` after legs $1710-cull.
+ * Sets $3D to head (sync g_ram) then FUN_35f7. No-op if slot not a head.
+ */
+static void goz_walker_free_head(ushort head)
+{
+	if(head < GOZ_POOL_BASE || head >= GOZ_POOL_END)
+		return;
+	if(g_ram[(ushort)(head + 4)] == 0xff)
+		return;
+	if(g_ram[(ushort)(head + 2)] != 0x5d)
+		return;
+	DAT_003d = head;
+	g_ram[0x3d] = (byte)head;
+	g_ram[0x3e] = (byte)(head >> 8);
+	FUN_35f7();
 }
 
 /*
  * ai_robot_head_5d - guest t$5D (TREY walker head; cart ~$7BE8).
  * +$1F!=0: spawn legs t$5E at (0,+1) once. +$20 death rise then score #$55.
  * +$21 fire latch (from legs): spawn t$45 at (-23,-1), child +$1F=$F6, SFX.
- * Bump + JMP $1FFF (laser on head alone does not kill — legs arm +$20).
+ * Bump + JMP $1FFF (laser on head alone does not kill -- legs arm +$20).
+ *
+ * Port: INC $65 so head is not $1662-culled while legs ($1710) still live
+ * near the left edge (PC orphaned legless heads; Gear culls head first).
  */
 void ai_robot_head_5d(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 	byte t;
+
+	DAT_0065 = (char)(DAT_0065 + 1);
+	g_ram[0x65] = (byte)DAT_0065;
 
 	if(obj[0x1f] != 0) {
 		obj[0x1f] = 0;
@@ -7304,15 +7332,29 @@ void ai_robot_head_5d(void)
 /*
  * ai_robot_legs_5e - guest t$5E (TREY walker legs; cart ~$7F52).
  * $1710 cull; path @$0E; step SFX when $6E==2; glue head via $23EE+$1BAD
- * at (-4,+1); $6E!=0 arms head +$21 fire; laser hit → head +$20=$0A + kill.
+ * at (-4,+1); $6E!=0 arms head +$21 fire; laser hit -> head +$20=$0A + kill.
+ *
+ * Port: on $1710 free, also free the glued head ($23EE) so PC does not leave
+ * a legless t$5D (Gear culls head via $1662 first, then legs $23EE-miss).
  */
 void ai_robot_legs_5e(void)
 {
 	byte hit;
+	ushort head;
+	byte *obj;
 
-	goz_1710(0xaf);
-	if(g_ram[(ushort)(DAT_003d + 4)] == 0xff)
+	obj = GUEST_PTR(DAT_003d);
+	DAT_0065 = 1;
+	g_ram[0x65] = 1;
+	if((obj[8] & 0x80) != 0 && obj[7] >= 0xaf) {
+		head = 0;
+		if(FUN_23ee(0x5d) == 0)
+			head = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		FUN_35f7(); /* free legs */
+		if(head != 0)
+			goz_walker_free_head(head);
 		return;
+	}
 
 	FUN_262f(0x0e);
 	if(g_ram[0x6e] == 2)
@@ -7410,8 +7452,7 @@ void ai_tentacle_7fea(void)
 	short dx, dy;
 	int guard;
 
-	goz_1710(0x96);
-	if(g_ram[(ushort)(DAT_003d + 4)] == 0xff)
+	if(goz_1710(0x96) != 0)
 		return;
 
 	/* ---- body segment (+$21==0) ---- */
@@ -10317,7 +10358,8 @@ void ai_hold_89d2(void)
  */
 void ai_mountain_8581(void)
 {
-	goz_1710(0xaf);
+	if(goz_1710(0xaf) != 0)
+		return;
 	FUN_1fe9();
 }
 
