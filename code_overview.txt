@@ -1742,6 +1742,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   types share stubs ($1750 scroll-cancel, RTS). Unmapped PC AI = silent
   no-op while scroll still applies -- wire aliases as dumps show them.
 
+2026-07 TERA t$19 lower BG striped (fixed):
+  gears_tera vs pc_tera: upper t$11 IMG $8DAB Y=$9D ok; lower t$19 IMG
+  $906A Y=$101 looked striped. Both AI JMP $1750 ($8DA8 / $9067). t$11
+  already hit type-$11 fallback; t$19 unmapped so full-speed X-1 while
+  t$11 half-cancels -- X desync between halves. Fix: case $8DA8/$9067 +
+  type_id $19 -> ai_queue_1750.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
