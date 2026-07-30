@@ -1634,9 +1634,15 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   t$4D AI $7FB2 was missing: lives @$8006 ($14DC from $82, $83 blink) and
   password letters from $74,X via FUN_2762+$276E. Death re-dock showed no
   code/lives. Soft-Suzy clear was hardcoded (12,12,28) so fade left a dark
-  blue field; pen0 clear + all-zero $0320 = true black. Fade arm restores
-  saved bay hover and skips FUN_2dc1 while $20/fade so t$01 sits parked
-  (retail) instead of sliding out while black.
+  blue field; pen0 clear + all-zero $0320 = true black. (Hover-snap /
+  skip-FUN_2dc1 during fade was wrong -- see dock exit coast fix.)
+2026-07 dock exit coast during fade (not hover snap):
+  Guest after X>=$8C: $85/$1C set; FUN_0954 fade with $13 still 0 so
+  FUN_2dc1 keeps $1C-forced +X and ship flies off-screen (dock has no
+  max-X clamp). $13=1 only for the 16 black frames. Host had snapped
+  t$01 back to saved bay hover and cleared $1C / skipped FUN_2dc1 while
+  $20/fade -- early stop then mid-fade hover pop. Fix: keep $1C, allow
+  FUN_2dc1 during fade phase 1; freeze only on black-hold phase 2.
 2026-07 dock load $14F2 seed + $FE tile burst:
   load_stage wrote orphan DAT_4453/1509 only -- g_ram head.next never $14F2
   (TAIL=A900). Fixed to write g_ram (head.next=$14F2, score.back=$4450).

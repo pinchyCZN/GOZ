@@ -527,11 +527,6 @@ static void goz_host_enter_dock_from_portal(void);
  * 0=off, 1=lerp to black ($9B), 2=black hold (guest $0F94 #$10). */
 static byte s_dock_exit_fade = 0;
 static byte s_dock_exit_settle = 0;
-/* Lower-bay hover snapped at dock stay; restored when fade arms so the
- * t$01 "reappears" parked (retail) instead of sliding out while black. */
-static byte s_dock_hover_x = 0;
-static byte s_dock_hover_y = 0;
-static byte s_dock_hover_valid = 0;
 /* Host unroll of guest FUN_0de7 land cutscene (LAB_0e8f / LAB_0e97). */
 static byte s_dock_land_phase = 0;
 static byte s_dock_land_settle = 0;
@@ -1002,10 +997,6 @@ static void goz_host_dock_land_tick(void)
 		g_ram[0x1b] = 0;
 		g_ram[0x85] = 0;
 		g_ram[0x9a] = 0;
-		/* Bay hover before auto-fly -- fade restores here. */
-		s_dock_hover_x = _DAT_003f[7];
-		s_dock_hover_y = _DAT_003f[9];
-		s_dock_hover_valid = 1;
 		s_dock_land_phase = 10;
 		break;
 	case 10:
@@ -2158,9 +2149,6 @@ static void goz_host_enter_dock_from_portal(void)
 		g_ram[0x40] = DAT_0040;
 		_DAT_003f = GUEST_PTR(pl);
 		g_ram[(ushort)(pl + 0x1f)] = 0;
-		s_dock_hover_x = g_ram[(ushort)(pl + 7)];
-		s_dock_hover_y = g_ram[(ushort)(pl + 9)];
-		s_dock_hover_valid = 1;
 	}
 }
 
@@ -2502,12 +2490,6 @@ void FUN_0f53(void)
 	g_ram[0x68] = DAT_0068;
 	g_ram[0x14] = 0;
 	g_ram[0x15] = 1;
-	/* Remember tube hover for fade reappear. */
-	if(pl != 0) {
-		s_dock_hover_x = g_ram[(ushort)(pl + 7)];
-		s_dock_hover_y = g_ram[(ushort)(pl + 9)];
-		s_dock_hover_valid = 1;
-	}
 	return;
 }
 
@@ -13231,20 +13213,14 @@ void ai_player_7402(void)
 	/* Same gate as update_objects' -1 scroll: net 0 for player */
 	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
 		FUN_1b02(1);
-	/* Guest $7471: $13|$9A skip tilt but still run dock clamps.
-	 * Host also freezes tilt during fade ($20 / s_dock_exit_fade) so the
-	 * bay ship does not keep auto-sliding while black. */
-	if(DAT_0013 == 0 && DAT_009a == 0 && DAT_0020 == 0 &&
-		s_dock_exit_fade == 0)
+	/*
+	 * Guest $7471: skip tilt when $13|$9A. During FUN_0954 fade $13 is
+	 * still 0 so $1C keeps forcing +X off-screen. Host black-hold phase
+	 * (s_dock_exit_fade==2) stands in for guest $13=1 after fade.
+	 */
+	if(DAT_0013 == 0 && DAT_009a == 0 && s_dock_exit_fade != 2)
 		FUN_2dc1();
 	player_dock_clamps_747c();
-	/* During fade, do not re-arm $85/$1C from X>=$8C (ship is parked). */
-	if(DAT_0020 != 0 || s_dock_exit_fade != 0) {
-		DAT_0085 = 0;
-		DAT_001c = 0;
-		g_ram[0x85] = 0;
-		g_ram[0x1c] = 0;
-	}
 	player_apply_tilt_mode_word();
 	/* Guest $2F20: FUN_11a3 + $E8..$EC -> $0368..$036C (clears inhibit). */
 	player_refresh_hitbox_2f20();
@@ -14777,25 +14753,14 @@ void goz_dock_exit_to_stage(void)
 	FUN_0968(0);
 	s_dock_exit_fade = 1;
 	s_dock_exit_settle = 0;
-	/* Eat the exit gate so we do not re-arm every frame. */
+	/*
+	 * Eat $85 so we do not re-arm every frame. Keep $1C -- guest leaves
+	 * it set so FUN_2dc1 forces Left/+X and the ship coasts off-screen
+	 * during the visible fade (no max-X clamp in dock). Do NOT snap
+	 * back to bay hover (old host "polish" contradicted retail).
+	 */
 	DAT_0085 = 0;
-	DAT_001c = 0;
 	g_ram[0x85] = 0;
-	g_ram[0x1c] = 0;
-	/* Retail: during fade the bay t$01 sits at hover, not sliding out.
-	 * Host previously left $1C/X at the exit edge so FUN_2dc1 kept +X. */
-	{
-		ushort pl = goz_find_player();
-		if(pl != 0 && s_dock_hover_valid != 0) {
-			g_ram[(ushort)(pl + 7)] = s_dock_hover_x;
-			g_ram[(ushort)(pl + 8)] = 0;
-			g_ram[(ushort)(pl + 9)] = s_dock_hover_y;
-			g_ram[(ushort)(pl + 10)] = 0;
-			g_ram[(ushort)(pl + 0x1f)] = 0;
-		}
-	}
-	DAT_0023 = 0;
-	g_ram[0x23] = 0;
 }
 
 
