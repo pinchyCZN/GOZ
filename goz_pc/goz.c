@@ -716,7 +716,7 @@ void ai_tank_77ba(void); /* guest t$4F TRAX floor tank @$77BA */
 void ai_truck_777e(void); /* guest t$86 SNEX rear-turret truck @$777E */
 void ai_howitzer_7829(void); /* guest t$51 EBYX tracked howitzer @$7829 */
 void ai_shell_7a03(void); /* guest t$50 EBYX arcing shell @$7A03 */
-void ai_spinner_7909(void); /* guest t$59 SEBB vertical spinner @$7909 */
+void ai_spinner_7909(void); /* guest t$59 SEBB @$7909; ANEX t$11 overlays JMP $1750 */
 void ai_fractal_7869(void); /* guest t$5A SEBB Game-of-Life boss @$7869 */
 void ai_vbeam_7c58(void); /* guest t$20 SEBB vertical beam @$7C58 */
 void ai_emitter_7ad8(void); /* guest t$1F SEBB beam emitter @$7AD8 */
@@ -3370,7 +3370,19 @@ void FUN_165f(void)
 		ai_hostile_7716(); /* t$66 BOTZ reloc of solo ship */
 		break;
 	case 0x7909:
-		ai_spinner_7909(); /* t$59 SEBB vertical spinner */
+		/*
+		 * Overlay collision: SEBB t$59 spinner body @$7909 vs ANEX t$11
+		 * trampoline JMP $1750 at the same PC. Peek guest bytes.
+		 */
+		{
+			byte *ai = GUEST_PTR(0x7909);
+
+			if(ai[0] == 0x4c &&
+				(ushort)(ai[1] | ((ushort)ai[2] << 8)) == 0x1750)
+				ai_queue_1750();
+			else
+				ai_spinner_7909();
+		}
 		break;
 	case 0x7869:
 		ai_fractal_7869(); /* t$5A SEBB Game-of-Life boss */

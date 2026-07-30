@@ -1781,6 +1781,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   (Y $165/$167/$168, uneven X); CTL0 all $85. Green debug outline for
   t$64 so stagger readable with O=rect / H filter. No Gear dump needed.
 
+2026-07 ANEX t$11 BG flicker (fixed):
+  gears_anex vs pc_anex: Gear 12x t$11 IMG all $790C; PC 7x with
+  mutated IMG $79B4/$7A00/$7A89. Cause: type AI $7909 is JMP $1750 on
+  ANEX, but FUN_165f case $7909 was SEBB t$59 ai_spinner_7909 (FUN_2772
+  spin frames). Overlay PC collision -- spinner ate BG. Fix: case $7909
+  peeks guest: JMP $1750 -> ai_queue_1750 else spinner. t$3B/$3C flicker
+  is separate intentional boss AI; not in these portal-area dumps.
+
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
   FUN_0400              -> boot_and_run
