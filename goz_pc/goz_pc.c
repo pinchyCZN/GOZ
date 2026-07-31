@@ -522,6 +522,27 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 }
 
 /*
+ * Suzy pen remap and H/V size stick across SCBs until SPRCTL1 reloads them.
+ * REUSEPAL (CTL1 bit3) must NOT reset to identity -- title shadow/stars and
+ * any in-game REUSEPAL chain rely on the previous penpal (CTL1 $08/$88).
+ */
+static byte s_suzy_pen_map[16] = {
+	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+};
+static ushort s_suzy_hsiz = 0x0100;
+static ushort s_suzy_vsiz = 0x0100;
+
+static void suzy_pen_map_reset(void)
+{
+	int i;
+
+	for(i = 0; i < 16; i++)
+		s_suzy_pen_map[i] = (byte)i;
+	s_suzy_hsiz = 0x0100;
+	s_suzy_vsiz = 0x0100;
+}
+
+/*
  * Soft-paint one GoObj SCB into the Lynx FB at camera-relative (sx,sy).
  * Returns 1 if any attempt to paint (incl. empty end), 0 if SKIP / bad ptr.
  * No stretch/tilt yet. Mirrors Gear DrawSprite: quadrant XOR flip; HSIZOFF
@@ -535,7 +556,6 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 	ushort img, hsiz, vsiz;
 	int bpp, type, spr_flip, start_quad;
 	int literal_only, reload_depth, reload_palette;
-	byte pen_map[16];
 	int i;
 	int quadrant;
 	int start_left, start_up;
@@ -565,19 +585,19 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 	spr_flip = ((sprctl0 & 0x20) ? 1 : 0) | ((sprctl0 & 0x10) ? 2 : 0);
 	literal_only = (sprctl1 & 0x80) != 0;
 	reload_depth = (sprctl1 >> 4) & 3;
-	reload_palette = (sprctl1 & 8) == 0;
+	reload_palette = (sprctl1 & 8) == 0; /* bit3 clear = load penpal */
 	start_left = (sprctl1 & 1) != 0;
 	start_up = (sprctl1 & 2) != 0;
 	start_quad = (start_left ? 1 : 0) | (start_up ? 2 : 0);
 
-	hsiz = 0x0100;
-	vsiz = 0x0100;
 	if(reload_depth >= 1) {
-		hsiz = (ushort)(g_ram[(ushort)(scb + 0x0b)] | (g_ram[(ushort)(scb + 0x0c)] << 8));
-		vsiz = (ushort)(g_ram[(ushort)(scb + 0x0d)] | (g_ram[(ushort)(scb + 0x0e)] << 8));
+		s_suzy_hsiz = (ushort)(g_ram[(ushort)(scb + 0x0b)] |
+			(g_ram[(ushort)(scb + 0x0c)] << 8));
+		s_suzy_vsiz = (ushort)(g_ram[(ushort)(scb + 0x0d)] |
+			(g_ram[(ushort)(scb + 0x0e)] << 8));
 	}
-	for(i = 0; i < 16; i++)
-		pen_map[i] = (byte)i;
+	hsiz = s_suzy_hsiz;
+	vsiz = s_suzy_vsiz;
 	if(reload_palette) {
 		/* Palette follows VPOS; size/stretch/tilt words shift it. */
 		ushort pal = (ushort)(scb + 11);
@@ -589,8 +609,8 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 			pal = (ushort)(pal + 2);
 		for(i = 0; i < 8; i++) {
 			byte pb = g_ram[(ushort)(pal + i)];
-			pen_map[i * 2] = (byte)((pb >> 4) & 0x0f);
-			pen_map[i * 2 + 1] = (byte)(pb & 0x0f);
+			s_suzy_pen_map[i * 2] = (byte)((pb >> 4) & 0x0f);
+			s_suzy_pen_map[i * 2 + 1] = (byte)(pb & 0x0f);
 		}
 	}
 
@@ -658,7 +678,7 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 			/* Gear: HSIZOFF from unflipped size_pos (not draw dir). */
 			haccum_init = size_left ? 0u : hsizoff;
 			suzy_paint_line(data_begin, data_end, start_x, cur_y, dx, bpp,
-				type, hsiz, haccum_init, literal_only, pen_map);
+				type, hsiz, haccum_init, literal_only, s_suzy_pen_map);
 			cur_y += dy;
 		}
 		line_addr = next_ptr;
@@ -815,6 +835,10 @@ static void draw_live_object_rects(void)
 
 	if(!g_renderer)
 		return;
+
+	/* Fresh Suzy pen/size state per display list. */
+	suzy_pen_map_reset();
+
 	b = GOZ_POOL_BASE;
 	for(guard = 0; guard < 256; guard++) {
 		/* Score chain: type/SPRCOLL $FF is a glyph, not list end. */
@@ -1413,6 +1437,7 @@ int main(int argc, char *argv[])
 	 * dump = "n:\\DEV\\GOZ\\dump_level06.bin"; cold = 0;
 	 * dump = "n:\\DEV\\GOZ\\dump_menu.bin"; cold = 0;
 	 */
+	dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||

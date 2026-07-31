@@ -1893,6 +1893,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   load_stage / not synced -- stale $1D skipped t$80 $0A=7 arm while grow
   still ran. Suit t$7F AI $77A4 unmapped (+$1F stuck, HSIZ $0100). Clear
   + sync $1D; case $77A4 shrink; case $7543/$7C4B portal tmpls.
+2026-07 soft-Suzy REUSEPAL sticky pen/size (re-applied):
+  soft_suzy_blit_scb kept identity pen_map + H/V=$0100 each SCB. Hardware
+  keeps penpal/HSIZ/VSIZ until SPRCTL1 reloads (REUSEPAL bit3). Sticky
+  s_suzy_pen_map / hsiz / vsiz across blits; reset once per draw list.
+  No PC title loader -- blit behavior only.
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
