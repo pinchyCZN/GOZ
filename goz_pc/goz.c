@@ -443,6 +443,9 @@ byte DAT_00a9;
  * @$39B4..$3A57; AUD VOL mute @$FD25+chan*8; music voice tags @$3F34.. .
  * (&DAT_xxxx)[i] -> &g_ram[addr] + i == g_ram[addr+i].
  */
+#ifndef GOZ_AUDIO_LOG
+#define GOZ_AUDIO_LOG 1 /* claim/reject stderr; set 0 to quiet */
+#endif
 #define DAT_1cca (g_ram[0x1cca]) /* SFX priority table (id $00..$0E) */
 #define DAT_1cd9 (g_ram[0x1cd9]) /* SFX stream ptr lo */
 #define DAT_1ce8 (g_ram[0x1ce8]) /* SFX stream ptr hi */
@@ -15336,6 +15339,12 @@ void FUN_36b5(void)
 {
 	byte bVar1;
 
+	/* Hardware channel offsets into $FD20 block (VOL at +5). */
+	(&DAT_39b5)[0] = 0x00;
+	(&DAT_39b5)[1] = 0x08;
+	(&DAT_39b5)[2] = 0x10;
+	(&DAT_39b5)[3] = 0x18;
+
 	DAT_fd19 = DAT_3a56 | 0x98;
 	DAT_fd18 = DAT_3a57;
 	bVar1 = 3;
@@ -15385,45 +15394,43 @@ void FUN_36c6(void)
  *
  * audio_voice - claim a voice slot and start a sound stream.
  *
- * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = voice id.
+ * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = priority.
  * FUN_3763 picks lowest-priority slot; if new priority wins, clear state,
  * then FUN_382c / FUN_3947 program the channel. PHP/SEI/PLP = IRQ mask.
  * Mikey AUD flush @$3780: Y=$39B5,X (00/08/10/18); VOL<-$39DA
  * BACKUP<-$3A3A FEEDBACK<-$3A3E L8<-$39C6 CTL<-$3A36.
  * Note op sets per/env state @$3FD9/$4005; shBak at note ~ next AUDF
  * backup. Vol envelopes between notes. L1: ch0+3 active, ch1+2 drone.
+ *
+ * Host: claim + soft state live (step 2). No @$3780 / SDL yet -- silent.
  */
 // FUN_36e4
 void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
-	/*
-	 * Voice workspace @$39B5..$3A52 and SFX tables are g_ram aliases
-	 * (see DAT_39* / DAT_1cca macros). Claim path still stubbed until
-	 * step 2 unstubs this body -- music tick / IRQ cadence not wired yet.
-	 * Do not restore #if 0 until a frame calls FUN_382c/3947 safely.
-	 */
-	(void)param_1;
-	(void)param_2;
-	(void)param_3;
-	return;
-#if 0 /* step 2: restore when audio tick is hosted */
 	byte slot;
 	byte bVar2;
 	ushort addr;
+	byte old_pri;
 
-	/* Guest: PHP / SEI ... PLP - save IRQ mask around audio claim; no-op on PC */
-	/* A/X -> $F8/$F9; Y = voice id for FUN_3763; X out = free slot */
+	/* A/X -> stream ptr; Y = priority for FUN_3763. */
 	addr = CONCAT11(param_2, param_1);
 	DAT_00f8 = GUEST_PTR(addr);
 	slot = FUN_3763(param_3);
-	/* FUN_3763 ends CMP priority vs slot: BCS claim, BCC abort */
-	if(param_3 < (&DAT_39b9)[slot]) {
+	old_pri = (&DAT_39b9)[slot];
+	/* Guest: CMP new pri vs slot; BCC abort (new < current). */
+	if(param_3 < old_pri) {
+#if GOZ_AUDIO_LOG
+		fprintf(stderr,
+			"goz: audio reject pri=$%02X < slot%d pri=$%02X stream=$%04X\n",
+			(unsigned)param_3, (int)slot, (unsigned)old_pri, (unsigned)addr);
+#endif
 		return;
 	}
 	(&DAT_39b9)[slot] = param_3;
 	(&DAT_3a4a)[slot] = (byte)addr;
 	(&DAT_3a4e)[slot] = (byte)(addr >> 8);
+	/* Clear voice column: $39BE+(slot+$38), -$04 ... while index > 3. */
 	bVar2 = slot + 0x38;
 	do {
 		(&DAT_39be)[bVar2] = 0;
@@ -15432,8 +15439,13 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	FUN_382c(slot);
 	FUN_3947(slot);
 	(&DAT_3a52)[slot] = 0x80;
-	return;
+#if GOZ_AUDIO_LOG
+	fprintf(stderr,
+		"goz: audio claim slot=%d pri=$%02X stream=$%04X bak=$%02X\n",
+		(int)slot, (unsigned)param_3, (unsigned)addr,
+		(unsigned)(&DAT_3a3a)[slot]);
 #endif
+	return;
 }
 
 
@@ -15504,7 +15516,7 @@ void FUN_382c(byte param_1)
 				(((&DAT_3a16)[param_1] != 0 &&
 				(cVar2 = (&DAT_3a16)[param_1] + -1, (&DAT_3a16)[param_1] = cVar2, cVar2 == 0)))) {
 				if(((&DAT_3a02)[param_1] & 0x80) != 0) {
-					(&DAT_3a1a)[param_1] = (byte)DAT_00f8;
+					(&DAT_3a1a)[param_1] = GUEST_LO(DAT_00f8);
 					(&DAT_3a1e)[param_1] = GUEST_HI(DAT_00f8);
 					(&DAT_3a16)[param_1] = DAT_00f8[4];
 					break;
@@ -15523,7 +15535,7 @@ LAB_388f:
 			(((&DAT_3a22)[param_1] != 0 &&
 			(cVar2 = (&DAT_3a22)[param_1] + -1, (&DAT_3a22)[param_1] = cVar2, cVar2 == 0)))) {
 			if(((&DAT_3a02)[param_1] & 0x20) != 0) {
-				(&DAT_3a26)[param_1] = (byte)DAT_00f8;
+				(&DAT_3a26)[param_1] = GUEST_LO(DAT_00f8);
 				(&DAT_3a2a)[param_1] = GUEST_HI(DAT_00f8);
 				(&DAT_3a22)[param_1] = DAT_00f8[bVar3];
 LAB_38cd:
@@ -15556,8 +15568,8 @@ LAB_38cd:
 			}
 			(&DAT_3a46)[param_1] = ((&DAT_39fe)[param_1] & 8) << 2;
 			if(((&DAT_39fe)[param_1] & 1) == 0) {
-				bVar4 = CARRY1(bVar3, (byte)DAT_00f8);
-				(&DAT_3a4a)[param_1] = bVar3 + (byte)DAT_00f8;
+				bVar4 = CARRY1(bVar3, GUEST_LO(DAT_00f8));
+				(&DAT_3a4a)[param_1] = bVar3 + GUEST_LO(DAT_00f8);
 				(&DAT_3a4e)[param_1] = GUEST_HI(DAT_00f8) + bVar4;
 				(&DAT_3a06)[param_1] = DAT_00f8[bVar3];
 				(&DAT_3a0a)[param_1] = DAT_00f8[(byte)(bVar3 + 1)];

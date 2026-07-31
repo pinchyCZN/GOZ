@@ -1303,6 +1303,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   DAT_fd18/19/25/2d/35/3d (Mikey), DAT_3f34/3fd3/40ab (music tags) are
   #define aliases into g_ram[]. (&DAT_39be)[slot+$38] column clears no
   longer smash BSS / DAT_0036. audio_voice claim still stubbed (step 2).
+
+2026-07 audio step 2 -- audio_voice unstubbed:
+  FUN_36e4 claim path live: FUN_3763 slot pick, column clear, FUN_382c
+  hdr parse, FUN_3947 soft BACKUP/FEEDBACK/CTL. FUN_36b5 seeds $39B5
+  = 00/08/10/18. FUN_382c uses GUEST_LO(DAT_00f8) (was (byte)host ptr).
+  GOZ_AUDIO_LOG (default 1) prints claim/reject. Still silent -- no
+  @$3780 Mikey flush / SDL synth (step 3+). Music tick not hosted yet.
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
   Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.
