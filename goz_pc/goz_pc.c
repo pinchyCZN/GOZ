@@ -1048,20 +1048,20 @@ int main(int argc, char *argv[])
 	/* Default: cold boot (menu). Pass a 64KB dump path to jump mid-run.
 	 * Examples:
 	 *   goz_pc.exe
-	 *   goz_pc.exe n:\\DEV\\GOZ\\dump_base.bin
+	 *   goz_pc.exe dump_base.bin
 	 *   goz_pc.exe -                    (force cold)
 	 *   goz_pc.exe cold gates.lnx
 	 */
 	const char *dump = NULL;
-	const char *rom = "n:\\DEV\\GOZ\\gates.lnx";
+	const char *rom = "gates.lnx";
 	int cold = 1;
 
 	/* Keep dump paths handy for RE -- uncomment to default-load one:
-	 * dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
-	 * dump = "n:\\DEV\\GOZ\\dump_level06.bin"; cold = 0;
-	 * dump = "n:\\DEV\\GOZ\\dump_menu.bin"; cold = 0;
+	 * dump = dump_base.bin"; cold = 0;
+	 * dump = dump_level06.bin"; cold = 0;
+	 * dump = dump_menu.bin"; cold = 0;
 	 */
-	dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||
