@@ -112,15 +112,12 @@ static int g_vsync = 0;
 static Uint64 g_perf_freq = 0;
 static Uint64 g_frame_start = 0;
 /*
- * Debug draw filter (H cycles):
- *   0 combat — hide queue/spawner/marker clutter; portal props as dim outline
- *   1 props  — same but show clutter as dim outlines too
- *   2 all    — filled rects for everything (old dense view)
+ * Debug overlay (O cycles), Lynx logical pixels on top of soft-Suzy:
+ *   0 none -- sprites only
+ *   1 ID   -- hex type above partly-visible sprites
+ *   2 box  -- ID + outline rect (SPRHSIZ/SPRVSIZ)
  */
-static int g_draw_filter = 0;
-/* P = player soft-Suzy vs rect. O = other live objs soft-Suzy vs rect. */
-static int g_draw_player_sprite = 1;
-static int g_draw_live_sprites = 1;
+static int g_draw_overlay = 0;
 
 #define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
 #pragma warning(disable:4996)
@@ -761,33 +758,6 @@ static void draw_hex_nibble(int x, int y, byte nib, Uint8 cr, Uint8 cg, Uint8 cb
 	}
 }
 
-/* Two-digit hex type id. Prefer just above the sprite; if that would sit
- * off the top of the FB, put it under the sprite (clamped into the FB).
- * Only called for sprites that intersect the screen. */
-static void draw_type_id(int cx, int top_y, int bot_y, byte t, int dim)
-{
-	int x = cx - 3; /* 3+1+3 wide, centered on cx */
-	int y = top_y - 6; /* sit just above the rect top */
-	Uint8 fg = dim ? 160 : 255;
-
-	if(y < 0)
-		y = bot_y; /* ID would be off top — draw under the sprite */
-	if(y + 5 > LYNX_H)
-		y = LYNX_H - 5;
-	if(y < 0)
-		y = 0;
-	if(x < 0)
-		x = 0;
-	if(x + 7 > LYNX_W)
-		x = LYNX_W - 8;
-
-	/* Dark underlay then digits for contrast on any fill color. */
-	draw_hex_nibble(x + 1, y + 1, (byte)(t >> 4), 0, 0, 0);
-	draw_hex_nibble(x + 5, y + 1, (byte)(t & 0x0f), 0, 0, 0);
-	draw_hex_nibble(x, y, (byte)(t >> 4), fg, fg, fg);
-	draw_hex_nibble(x + 4, y, (byte)(t & 0x0f), fg, fg, fg);
-}
-
 /* True if rect overlaps the Lynx FB (fully on-screen or straddling an edge). */
 static int rect_intersects_fb(const SDL_Rect *r)
 {
@@ -796,27 +766,56 @@ static int rect_intersects_fb(const SDL_Rect *r)
 		r->y < LYNX_H && (r->y + r->h) > 0;
 }
 
-/* Non-combat props that crowd BASE. t$11 is queue-ship / scroll scenery
- * (img $7BC8) -- keep visible; not clutter. */
-static int draw_is_clutter(byte t)
+/*
+ * Two-digit hex type id. Prefer above + centered on the debug rect.
+ * If that Y is off the top, clamp into the FB (same preferred Y, inside
+ * border) -- never flip under the sprite or pin to the bottom edge for
+ * fully off-screen objects (caller gates on rect_intersects_fb).
+ */
+static void draw_type_id(int cx, int top_y, byte t)
 {
-	return t == 0x08 || t == 0xa9 || t == 0x22;
+	int x = cx - 3; /* 3+1+3 wide, centered on cx */
+	int y = top_y - 6; /* sit just above the rect top */
+
+	if(y < 0)
+		y = 0;
+	if(y + 5 > LYNX_H)
+		y = LYNX_H - 5;
+	if(x < 0)
+		x = 0;
+	if(x + 7 > LYNX_W)
+		x = LYNX_W - 8;
+
+	/* Dark underlay then digits for contrast on any sprite. */
+	draw_hex_nibble(x + 1, y + 1, (byte)(t >> 4), 0, 0, 0);
+	draw_hex_nibble(x + 5, y + 1, (byte)(t & 0x0f), 0, 0, 0);
+	draw_hex_nibble(x, y, (byte)(t >> 4), 255, 255, 255);
+	draw_hex_nibble(x + 4, y, (byte)(t & 0x0f), 255, 255, 255);
 }
 
-static int draw_is_portal_prop(byte t)
+/* ID and/or outline for one pool SCB. Only if the debug rect clips the FB. */
+static void draw_debug_overlay(ushort b, int sx, int sy, byte t)
 {
-	return t == 0x09 || t == 0x7c;
-}
+	SDL_Rect r;
 
-static void draw_player_overlays(int sx, int sy);
+	if(g_draw_overlay <= 0)
+		return;
+	obj_debug_rect(b, sx, sy, &r);
+	if(!rect_intersects_fb(&r))
+		return;
+	if(g_draw_overlay >= 2) {
+		SDL_SetRenderDrawColor(g_renderer, 255, 255, 80, 255);
+		SDL_RenderDrawRect(g_renderer, &r);
+	}
+	draw_type_id(r.x + r.w / 2, r.y, t);
+}
 
 /*
  * Draw pool in Suzy painters order (SCBNEXT from $4450): earlier = behind.
  * Includes player t$01 mid-list so dock bg (e.g. t$49 huge HV) stays under
  * the ship. t$03 exhaust volume is never drawn (SKIP / collision only).
  * Play-list continues into score digit SCBs @$14F2..$1573 (SPRCOLL $FF);
- * those are outside the pool -- still soft-blit. P/O select soft-Suzy vs
- * debug rect for player / others.
+ * those are outside the pool -- still soft-blit. O cycles debug overlay.
  */
 static void draw_live_object_rects(void)
 {
@@ -824,14 +823,7 @@ static void draw_live_object_rects(void)
 	int guard;
 	int sx, sy;
 	ushort x, y;
-	SDL_Rect r;
 	byte t;
-	Uint8 cr, cg, cb;
-	int outline_only;
-	int dim_label;
-	int drew_sprite;
-	int use_sprite;
-	int pl_sx = -1, pl_sy = -1;
 
 	if(!g_renderer)
 		return;
@@ -851,8 +843,7 @@ static void draw_live_object_rects(void)
 			if(sx < -160 || sx >= LYNX_W + 160 ||
 				sy < -160 || sy >= LYNX_H + 160)
 				goto next;
-			if(g_draw_live_sprites)
-				(void)soft_suzy_blit_scb(b, sx, sy);
+			(void)soft_suzy_blit_scb(b, sx, sy);
 			goto next;
 		}
 		if(!goz_scb_in_pool(b))
@@ -868,16 +859,9 @@ static void draw_live_object_rects(void)
 		/* SPRCTL1 SKIP: not painted (except we already dropped t$03). */
 		if((g_ram[(ushort)(b + 1)] & 4) != 0)
 			goto next;
-		/* Combat focus: drop queue / spawner / list-head marker */
-		if(t != 0x01 && g_draw_filter == 0 && draw_is_clutter(t))
-			goto next;
 		x = (ushort)(g_ram[b + 7] | (g_ram[b + 8] << 8));
 		y = (ushort)(g_ram[b + 9] | (g_ram[b + 10] << 8));
 		guest_xy_to_fb(x, y, &sx, &sy);
-		if(t == 0x01) {
-			pl_sx = sx;
-			pl_sy = sy;
-		}
 
 		/*
 		 * Loose cull before decode. Allow large |sy|: XTNT t$16 floor band
@@ -889,365 +873,10 @@ static void draw_live_object_rects(void)
 			sy < -160 || sy >= LYNX_H + 160)
 			goto next;
 
-		use_sprite = (t == 0x01) ? g_draw_player_sprite : g_draw_live_sprites;
-		drew_sprite = 0;
-		if(use_sprite)
-			drew_sprite = soft_suzy_blit_scb(b, sx, sy);
-		if(drew_sprite) {
-			draw_type_id(sx, sy - 8, sy + 8, t, 0);
-			goto next;
-		}
-
-		if(t == 0x01) {
-			r.x = sx - 6;
-			r.y = sy - 4;
-			r.w = 12;
-			r.h = 8;
-			{
-				ushort mode = (ushort)(g_ram[b + 5] | (g_ram[b + 6] << 8));
-				Uint8 pr = 80, pg = 220, pb = 255;
-				if(mode == 0x2A3A) {
-					pr = 80; pg = 255; pb = 80;
-				} else if(mode == 0x29BE) {
-					pr = 255; pg = 180; pb = 40;
-				} else if(mode != 0x294D) {
-					pr = 255; pg = 80; pb = 255;
-				}
-				SDL_SetRenderDrawColor(g_renderer, pr, pg, pb, 255);
-			}
-			SDL_RenderFillRect(g_renderer, &r);
-			SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
-			SDL_RenderDrawRect(g_renderer, &r);
-			draw_type_id(sx, r.y, r.y + r.h, 0x01, 0);
-			goto next;
-		}
-
-		obj_debug_rect(b, sx, sy, &r);
-		/* Make floor turrets obvious in the bottom clutter */
-		if(t == 0x4B) {
-			if(r.w < 16)
-				r.w = 16;
-			if(r.h < 16)
-				r.h = 16;
-			r.x = sx - r.w / 2;
-			r.y = sy - r.h / 2;
-		}
-		/* No off-screen pin: only draw if the sprite intersects the FB. */
-		if(!rect_intersects_fb(&r))
-			goto next;
-		outline_only = 0;
-		dim_label = 0;
-		switch(t) {
-		case 0x02: /* nose / laser cue */
-			cr = 255; cg = 80; cb = 80; break;
-		case 0x03: /* rear kill volume (SKIP on Lynx) */
-			cr = 255; cg = 140; cb = 40; break;
-		case 0x04: /* shield part */
-			cr = 255; cg = 255; cb = 120; break;
-		case 0x05: /* bomb */
-			cr = 255; cg = 240; cb = 80; break;
-		case 0x56: /* grow crystal (XRXS) */
-			cr = 180; cg = 255; cb = 220; break;
-		case 0x3B: /* ANEX boss eye */
-			cr = 255; cg = 80; cb = 200; break;
-		case 0x3C: /* ANEX tentacle */
-			cr = 255; cg = 140; cb = 220; break;
-		case 0x2F: /* BARE dragon head */
-			cr = 255; cg = 100; cb = 40; break;
-		case 0x30: /* BARE dragon segment */
-			cr = 255; cg = 160; cb = 60; break;
-		case 0x06: /* laser beam tip */
-			cr = 255; cg = 40; cb = 40; break;
-		case 0x07: /* explosion */
-			cr = 255; cg = 120; cb = 40; break;
-		case 0x08: /* spawner */
-			cr = 180; cg = 60; cb = 180;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		case 0x09: /* ENTER PORTAL sign */
-			cr = 255; cg = 220; cb = 80;
-			outline_only = (g_draw_filter != 2);
-			dim_label = (g_draw_filter != 2);
-			break;
-		case 0x0B: /* death FX */
-			cr = 255; cg = 255; cb = 255; break;
-		case 0x11: /* queue ship (non-combat crawl) */
-			cr = 70; cg = 70; cb = 100;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		case 0x64: /* YARB rocky seafloor -- staggered Y */
-			cr = 40; cg = 200; cb = 90;
-			/* Outline so 1-2px Y stagger is visible when soft-Suzy is off. */
-			outline_only = (g_draw_filter != 2);
-			break;
-		case 0x37: /* STAR floating city */
-			cr = 160; cg = 160; cb = 180; break;
-		case 0x41: /* STAR tentacle eye / arm */
-			cr = 255; cg = 100; cb = 180; break;
-		case 0x3E: /* STAR long R→L missile */
-			cr = 255; cg = 220; cb = 60; break;
-		case 0x40: /* STAB sea urchin */
-			cr = 180; cg = 120; cb = 255; break;
-		case 0x3F: /* STAB urchin spike */
-			cr = 255; cg = 200; cb = 255; break;
-		case 0x4E: /* NERB/STAB breathe blob */
-			cr = 80; cg = 220; cb = 120; break;
-		case 0x3A: /* STAR 8-way star turret */
-			cr = 255; cg = 200; cb = 80; break;
-		case 0x39: /* STAR turret shot */
-			cr = 255; cg = 160; cb = 40; break;
-		case 0x32: /* STAR late-level ship (cart $33) */
-			cr = 120; cg = 220; cb = 255; break;
-		case 0x4B: /* STAR aim turret (different from $42) */
-			cr = 200; cg = 120; cb = 255; break;
-		case 0x45: /* STAR aim-turret shot */
-			cr = 255; cg = 100; cb = 255; break;
-		case 0x42: /* STAR manned gun base */
-			cr = 180; cg = 140; cb = 255; break;
-		case 0x43: /* STAR gun operator */
-			cr = 255; cg = 80; cb = 160; break;
-		case 0x3D: /* STAR wasp */
-			cr = 255; cg = 200; cb = 40; break;
-		case 0x0C: /* STAR eye-twin / pickup weapon */
-			cr = 255; cg = 220; cb = 80; break;
-		case 0x0D: /* TREY sonic beam pickup */
-			cr = 80; cg = 255; cb = 200; break;
-		case 0x0E: /* SEBB vertical laser pickup */
-			cr = 255; cg = 80; cb = 120; break;
-		case 0x21: /* STAR eyeball host */
-			cr = 255; cg = 255; cb = 120; break;
-		case 0x35: /* STAR twin spit */
-			cr = 255; cg = 180; cb = 40; break;
-		case 0x2A: /* ROXX/STYX rock */
-			cr = 160; cg = 140; cb = 100; break;
-		case 0x82: /* STYX drip rock */
-			cr = 100; cg = 180; cb = 140; break;
-		case 0x83: /* STYX acid drop */
-			cr = 80; cg = 255; cb = 60; break;
-		case 0x2B: /* ZORT missile */
-			cr = 255; cg = 200; cb = 40; break;
-		case 0x2C: /* ZORT shooter */
-			cr = 255; cg = 80; cb = 60; break;
-		case 0x2D: /* BASE sine-chain */
-			cr = 120; cg = 255; cb = 80; break;
-		case 0x5F: /* BASE/NEXA stream missile */
-			cr = 100; cg = 140; cb = 255; break;
-		case 0x60: /* NEXA/TRAX/ZETA vertical missile */
-			cr = 255; cg = 140; cb = 80; break;
-		case 0x8B: /* ZETA side platform / generator */
-			cr = 160; cg = 170; cb = 190; break;
-		case 0x8C: /* ZETA track turret */
-			cr = 255; cg = 160; cb = 60; break;
-		case 0x8D: /* ZETA companion platform */
-			cr = 140; cg = 150; cb = 170; break;
-		case 0x8E: /* ZETA shielded-eye boss */
-			cr = 255; cg = 80; cb = 200; break;
-		case 0x8F: /* ZETA grow/shrink chaser cloud */
-			cr = 180; cg = 180; cb = 200; break;
-		case 0x87: /* NEAR beating heart boss */
-			cr = 255; cg = 40; cb = 60; break;
-		case 0x88: /* NEAR heart blood drop */
-			cr = 220; cg = 20; cb = 40; break;
-		case 0x89: /* NEAR giant teeth */
-			cr = 240; cg = 240; cb = 220; break;
-		case 0x8A: /* NEAR sliding claw */
-			cr = 200; cg = 80; cb = 40; break;
-		case 0x90: /* NEAR jaw body */
-			cr = 160; cg = 100; cb = 80; break;
-		case 0x91: /* BOTZ probe head */
-			cr = 200; cg = 200; cb = 220; break;
-		case 0x92: /* BOTZ probe body */
-			cr = 160; cg = 160; cb = 180; break;
-		case 0x93: /* BOTZ probe arm */
-			cr = 220; cg = 180; cb = 100; break;
-		case 0x96: /* final twin-brain boss */
-			cr = 255; cg = 60; cb = 120; break;
-		case 0x27: /* ending ship rear half */
-			cr = 180; cg = 200; cb = 220; break;
-		case 0x28: /* ending welcome-home text */
-			cr = 255; cg = 255; cb = 180; break;
-		case 0x49: /* ending blue lake */
-			cr = 40; cg = 100; cb = 220;
-			outline_only = 1;
-			break;
-		case 0x78: /* ending lake scenery */
-		case 0x7A:
-			cr = 60; cg = 140; cb = 80;
-			outline_only = 1;
-			break;
-		case 0x79: /* ending rising planet */
-			cr = 200; cg = 120; cb = 255; break;
-		case 0x7B: /* ending lake sparkle */
-			cr = 180; cg = 255; cb = 255; break;
-		case 0x7E: /* ending fireworks */
-			cr = 255; cg = 160; cb = 40; break;
-		case 0x80: /* ending portal color panel */
-			cr = 120; cg = 80; cb = 255; break;
-		case 0x81: /* ending sun quadrant */
-			cr = 255; cg = 200; cb = 40; break;
-		case 0x9D: /* ending ambient/music stub */
-		case 0x9A: /* BOTZ ambient/music stub */
-			cr = 80; cg = 80; cb = 100;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		case 0x4F: /* TRAX floor tank */
-			cr = 180; cg = 200; cb = 60; break;
-		case 0x86: /* SNEX rear-turret truck */
-			cr = 200; cg = 120; cb = 40; break;
-		case 0x51: /* EBYX tracked howitzer */
-			cr = 200; cg = 180; cb = 40; break;
-		case 0x50: /* EBYX howitzer shell */
-			cr = 255; cg = 160; cb = 40; break;
-		case 0x59: /* SEBB vertical spinner */
-			cr = 255; cg = 100; cb = 200; break;
-		case 0x5A: /* SEBB Game-of-Life boss cell */
-			cr = 255; cg = 220; cb = 40; break;
-		case 0x20: /* SEBB thin vertical beam */
-			cr = 255; cg = 60; cb = 60; break;
-		case 0x1F: /* SEBB beam emitter */
-			cr = 200; cg = 40; cb = 40; break;
-		case 0x66: /* BASE solo ship */
-			cr = 80; cg = 160; cb = 255; break;
-		case 0x68: /* YARB/NEST twin eyes */
-			cr = 255; cg = 255; cb = 120; break;
-		case 0x85: /* NEST floor tentacle */
-			cr = 200; cg = 80; cb = 160; break;
-		case 0x84: /* NEST bouncing fuzz */
-			cr = 100; cg = 180; cb = 255; break;
-		case 0x63: /* fast R→L blast / meteor */
-			cr = 255; cg = 120; cb = 40; break;
-		case 0x6A: /* ZORT ground / grey strip */
-			cr = 140; cg = 140; cb = 150; break;
-		case 0x54: /* NYET floating dish platform */
-			cr = 160; cg = 170; cb = 190; break;
-		case 0x23: /* STAX horizontal barrier */
-			cr = 170; cg = 170; cb = 200; break;
-		case 0x24: /* STAX vertical barrier */
-			cr = 150; cg = 150; cb = 190; break;
-		case 0x22: /* end-gate scroll-hold helper (invisible on Gear) */
-			cr = 80; cg = 80; cb = 120;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		case 0x57: /* TRYX/ZAXX mountain solid */
-			cr = 120; cg = 100; cb = 70; break;
-		case 0x58: /* BROT vertical crystal barrier */
-			cr = 140; cg = 220; cb = 255; break;
-		case 0x61: /* YARB/BROT plant stack segment */
-			cr = 80; cg = 200; cb = 100; break;
-		case 0x62: /* YARB/BROT omelet (plant fruit) */
-			cr = 180; cg = 255; cb = 80; break;
-		case 0x29: /* EBYX/TRAX mid-screen floor divider */
-			cr = 160; cg = 160; cb = 180; break;
-		case 0x94: /* TRYX metal bar / later vertical crusher */
-			cr = 180; cg = 180; cb = 200; break;
-		case 0x12: /* tall/scroll BG strips (BOXX/YARB/ROXX/...) */
-		case 0x13:
-		case 0x14:
-		case 0x15:
-		case 0x16:
-		case 0x17:
-		case 0x18:
-		case 0x19:
-		case 0x10: /* TRAX scroll BG */
-		case 0x1a: /* RATT scroll BG */
-		case 0x1b: /* EBYX scroll BG */
-		case 0x1c: /* ZYRB scroll BG */
-		case 0x1d: /* YARR scroll BG */
-			cr = 90; cg = 90; cb = 110;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		case 0x77: /* BOXX/NEXA destructible crate */
-			cr = 220; cg = 160; cb = 60; break;
-		case 0x6B: /* ZORT green tower (scenery) */
-			cr = 60; cg = 200; cb = 80; break;
-		case 0x6C: /* ZORT breakable (green chip / wreck) */
-			cr = 80; cg = 255; cb = 120; break;
-		case 0x6E: /* ZORT flame column */
-			cr = 255; cg = 100; cb = 20; break;
-		case 0x6F: /* ZORT cone tower */
-			cr = 200; cg = 180; cb = 60; break;
-		case 0x70: /* ZORT VSIZ flame / pipe top */
-			cr = 255; cg = 60; cb = 20; break;
-		case 0x71: /* ZORT dome */
-			cr = 180; cg = 180; cb = 200; break;
-		case 0x72: /* ZORT column pipe */
-		case 0x73:
-		case 0x74:
-			cr = 160; cg = 100; cb = 60; break;
-		case 0x7C: /* portal gate visual */
-			cr = 200; cg = 160; cb = 255;
-			outline_only = (g_draw_filter != 2);
-			dim_label = (g_draw_filter != 2);
-			break;
-		case 0xA9: /* list/cam marker */
-			cr = 60; cg = 60; cb = 80;
-			outline_only = 1;
-			dim_label = 1;
-			break;
-		default: /* unknown — blue fill (or outline in filtered modes) */
-			cr = 40; cg = 90; cb = 255;
-			if(g_draw_filter != 2 && !draw_is_portal_prop(t)) {
-				outline_only = 1;
-				dim_label = 1;
-			}
-			break;
-		}
-		/* Filtered modes: never fill clutter/portal props */
-		if(g_draw_filter != 2 &&
-			(draw_is_clutter(t) || draw_is_portal_prop(t)))
-			outline_only = 1;
-		SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
-		if(outline_only)
-			SDL_RenderDrawRect(g_renderer, &r);
-		else
-			SDL_RenderFillRect(g_renderer, &r);
-		draw_type_id(r.x + r.w / 2, r.y, r.y + r.h, t, dim_label);
+		(void)soft_suzy_blit_scb(b, sx, sy);
+		draw_debug_overlay(b, sx, sy, t);
 	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
-	}
-
-	/* Player HUD after painters pass so it stays on top. */
-	if(pl_sx >= 0)
-		draw_player_overlays(pl_sx, pl_sy);
-}
-
-/*
- * Player debug HUD (not Suzy art). Shield bubble is t$04 soft-Suzy
- * (HSIZ pulse) -- do not draw a host ring when $BE==1.
- */
-static void draw_player_overlays(int sx, int sy)
-{
-	/* Debug: white = fire-arm $11 (bomb tap). Laser = live t$02/$06. */
-	if(DAT_0011 != 0) {
-		SDL_Rect bolt;
-		bolt.x = sx + 12;
-		bolt.y = sy + 3;
-		bolt.w = 10;
-		bolt.h = 4;
-		SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
-		SDL_RenderFillRect(g_renderer, &bolt);
-	}
-
-	/* Debug: shield energy bar (top-left screen). */
-	{
-		int ew = (int)DAT_00ae * 40 / 0xF0;
-		SDL_Rect bg, fg;
-		if(ew < 0) ew = 0;
-		if(ew > 40) ew = 40;
-		bg.x = 2; bg.y = 2; bg.w = 42; bg.h = 5;
-		fg.x = 3; fg.y = 3; fg.w = ew; fg.h = 3;
-		SDL_SetRenderDrawColor(g_renderer, 40, 40, 40, 255);
-		SDL_RenderFillRect(g_renderer, &bg);
-		if(DAT_00be != 0)
-			SDL_SetRenderDrawColor(g_renderer, 255, 220, 60, 255);
-		else
-			SDL_SetRenderDrawColor(g_renderer, 80, 180, 255, 255);
-		SDL_RenderFillRect(g_renderer, &fg);
 	}
 }
 
@@ -1295,29 +924,19 @@ void main_loop(void)
 					skip_left = 0;
 					fprintf(stderr, "goz: speed %d/%d\n",
 						speed_num, speed_den);
-				} else if(ev.key.keysym.sym == SDLK_h) {
-					static const char *names[] = {
-						"combat (hide 08/A9/22)",
-						"props (dim outlines)",
-						"all filled"
-					};
-					g_draw_filter = (g_draw_filter + 1) % 3;
-					fprintf(stderr, "goz: draw filter=%d %s\n",
-						g_draw_filter, names[g_draw_filter]);
 				} else if(ev.key.keysym.sym == SDLK_g) {
 					/* Same idea as Gear $2381 SEC->CLC, but in C. */
 					goz_godmode_toggle();
 					fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
 						goz_godmode_get() ? "ON" : "OFF",
 						goz_godmode_get() ? "always miss" : "live");
-				} else if(ev.key.keysym.sym == SDLK_p) {
-					g_draw_player_sprite = !g_draw_player_sprite;
-					fprintf(stderr, "goz: player draw=%s\n",
-						g_draw_player_sprite ? "sprite" : "rect");
 				} else if(ev.key.keysym.sym == SDLK_o) {
-					g_draw_live_sprites = !g_draw_live_sprites;
-					fprintf(stderr, "goz: live objs draw=%s\n",
-						g_draw_live_sprites ? "sprite" : "rect");
+					static const char *names[] = {
+						"none", "ID only", "ID+rect"
+					};
+					g_draw_overlay = (g_draw_overlay + 1) % 3;
+					fprintf(stderr, "goz: overlay=%d %s\n",
+						g_draw_overlay, names[g_draw_overlay]);
 				} else if(ev.key.keysym.sym == SDLK_KP_PLUS ||
 					ev.key.keysym.sym == SDLK_EQUALS) {
 					/* Dock level-select (Gear GOZ level select). */
@@ -1468,16 +1087,14 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"GOZ PC. Space=pause, Esc quit, [/]=speed, H=draw filter\n"
-		"P=player sprite/rect, O=other objs sprite/rect, G=godmode\n"
-		"Numpad +/- (or =/-) = next/prev dock stage CODE\n"
+		"GOZ PC. Space=pause, Esc quit, [/]=speed, G=godmode\n"
+		"O=overlay none/ID/ID+rect, Numpad +/- (or =/-) = dock stage\n"
 		"R = reload %s\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
-	fprintf(stderr, "goz: boot=%s; godmode %s; player=%s; live=%s\n",
+	fprintf(stderr, "goz: boot=%s; godmode %s; overlay=%d\n",
 		cold ? "cold (seeds + menu)" : "dump",
 		goz_godmode_get() ? "ON" : "OFF",
-		g_draw_player_sprite ? "sprite" : "rect",
-		g_draw_live_sprites ? "sprite" : "rect");
+		g_draw_overlay);
 	if(cold)
 		fprintf(stderr,
 			"goz: cold boot -- cart @$0B67 -> RAM @$0400, then menu\n");

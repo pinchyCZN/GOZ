@@ -1972,3 +1972,10 @@ KEY GLOBALS
   DAT_fcb0/1       joypad / switches MMIO
   DAT_0368..036B   collision box for FUN_2349
   DAT_00e8..00eb   object extents after FUN_11a3
+
+2026-07 PC overlay O key (host draw):
+  Removed H draw-filter, P player sprite/rect, and draw_player_overlays
+  (shield energy bar / fire-arm bolt). Soft-Suzy always on. O cycles
+  g_draw_overlay 0 none / 1 ID / 2 ID+outline. IDs only if debug rect
+  intersects FB; prefer above+centered, else clamp into FB (no under-
+  sprite / bottom-pin for off-screen).
