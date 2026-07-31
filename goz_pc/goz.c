@@ -724,7 +724,8 @@ void ai_ending_28(void); /* guest t$28 welcome-home text (cart-loaded) */
 void ai_ending_79(void); /* guest t$79 rising planet @$82A7 */
 void ai_ending_7b(void); /* guest t$7B lake sparkle @$8228 */
 void ai_ending_7e(void); /* guest t$7E fireworks (cart-loaded) */
-void ai_ending_80(void); /* guest t$80 portal color panel @$7DF5 */
+void ai_ending_80(void); /* guest t$80 portal color panel @$7DF5 / @$7543 */
+void ai_suit_77a4(void); /* guest t$7F portal spacesuit shrink @$77A4 */
 void ai_ending_81(void); /* guest t$81 sun quadrant @$83AF */
 void ai_ending_9d(void); /* guest t$9D ending ambient @$7A60 -> $3286 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
@@ -1673,6 +1674,7 @@ void load_stage(void)
 	DAT_001a = 0;
 	DAT_001b = 0;
 	DAT_001c = 0;
+	DAT_001d = 0; /* portal/ending $0A=7 one-shot; stale skips scroll park */
 	DAT_001e = 0;
 	DAT_001f = 0;
 	DAT_0020 = 0;
@@ -1689,6 +1691,7 @@ void load_stage(void)
 	g_ram[0x14] = 0;
 	g_ram[0x15] = 0;
 	g_ram[0x1b] = 0;
+	g_ram[0x1d] = 0;
 	DAT_00e6 = 1;
 	DAT_00e7 = 1;
 	DAT_0043 = 1;
@@ -3931,13 +3934,18 @@ void FUN_165f(void)
 		ai_ending_27(); /* t$27 ending ship half */
 		break;
 	case 0x82A7:
+	case 0x7C4B: /* portal-stage t$79 tmpl */
 		ai_ending_79(); /* t$79 rising planet */
 		break;
 	case 0x8228:
 		ai_ending_7b(); /* t$7B lake sparkle */
 		break;
 	case 0x7DF5:
+	case 0x7543: /* portal-stage t$80 tmpl */
 		ai_ending_80(); /* t$80 portal color panel */
+		break;
+	case 0x77A4:
+		ai_suit_77a4(); /* t$7F spacesuit shrink */
 		break;
 	case 0x83AF:
 		ai_ending_81(); /* t$81 sun quadrant */
@@ -4379,6 +4387,8 @@ void FUN_165f(void)
 				ai_ending_7e(); /* cart-loaded; AI PC varies */
 			else if(type_id == 0x80)
 				ai_ending_80();
+			else if(type_id == 0x7f)
+				ai_suit_77a4();
 			else if(type_id == 0x81)
 				ai_ending_81();
 			else if(type_id == 0x9d)
@@ -13557,9 +13567,9 @@ void ai_ending_7e(void)
 }
 
 /*
- * ai_ending_80 - guest t$80 @$7DF5 (portal color panel).
+ * ai_ending_80 - guest t$80 @$7DF5 / portal tmpl @$7543 (color panel).
  * +$20 countdown: pal_up, free at 0; below $28 mask pen. Else grow +$1F
- * scale via $3128 and dual pal shimmer.
+ * scale via $3128 and dual pal shimmer. First grow: $1D + $0A=7 park.
  */
 void ai_ending_80(void)
 {
@@ -13592,6 +13602,42 @@ void ai_ending_80(void)
 	FUN_1c37(0x0d, 0x0f);
 	n = (byte)(obj[0x1f] + 2);
 	obj[0x1f] = n;
+	goz_3128(n);
+}
+
+/*
+ * ai_suit_77a4 - guest t$7F @$77A4 (spacesuit falling into portal).
+ * First tick (+$20==0): arm +$20=1, FUN_2762/$1CC2 sprite bind.
+ * Every tick: FUN_1c55; DEC +$1F; goz_3128(+$1F) shrink; at 0 free.
+ * Spawn +$1F large (~$3C); HSIZ/VSIZ = +$1F<<4.
+ */
+// FUN_77a4
+void ai_suit_77a4(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte n;
+
+	if(obj[0x20] == 0) {
+		obj[0x20] = 1;
+		FUN_2762(0x08);
+		goz_1cc2();
+		FUN_2762(0x2b);
+		goz_1cc2();
+	}
+	FUN_1c55(4, 6);
+	n = obj[0x1f];
+	if(n == 0) {
+		(void)FUN_1cad(0x0b);
+		FUN_35f7();
+		return;
+	}
+	n = (byte)(n - 1);
+	obj[0x1f] = n;
+	if(n == 0) {
+		(void)FUN_1cad(0x0b);
+		FUN_35f7();
+		return;
+	}
 	goz_3128(n);
 }
 
@@ -16157,6 +16203,7 @@ void goz_sync_from_ram(void)
 	DAT_001a = (char)g_ram[0x1a];
 	DAT_001b = g_ram[0x1b];
 	DAT_001c = (char)g_ram[0x1c];
+	DAT_001d = g_ram[0x1d];
 	DAT_001e = (char)g_ram[0x1e];
 	DAT_001f = (char)g_ram[0x1f];
 	DAT_0023 = g_ram[0x23];
@@ -16254,6 +16301,7 @@ void goz_sync_to_ram(void)
 	g_ram[0x1a] = (byte)DAT_001a;
 	g_ram[0x1b] = (byte)DAT_001b;
 	g_ram[0x1c] = (byte)DAT_001c;
+	g_ram[0x1d] = (byte)DAT_001d;
 	g_ram[0x1e] = (byte)DAT_001e;
 	g_ram[0x1f] = (byte)DAT_001f;
 	g_ram[0x23] = DAT_0023;
