@@ -767,6 +767,8 @@ void ai_pilot_8171(void); /* guest t$48 dock pilot AI $8171 */
 void ai_elevator_8100(void); /* guest t$46 dock elevator AI $8100 */
 void ai_warn_863b(void); /* guest t$7D dock warning sign AI $863B */
 void ai_dock_hud_7fb2(void); /* guest t$4D lives/password digit AI $7FB2 */
+void ai_menu_digit_9e7f(void); /* guest menu t$4D AI $9E7F: +$20 scroll cancel + HUD */
+void ai_menu_pin_74fd(void); /* guest menu t$4C AI $74FD: pin X=$1C Y=$AB */
 void ai_sign_67a3(void); /* guest t$09 ENTER PORTAL sign AI $67A3 */
 void FUN_1fc9(byte score); /* laser/bomb hit+kill with score A (guest $1FC9) */
 void FUN_2762(byte a_off); /* $F6 = type_rec($4A) + A */
@@ -4052,7 +4054,16 @@ void FUN_165f(void)
 		break;
 	case 0x7FB2:
 	case 0x8006:
-		ai_dock_hud_7fb2(); /* t$4D lives + password digits */
+		ai_dock_hud_7fb2(); /* t$4D lives + password digits (dock) */
+		break;
+	case 0x9E7F:
+		ai_menu_digit_9e7f(); /* menu/stage t$4D: +$20 cancel then HUD */
+		break;
+	case 0x74FD:
+		ai_menu_pin_74fd(); /* menu t$4C title art pin */
+		break;
+	case 0x967F:
+		ai_ending_9d(); /* menu t$98: same $0D/$40 -> $3286 as t$9D */
 		break;
 	case 0x67A3:
 		ai_sign_67a3(); /* t$09 ENTER PORTAL — $0A park + touch */
@@ -4285,8 +4296,15 @@ void FUN_165f(void)
 				ai_elevator_8100();
 			else if(type_id == 0x7d)
 				ai_warn_863b();
-			else if(type_id == 0x4d)
-				ai_dock_hud_7fb2();
+			else if(type_id == 0x4d) {
+				if(DAT_0062 == 0)
+					ai_menu_digit_9e7f();
+				else
+					ai_dock_hud_7fb2();
+			} else if(type_id == 0x4c)
+				ai_menu_pin_74fd();
+			else if(type_id == 0x98)
+				ai_ending_9d();
 			else if(type_id == 0x7c)
 				ai_gate_7a77();
 			else if(type_id == 0x09)
@@ -10338,6 +10356,9 @@ void ai_warn_863b(void)
  * Host: type-table slot for $4D may be empty after load_stage clears
  * $9D..$10 -- FUN_1a4c before FUN_2762. Digit words from g_ram@$14DC,
  * not the fake Ghidra DAT_14dc .bss (that drew a flashing strip).
+ *
+ * Menu/stage stream uses AI $9E7F (ai_menu_digit_9e7f): same body after
+ * FUN_1b02(+$20) scroll cancel. Dock stays on $7FB2 (no world scroll).
  */
 // FUN_7fb2 / tmpl AI $7FB2
 void ai_dock_hud_7fb2(void)
@@ -10419,6 +10440,31 @@ void ai_dock_hud_7fb2(void)
 		FUN_276e(lo, hi);
 		obj[1] = (byte)(obj[1] & 0xfb);
 	}
+}
+
+/*
+ * ai_menu_digit_9e7f - guest menu t$4D @$9E7F.
+ * LDY #$20 / LDA ($3D),Y / JSR $1B02 then same body as $7FB2.
+ * +$20 is usually 1 -- cancels listwalk X-1 so letters stay put.
+ */
+// FUN_9e7f
+void ai_menu_digit_9e7f(void)
+{
+	FUN_1b02(GUEST_PTR(DAT_003d)[0x20]);
+	ai_dock_hud_7fb2();
+}
+
+/*
+ * ai_menu_pin_74fd - guest menu t$4C @$74FD.
+ * Each frame STA Xlo=$1C / Ylo=$AB (title / menu art pin after listwalk).
+ */
+// FUN_74fd
+void ai_menu_pin_74fd(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+
+	obj[7] = 0x1c;
+	obj[9] = 0xab;
 }
 
 /*

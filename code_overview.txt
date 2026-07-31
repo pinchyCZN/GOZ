@@ -1887,10 +1887,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   t$A9 so it returned immediately; seed pool types <=$0F looped forever
   in cart_script_vm. goz_script_fe_cull_10_1d: end on DAT_3689==0 /
   next-hi==0; no double-advance after FUN_35f7.
-2026-07 cold boot black menu (fixed):
-  goz_last.bin $0320/$FDA0/$0981 all zero -- FUN_0968 table missing so
-  color targets stayed black (soft-Suzy treats all-zero $0320 as black).
-  Cart image @$0B67 supplies @$0981 word table + templates @$099F..
+2026-07 menu scrolls off screen (fixed):
+  Menu t$4D AI is $9E7F (FUN_1b02(+$20) then HUD), not dock $7FB2.
+  Unmapped $9E7F fell through to dock HUD -- no scroll cancel, letters
+  and art rode listwalk X-1 off screen (pc_menu vs gears_menu). Also
+  wire $74FD pin (t$4C X=$1C Y=$AB) and $967F -> $3286 (t$98 X=$28).
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------
