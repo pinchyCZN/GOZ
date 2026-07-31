@@ -70,6 +70,8 @@ void goz_dock_reapply_stage_override(void);
 int goz_cold_boot(void);
 void goz_host_frame(void); /* attract tick or main_loop_frame */
 int goz_attract_active(void);
+/* Soft voice -> Mikey $FDxx flush + SFX envelope step (guest $377E). */
+void goz_audio_tick(void);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -504,6 +506,10 @@ undefined1 *DAT_00f8; /* guest ptr / word at $F8/$F9 */
 #define DAT_39ca (g_ram[0x39ca])
 #define DAT_39ce (g_ram[0x39ce])
 #define DAT_39d2 (g_ram[0x39d2])
+#define DAT_39c6 (g_ram[0x39c6]) /* soft L8SHFT[4] -> Mikey +3 */
+#define DAT_39da (g_ram[0x39da]) /* soft VOL[4] -> Mikey +0 */
+#define DAT_39de (g_ram[0x39de]) /* pitch-slide add lo column */
+#define DAT_39e2 (g_ram[0x39e2]) /* pitch-slide add hi column */
 #define DAT_3a36 (g_ram[0x3a36]) /* soft CTL[4] -> Mikey */
 #define DAT_3a3a (g_ram[0x3a3a]) /* soft BACKUP/period[4] */
 #define DAT_3a3e (g_ram[0x3a3e]) /* soft FEEDBACK[4] */
@@ -845,6 +851,7 @@ void FUN_3947(byte param_1);
 void FUN_3a58(void);
 void FUN_3b16(void);
 void FUN_3b29(byte param_1);
+void goz_audio_tick(void); /* FUN_377e */
 void FUN_40ca(byte param_1);
 void FUN_40ce(void);
 void FUN_4161(byte param_1, undefined1 param_2, byte param_3);
@@ -15385,6 +15392,79 @@ void FUN_36c6(void)
 
 
 /*
+ * goz_audio_flush_arm - soft regs -> $FDxx + arm $3A52 channels.
+ * goz_audio_tick - flush/arm then SFX slide / stream reload (guest $377E).
+ */
+static void goz_audio_flush_arm(void)
+{
+	int x;
+	byte y;
+
+	for(x = 3; x >= 0; x--) {
+		if((&DAT_39b9)[x] == 0)
+			continue;
+		y = (&DAT_39b5)[x];
+		g_ram[(ushort)(0xfd20 + y)] = (&DAT_39da)[x];
+		g_ram[(ushort)(0xfd24 + y)] = (&DAT_3a3a)[x];
+		g_ram[(ushort)(0xfd21 + y)] = (&DAT_3a3e)[x];
+		if(((&DAT_39fe)[x] & 4) == 0) {
+			byte v = (&DAT_3a2e)[x];
+			(&DAT_3a2e)[x] = (byte)(v << 1);
+			if((v & 0x80) == 0)
+				goto flush_ctl;
+		}
+		g_ram[(ushort)(0xfd27 + y)] =
+			(byte)((g_ram[(ushort)(0xfd27 + y)] & 0x0f) | (&DAT_3a42)[x]);
+		g_ram[(ushort)(0xfd23 + y)] = (&DAT_39c6)[x];
+	flush_ctl:
+		g_ram[(ushort)(0xfd25 + y)] =
+			(byte)((g_ram[(ushort)(0xfd25 + y)] & 0x58) | (&DAT_3a36)[x]);
+	}
+
+	for(x = 3; x >= 0; x--) {
+		if((&DAT_3a52)[x] == 0)
+			continue;
+		y = (&DAT_39b5)[x];
+		g_ram[(ushort)(0xfd26 + y)] = g_ram[(ushort)(0xfd24 + y)];
+		g_ram[(ushort)(0xfd25 + y)] =
+			(byte)(g_ram[(ushort)(0xfd25 + y)] | 0x18);
+		(&DAT_3a52)[x] = 0;
+	}
+}
+
+// FUN_377e
+void goz_audio_tick(void)
+{
+	int x;
+	int off;
+
+	goz_audio_flush_arm();
+
+	for(x = 3; x >= 0; x--) {
+		if((&DAT_39b9)[x] == 0)
+			continue;
+		if(((&DAT_3a0e)[x] == (&DAT_3a06)[x]) &&
+			((&DAT_3a12)[x] == (&DAT_3a0a)[x])) {
+			FUN_382c((byte)x);
+		} else {
+			off = x;
+			do {
+				{
+					ushort sum = (ushort)((&DAT_39be)[off] +
+						(&DAT_39de)[off]);
+					(&DAT_39be)[off] = (byte)sum;
+					(&DAT_39c2)[off] = (byte)((&DAT_39c2)[off] +
+						(&DAT_39e2)[off] + (byte)(sum >> 8));
+				}
+				off += 8;
+			} while(off < 0x1c);
+		}
+		FUN_3947((byte)x);
+	}
+	goz_audio_flush_arm();
+}
+
+/*
  * Music pattern VM (guest @$3C40 note / @$3D10 meta; tick from @$3B36):
  *   bit7=0 note: lo-nibble->($FA) period pair; bits6-4->($FC) env/vol;
  *   bit7=1 meta: op+arg, then opcode bits $02/$04/$08 eat payload
@@ -15397,12 +15477,8 @@ void FUN_36c6(void)
  * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = priority.
  * FUN_3763 picks lowest-priority slot; if new priority wins, clear state,
  * then FUN_382c / FUN_3947 program the channel. PHP/SEI/PLP = IRQ mask.
- * Mikey AUD flush @$3780: Y=$39B5,X (00/08/10/18); VOL<-$39DA
- * BACKUP<-$3A3A FEEDBACK<-$3A3E L8<-$39C6 CTL<-$3A36.
- * Note op sets per/env state @$3FD9/$4005; shBak at note ~ next AUDF
- * backup. Vol envelopes between notes. L1: ch0+3 active, ch1+2 drone.
- *
- * Host: claim + soft state live (step 2). No @$3780 / SDL yet -- silent.
+ * goz_audio_tick ($377E) flushes soft state to Mikey $FDxx.
+ * Host: claim + flush live (step 3); SDL Mikey synth in goz_pc.c.
  */
 // FUN_36e4
 void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
@@ -15439,11 +15515,19 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	FUN_382c(slot);
 	FUN_3947(slot);
 	(&DAT_3a52)[slot] = 0x80;
+	/*
+	 * Column clear zeros soft VOL @$39DA; music envelopes refill it.
+	 * Pure SFX streams often leave 0 -- floor so Mikey has amplitude
+	 * until a later segment / music write. Matches audible Gear SFX.
+	 */
+	if((&DAT_39da)[slot] == 0)
+		(&DAT_39da)[slot] = 0x2a;
+	goz_audio_flush_arm();
 #if GOZ_AUDIO_LOG
 	fprintf(stderr,
-		"goz: audio claim slot=%d pri=$%02X stream=$%04X bak=$%02X\n",
+		"goz: audio claim slot=%d pri=$%02X stream=$%04X bak=$%02X vol=$%02X\n",
 		(int)slot, (unsigned)param_3, (unsigned)addr,
-		(unsigned)(&DAT_3a3a)[slot]);
+		(unsigned)(&DAT_3a3a)[slot], (unsigned)(&DAT_39da)[slot]);
 #endif
 	return;
 }

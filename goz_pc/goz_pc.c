@@ -48,6 +48,7 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 void goz_host_frame(void);
+void goz_audio_tick(void);
 ushort goz_find_player(void);
 /* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
@@ -111,6 +112,231 @@ static unsigned g_frame = 0;
 static int g_vsync = 0;
 static Uint64 g_perf_freq = 0;
 static Uint64 g_frame_start = 0;
+
+/* ---- Mikey soft synth (GearLynx-style LFSR) + SDL output ---- */
+#define GOZ_AUDIO_RATE 44100
+#define GOZ_AUDIO_LYNX_HZ 16000000u
+
+static const unsigned s_mikey_period_cycles[8] = {
+	16u, 32u, 64u, 128u, 256u, 512u, 1024u, 0u
+};
+
+typedef struct {
+	signed char volume;
+	byte feedback;
+	signed char output;
+	byte lfsr_low;
+	byte backup;
+	byte control;
+	byte counter;
+	byte other;
+	unsigned short lfsr;
+	unsigned short taps;
+	unsigned period_cycles;
+	unsigned cycles_acc;
+	int mix;
+} MikeyCh;
+
+static MikeyCh s_mikey_ch[4];
+static SDL_AudioDeviceID g_audio_dev = 0;
+static SDL_mutex *g_audio_mu = NULL;
+
+static int parity16(unsigned x)
+{
+	x ^= x >> 8;
+	x ^= x >> 4;
+	x ^= x >> 2;
+	x ^= x >> 1;
+	return (int)(x & 1u);
+}
+
+static void mikey_rebuild_taps(MikeyCh *c)
+{
+	unsigned short mask = (unsigned short)(c->feedback & 0x3f);
+	mask |= (unsigned short)((c->feedback & 0xc0) << 4);
+	mask |= (unsigned short)(c->control & 0x80);
+	c->taps = mask;
+}
+
+static void mikey_rebuild_lfsr(MikeyCh *c)
+{
+	c->lfsr = (unsigned short)(c->lfsr_low |
+		((unsigned)(c->other & 0xf0) << 4));
+}
+
+static void mikey_advance_lfsr(MikeyCh *c)
+{
+	int vol = (int)c->volume;
+	unsigned short x = (unsigned short)(c->lfsr & c->taps);
+	int data_in = parity16(x) ^ 1;
+	int v;
+
+	c->lfsr = (unsigned short)(((c->lfsr << 1) & 0x0ffe) | (unsigned)data_in);
+	if(c->control & 0x20) {
+		v = (int)c->output + (data_in ? vol : -vol);
+		if(v > 127) v = 127;
+		if(v < -128) v = -128;
+		c->output = (signed char)v;
+	} else {
+		v = data_in ? vol : -vol;
+		if(v > 127) v = 127;
+		if(v < -128) v = -128;
+		c->output = (signed char)v;
+	}
+	c->lfsr_low = (byte)(c->lfsr & 0xff);
+	c->other = (byte)((c->other & 0x0f) | ((c->lfsr >> 4) & 0xf0));
+}
+
+static void mikey_borrow(MikeyCh *c)
+{
+	if(c->counter > 0) {
+		c->counter--;
+		return;
+	}
+	if((c->control & 0x10) != 0) /* reload */
+		c->counter = c->backup;
+	mikey_advance_lfsr(c);
+}
+
+static void mikey_clock_ch(MikeyCh *c, unsigned cycles)
+{
+	unsigned period = c->period_cycles;
+	unsigned ticks;
+
+	if((c->control & 0x08) == 0) {
+		c->mix = 1; /* disabled timer: still emit DAC/PCM */
+		return;
+	}
+	if(period == 0)
+		return;
+	c->cycles_acc += cycles;
+	ticks = c->cycles_acc / period;
+	c->cycles_acc -= ticks * period;
+	while(ticks-- > 0)
+		mikey_borrow(c);
+	{
+		unsigned wave = (unsigned)(c->backup + 1) * period;
+		c->mix = (wave >= 32u);
+	}
+}
+
+static void mikey_pull_from_ram(void)
+{
+	int i;
+
+	for(i = 0; i < 4; i++) {
+		ushort base = (ushort)(0xfd20 + i * 8);
+		MikeyCh *c = &s_mikey_ch[i];
+		byte vol = g_ram[base];
+		byte fb = g_ram[(ushort)(base + 1)];
+		byte l8 = g_ram[(ushort)(base + 3)];
+		byte bak = g_ram[(ushort)(base + 4)];
+		byte ctl = g_ram[(ushort)(base + 5)];
+		byte oth = g_ram[(ushort)(base + 7)];
+		int reprogram;
+
+		/* Guest owns program regs; synth owns running counter/LFSR. */
+		reprogram = (bak != c->backup) || (fb != c->feedback) ||
+			(l8 != c->lfsr_low) ||
+			(((ctl ^ c->control) & 0x98) != 0);
+
+		c->volume = (signed char)vol;
+		c->feedback = fb;
+		c->backup = bak;
+		c->control = ctl;
+		c->period_cycles = s_mikey_period_cycles[ctl & 7];
+		mikey_rebuild_taps(c);
+		if(reprogram) {
+			c->lfsr_low = l8;
+			c->other = oth;
+			c->output = (signed char)g_ram[(ushort)(base + 2)];
+			c->counter = g_ram[(ushort)(base + 6)];
+			c->cycles_acc = 0;
+			mikey_rebuild_lfsr(c);
+		}
+	}
+}
+
+static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
+{
+	Sint16 *out = (Sint16 *)stream;
+	int n = len / (int)sizeof(Sint16);
+	int i;
+	unsigned cyc = GOZ_AUDIO_LYNX_HZ / GOZ_AUDIO_RATE;
+	MikeyCh local[4];
+
+	(void)userdata;
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	memcpy(local, s_mikey_ch, sizeof(local));
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+
+	for(i = 0; i < n; i++) {
+		int ch;
+		int mix = 0;
+		for(ch = 0; ch < 4; ch++) {
+			mikey_clock_ch(&local[ch], cyc);
+			if(local[ch].mix)
+				mix += (int)local[ch].output;
+		}
+		mix *= 48;
+		if(mix > 32767) mix = 32767;
+		if(mix < -32768) mix = -32768;
+		out[i] = (Sint16)mix;
+	}
+
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	memcpy(s_mikey_ch, local, sizeof(local));
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
+static void goz_audio_frame_sync(void)
+{
+	if(!g_audio_dev)
+		return;
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	mikey_pull_from_ram();
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
+static int goz_audio_init(void)
+{
+	SDL_AudioSpec want, have;
+
+	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
+	g_audio_mu = SDL_CreateMutex();
+	SDL_zero(want);
+	want.freq = GOZ_AUDIO_RATE;
+	want.format = AUDIO_S16SYS;
+	want.channels = 1;
+	want.samples = 512;
+	want.callback = goz_audio_callback;
+	g_audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+	if(!g_audio_dev) {
+		fprintf(stderr, "goz: SDL audio: %s (silent)\n", SDL_GetError());
+		return -1;
+	}
+	fprintf(stderr, "audio: %d Hz mono S16, device ok\n", have.freq);
+	SDL_PauseAudioDevice(g_audio_dev, 0);
+	return 0;
+}
+
+static void goz_audio_shutdown(void)
+{
+	if(g_audio_dev) {
+		SDL_CloseAudioDevice(g_audio_dev);
+		g_audio_dev = 0;
+	}
+	if(g_audio_mu) {
+		SDL_DestroyMutex(g_audio_mu);
+		g_audio_mu = NULL;
+	}
+}
 /*
  * Debug overlay (O cycles), Lynx logical pixels on top of soft-Suzy:
  *   0 none -- sprites only
@@ -245,7 +471,7 @@ static void move_console_window(int x, int y, int w, int h)
 
 int window_init(void)
 {
-	if(SDL_Init(SDL_INIT_VIDEO) != 0) {
+	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
 		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
 		return -1;
 	}
@@ -283,6 +509,7 @@ int window_init(void)
 	g_perf_freq = SDL_GetPerformanceFrequency();
 	fprintf(stderr, "video: target %d Hz, vsync=%s\n",
 		TARGET_HZ, g_vsync ? "on" : "off");
+	(void)goz_audio_init();
 
 	SDL_SetWindowPosition(g_window, 1920/2+40, 200);
 	move_console_window(0, 0, 0, 800);
@@ -1005,7 +1232,9 @@ void main_loop(void)
 					goz_sync_from_ram();
 					apply_sdl_joystick();
 					goz_host_frame();
+					goz_audio_tick();
 					goz_sync_to_ram();
+					goz_audio_frame_sync();
 				}
 				skip_left = speed_den - 1;
 			}
@@ -1032,6 +1261,7 @@ void main_loop(void)
 	goz_sync_to_ram();
 	goz_dump_last_bin();
 
+	goz_audio_shutdown();
 	if(g_renderer) {
 		SDL_DestroyRenderer(g_renderer);
 		g_renderer = NULL;

@@ -1310,6 +1310,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   = 00/08/10/18. FUN_382c uses GUEST_LO(DAT_00f8) (was (byte)host ptr).
   GOZ_AUDIO_LOG (default 1) prints claim/reject. Still silent -- no
   @$3780 Mikey flush / SDL synth (step 3+). Music tick not hosted yet.
+
+2026-07 audio step 3 -- Mikey flush + SDL synth:
+  goz_audio_tick ($377E): soft VOL/BACKUP/FEEDBACK/L8/CTL -> $FD20+Y,
+  arm COUNT/CTL|$18 on $3A52, SFX slide + FUN_382c/3947 reload.
+  audio_voice floors soft VOL $2A if cleared; flush_arm on claim.
+  goz_pc: SDL 44.1kHz mono S16; GearLynx-style 12-bit LFSR + integrate;
+  pull program regs from g_ram each frame (synth owns running counter).
+  Music IRQ @$3B36 still not hosted -- SFX-only for now.
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
   Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.

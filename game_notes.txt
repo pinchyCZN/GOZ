@@ -8,10 +8,9 @@ Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
 Godmode PC:   goz_pc G key / goz_godmode_* -- FUN_2349 always returns miss.
 Overlay PC:   O cycles none / ID only / ID+rect (Lynx logical; partly
               visible SCBs only; ID prefers above+centered, else clamp in FB).
- * Audio PC:     step 2 -- audio_voice claim live (FUN_382c/3947). Soft
- *               state only; no Mikey synth/SDL yet. GOZ_AUDIO_LOG=1 logs
- *               claim/reject on stderr. Channel bases $39B5=00/08/10/18
- *               set in FUN_36b5.
+Audio PC:     step 3 -- goz_audio_tick flushes soft->$FDxx; SDL Mikey
+              LFSR synth (44.1kHz). SFX via FUN_1cad; music IRQ TBD.
+              GOZ_AUDIO_LOG=1 claim/reject. Vol floor $2A on SFX claim.
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
