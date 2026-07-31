@@ -12,11 +12,10 @@ Dock stage:   numpad +/- (or =/-) while docked — goz_dock_set_stage /
 Boot:         default cold boot (goz_cold_boot -> menu attract). Pass a
               64KB dump path as argv[1] to jump mid-run; "-" / "cold" forces
               cold. R reloads g_boot_dump, or re-cold-boots if none.
-Resident:     cold boot is NOT empty RAM. Guest $0400 only clears pages
-              $00/$200/$300; cart loader already left code/data (FUN_33d8
-              seed @$33D0 ends $FF, template @$35CA, tables). PC loads
-              dump_base.bin as that resident image, then FUN_0765+menu.
-              Mid-run argv dump = continue; resident+menu = cold session.
+Cold boot:    zeros g_ram, memcpy cart @$0B67 -> RAM @$0400 (0x4050 bytes:
+              palette table @$0981, seeds @$33D0, tmpl @$35CA, ...). Guest
+              page clears, FUN_0765 + menu. No dump_base. argv dump =
+              optional mid-run continue only.
 Reload dump:  R -- goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
               + goz_dock_reapply_stage_override (last +/- stage if any;
               else leave dump stage). g_boot_dump from main()/argv[1].

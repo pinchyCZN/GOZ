@@ -1880,8 +1880,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 cold boot FUN_33d8 hang (fixed):
   Full memset of g_ram wiped resident @$33D0; pool stream never saw $FF
   and spun in FUN_33d8. Guest $0400 only clears pages $00/$200/$300.
-  Fix: load dump_base as cart-resident stand-in, guest page clears only,
-  seed @$33D0/@$35CA if terminator missing; then FUN_0765 + menu.
+  Fix: load cart resident @$0B67 -> RAM @$0400 (includes $33D0/$35CA);
+  seed fallback if ROM short. No dump_base. argv dump = mid-run only.
+2026-07 cold boot $FE cull spin (fixed):
+  Opcode $FE pre-cull loop only exited on type>$1D. dump_base head was
+  t$A9 so it returned immediately; seed pool types <=$0F looped forever
+  in cart_script_vm. goz_script_fe_cull_10_1d: end on DAT_3689==0 /
+  next-hi==0; no double-advance after FUN_35f7.
+2026-07 cold boot black menu (fixed):
+  goz_last.bin $0320/$FDA0/$0981 all zero -- FUN_0968 table missing so
+  color targets stayed black (soft-Suzy treats all-zero $0320 as black).
+  Cart image @$0B67 supplies @$0981 word table + templates @$099F..
 
 PHASE 1 RENAMES (done in goz_pc/goz.c)
 --------------------------------------

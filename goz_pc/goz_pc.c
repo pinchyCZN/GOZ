@@ -1449,13 +1449,13 @@ int main(int argc, char *argv[])
 		"R = reload %s\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
 	fprintf(stderr, "goz: boot=%s; godmode %s; player=%s; live=%s\n",
-		cold ? "cold (menu via resident RAM)" : "dump",
+		cold ? "cold (seeds + menu)" : "dump",
 		goz_godmode_get() ? "ON" : "OFF",
 		g_draw_player_sprite ? "sprite" : "rect",
 		g_draw_live_sprites ? "sprite" : "rect");
 	if(cold)
 		fprintf(stderr,
-			"goz: cold boot loads dump_base as cart-resident image, then menu\n");
+			"goz: cold boot -- cart @$0B67 -> RAM @$0400, then menu\n");
 	main_loop();
 	return 0;
 }

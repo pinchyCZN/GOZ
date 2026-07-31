@@ -60,18 +60,16 @@ void goz_host_clear_dock_fsms(void);
 void goz_dock_reapply_stage_override(void);
 /*
  * Cold boot / attract (SDL-safe unroll of FUN_0400 + FUN_0dc2 + FUN_0c4b).
- * Dump load skips attract and jumps straight into gameplay.
+ * Dump load (argv) skips attract and jumps straight into gameplay.
  *
- * Cold boot is NOT empty RAM: guest $0400 runs after the cart loader left
- * resident code/data in RAM (FUN_33d8 stream @$33D0, templates @$35CA, ...).
- * PC uses a 64KB resident snapshot (default dump_base) as that stand-in,
- * then FUN_0765 + menu attract to reset session -- not a mid-run continue.
+ * Guest $0400 runs after the cart loader left a resident image in RAM.
+ * PC: memcpy cart @$0B67 -> RAM @$0400 (palettes @$0981, seeds @$33D0,
+ * SCB tmpl @$35CA, ... up to pool), then FUN_0765 + menu. No dump_base.
+ * Mid-run argv dumps remain optional for RE continue.
  */
 int goz_cold_boot(void);
 void goz_host_frame(void); /* attract tick or main_loop_frame */
 int goz_attract_active(void);
-/* Optional override for cart-resident RAM image path (NULL = default). */
-void goz_set_resident_dump(const char *path);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -2402,20 +2400,8 @@ void goz_host_frame(void)
 }
 
 /*
- * Cart-resident RAM stand-in (see goz_cold_boot). Mid-run dumps work too
- * because attract rebuilds menu; dump_base is the usual backbone.
- */
-static const char *s_resident_dump = "n:\\DEV\\GOZ\\dump_base.bin";
-
-void goz_set_resident_dump(const char *path)
-{
-	s_resident_dump = path;
-}
-
-/*
- * FUN_33d8 seed stream @$33D0 (ends $FF) + default SCB template @$35CA.
- * From dump_base; installed if resident image lacks the terminator so the
- * pool decoder cannot spin forever on zeros.
+ * Fallback if cart image is short: FUN_33d8 stream @$33D0 ($FF end) +
+ * default SCB template @$35CA (same bytes as cart @$3B37 / @$3D31).
  */
 static void goz_install_pool_seeds(void)
 {
@@ -2435,12 +2421,41 @@ static void goz_install_pool_seeds(void)
 }
 
 /*
+ * Cart-resident bank after the title blob: cart @$0B67 == RAM @$0400.
+ * Holds FUN_0968 color table @$0981 + templates, score SCBs, pool seeds
+ * @$33D0, SCB template @$35CA, and other tables load_stage needs. Stops
+ * before object pool @$4450. Not a RAM dump -- bytes from gates.lnx.
+ */
+#define GOZ_CART_RESIDENT_OFF  0x0b67u
+#define GOZ_CART_RESIDENT_RAM  0x0400u
+#define GOZ_CART_RESIDENT_LEN  0x4050u /* $0400 .. $444F */
+
+static int goz_load_cart_resident(void)
+{
+	if(g_rom_size < GOZ_CART_RESIDENT_OFF + GOZ_CART_RESIDENT_LEN) {
+		fprintf(stderr,
+			"goz: cart resident short (need @$%04X+%u)\r\n",
+			(unsigned)GOZ_CART_RESIDENT_OFF,
+			(unsigned)GOZ_CART_RESIDENT_LEN);
+		return -1;
+	}
+	memcpy(g_ram + GOZ_CART_RESIDENT_RAM,
+		g_rom + GOZ_CART_RESIDENT_OFF,
+		GOZ_CART_RESIDENT_LEN);
+	fprintf(stderr,
+		"goz: cart resident @$%04X -> RAM @$%04X (%u bytes)\r\n",
+		(unsigned)GOZ_CART_RESIDENT_OFF,
+		(unsigned)GOZ_CART_RESIDENT_RAM,
+		(unsigned)GOZ_CART_RESIDENT_LEN);
+	return 0;
+}
+
+/*
  * goz_cold_boot - host entry matching guest FUN_0400 through menu, without
  * nesting main_loop_tick / FUN_0c4b. SDL then drives goz_host_frame.
  *
- * Guest does NOT wipe 64KB: only pages $00/$200/$300. Resident banks stay.
- * PC must load a resident snapshot first (cart-loader stand-in) or FUN_33d8
- * hangs forever reading zeros @$33D0 (no $FF end marker).
+ * Guest keeps cart-resident banks and only clears pages $00/$200/$300.
+ * PC: zero RAM, load cart @$0B67 -> @$0400, page clears, FUN_0765 + menu.
  */
 // FUN_0400 (host entry; see also boot_and_run)
 int goz_cold_boot(void)
@@ -2448,20 +2463,12 @@ int goz_cold_boot(void)
 	byte bVar1;
 	char cVar2;
 
-	/* Cart-loader stand-in: need FUN_33d8 seed terminator @$33D6. */
-	if(g_ram[0x33d6] != 0xff) {
-		if(s_resident_dump == NULL || s_resident_dump[0] == 0 ||
-			goz_load_dump(s_resident_dump) != 0) {
-			fprintf(stderr,
-				"goz_cold_boot: resident RAM missing (set path or %s)\r\n",
-				s_resident_dump ? s_resident_dump : "(null)");
-			goz_install_pool_seeds();
-		}
-	}
-	if(g_ram[0x33d6] != 0xff)
+	memset(g_ram, 0, sizeof g_ram);
+	if(goz_load_cart_resident() != 0 || g_ram[0x33d6] != 0xff)
 		goz_install_pool_seeds();
 
-	/* Guest FUN_0400: clear only pages $00, $200, $300 -- not all RAM. */
+	/* Guest FUN_0400: clear only pages $00, $200, $300 -- not all RAM.
+	 * Resident @$0400+ (incl. palette table / seeds) stays intact. */
 	bVar1 = 0;
 	do {
 		g_ram[(ushort)(bVar1)] = 0;
@@ -4620,6 +4627,33 @@ void FUN_1766(void)
 
 
 
+/*
+ * Opcode $FE pre-cull (guest ~$18A5): walk pool head, FUN_35f7 types
+ * $10..$1D, stop at type>$1D or list end. Ghidra exited only on type>$1D;
+ * cold-seed pools (types <=$0F) spun forever. FUN_35f7 already sets $3D
+ * to next -- skip FUN_366b after a cull.
+ */
+static void goz_script_fe_cull_10_1d(void)
+{
+	byte typ;
+
+	FUN_2ff4();
+	for(;;) {
+		typ = g_ram[(ushort)(DAT_003d + 2)];
+		if(typ > 0x1d)
+			break;
+		if(typ > 0x0f) {
+			FUN_35f7();
+			if((byte)(DAT_003d >> 8) == 0)
+				break;
+			continue;
+		}
+		FUN_366b();
+		if(DAT_3689 == 0)
+			break;
+	}
+}
+
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
@@ -4799,18 +4833,7 @@ LAB_1821:
 		}
 		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
 		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-		FUN_2ff4();
-		do {
-			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
-			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
-				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
-				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-				FUN_35f7();
-			}
-			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
-			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-			FUN_366b();
-		} while(cVar5 == 0);
+		goz_script_fe_cull_10_1d();
 		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
 		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
@@ -5117,18 +5140,7 @@ LAB_1821:
 		}
 		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
 		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-		FUN_2ff4();
-		do {
-			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
-			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
-				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
-				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-				FUN_35f7();
-			}
-			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
-			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-			FUN_366b();
-		} while(cVar5 == 0);
+		goz_script_fe_cull_10_1d();
 		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
 		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
@@ -5332,18 +5344,7 @@ LAB_1821:
 		}
 		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
 		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-		FUN_2ff4();
-		do {
-			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
-			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
-				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
-				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-				FUN_35f7();
-			}
-			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
-			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-			FUN_366b();
-		} while(cVar5 == 0);
+		goz_script_fe_cull_10_1d();
 		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
 		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
@@ -5552,18 +5553,7 @@ LAB_1821:
 		}
 		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
 		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-		FUN_2ff4();
-		do {
-			cVar4 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
-			if((!(bool)cVar4) && (cVar4 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar4)) {
-				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
-				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-				FUN_35f7();
-			}
-			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
-			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-			FUN_366b();
-		} while(cVar4 == 0);
+		goz_script_fe_cull_10_1d();
 		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
 		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
@@ -5763,18 +5753,7 @@ LAB_1821:
 		}
 		// g_ram[(ushort)((short)register0x22 + -1)] = 0xd1;
 		// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-		FUN_2ff4();
-		do {
-			cVar5 = 0x1d < g_ram[(ushort)(DAT_003d + 2)];
-			if((!(bool)cVar5) && (cVar5 = 0xf < g_ram[(ushort)(DAT_003d + 2)], (bool)cVar5)) {
-				// g_ram[(ushort)((short)register0x22 + -1)] = 0xe0;
-				// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-				FUN_35f7();
-			}
-			// g_ram[(ushort)((short)register0x22 + -1)] = 0xe3;
-			// g_ram[(ushort)((short)register0x22 + 0x10000)] = 0x18;
-			FUN_366b();
-		} while(cVar5 == 0);
+		goz_script_fe_cull_10_1d();
 		/* Opcode $FE (guest $18CE): $8D=5 / 5x FUN_191c. Guest $18F6 BCS
 		 * is $366B next-hi==0 (DAT_3689), not the cull-loop type flag. */
 		DAT_008d = 5;
