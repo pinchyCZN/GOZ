@@ -417,6 +417,66 @@ static void suzy_put_pixel(int x, int y, byte pen)
 	SDL_RenderFillRect(g_renderer, &p);
 }
 
+/*
+ * Soft-blit bounding box (logical Lynx px). Includes transparent pixel
+ * slots so the outline matches Suzy footprint, not just opaque ink.
+ * Only updated when g_draw_overlay != 0.
+ */
+static int s_blit_bbox_any;
+static int s_blit_min_x, s_blit_min_y, s_blit_max_x, s_blit_max_y;
+
+static void suzy_bbox_reset(void)
+{
+	s_blit_bbox_any = 0;
+}
+
+static void suzy_bbox_include(int x, int y)
+{
+	if(!s_blit_bbox_any) {
+		s_blit_min_x = s_blit_max_x = x;
+		s_blit_min_y = s_blit_max_y = y;
+		s_blit_bbox_any = 1;
+		return;
+	}
+	if(x < s_blit_min_x)
+		s_blit_min_x = x;
+	if(x > s_blit_max_x)
+		s_blit_max_x = x;
+	if(y < s_blit_min_y)
+		s_blit_min_y = y;
+	if(y > s_blit_max_y)
+		s_blit_max_y = y;
+}
+
+/* True if last soft_suzy_blit_scb touched any pixel slots. */
+static int soft_suzy_blit_bbox(SDL_Rect *r)
+{
+	if(!s_blit_bbox_any)
+		return 0;
+	r->x = s_blit_min_x;
+	r->y = s_blit_min_y;
+	r->w = s_blit_max_x - s_blit_min_x + 1;
+	r->h = s_blit_max_y - s_blit_min_y + 1;
+	return 1;
+}
+
+/* One scaled pen run: advance x by pixel_count, track bbox, paint opaque. */
+static void suzy_paint_run(int *x, int y, int dx, int pixel_count,
+	byte pen, int type, int *render)
+{
+	int p;
+
+	for(p = 0; p < pixel_count; p++) {
+		if(g_draw_overlay > 0)
+			suzy_bbox_include(*x, y);
+		if(*render && !suzy_pen_transparent(type, pen))
+			suzy_put_pixel(*x, y, pen);
+		*x += dx;
+		if(*render && ((dx > 0 && *x >= LYNX_W) || (dx < 0 && *x < 0)))
+			*render = 0;
+	}
+}
+
 /* Paint one packed/literal scanline (scale via hsiz 8.8). Returns 0 ok. */
 static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 	int dx, int bpp, int type, ushort hsiz, unsigned haccum_init,
@@ -431,7 +491,7 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 	if(literal_only) {
 		for(;;) {
 			int pi = suzy_bits_get(&br, bpp);
-			int pixel_count, p;
+			int pixel_count;
 			byte pen;
 
 			if(pi < 0)
@@ -442,16 +502,7 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 			h_accum &= 0xff;
 			if(pixel_count <= 0)
 				continue;
-			if(render) {
-				for(p = 0; p < pixel_count; p++) {
-					if(!suzy_pen_transparent(type, pen))
-						suzy_put_pixel(x, y, pen);
-					x += dx;
-				}
-				if((dx > 0 && x >= LYNX_W) || (dx < 0 && x < 0))
-					render = 0;
-			} else
-				x += dx * pixel_count;
+			suzy_paint_run(&x, y, dx, pixel_count, pen, type, &render);
 		}
 		return;
 	}
@@ -467,7 +518,7 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 		if(is_literal) {
 			while(count--) {
 				int pi = suzy_bits_get(&br, bpp);
-				int pixel_count, p;
+				int pixel_count;
 				byte pen;
 
 				if(pi < 0)
@@ -478,21 +529,12 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 				h_accum &= 0xff;
 				if(pixel_count <= 0)
 					continue;
-				if(render) {
-					for(p = 0; p < pixel_count; p++) {
-						if(!suzy_pen_transparent(type, pen))
-							suzy_put_pixel(x, y, pen);
-						x += dx;
-					}
-					if((dx > 0 && x >= LYNX_W) || (dx < 0 && x < 0))
-						render = 0;
-				} else
-					x += dx * pixel_count;
+				suzy_paint_run(&x, y, dx, pixel_count, pen, type, &render);
 			}
 		} else {
 			int pi = suzy_bits_get(&br, bpp);
 			byte pen;
-			int pixel_count, p;
+			int pixel_count;
 
 			if(pi < 0)
 				return;
@@ -503,16 +545,7 @@ static void suzy_paint_line(ushort data_begin, ushort data_end, int x, int y,
 				h_accum &= 0xff;
 				if(pixel_count <= 0)
 					continue;
-				if(render) {
-					for(p = 0; p < pixel_count; p++) {
-						if(!suzy_pen_transparent(type, pen))
-							suzy_put_pixel(x, y, pen);
-						x += dx;
-					}
-					if((dx > 0 && x >= LYNX_W) || (dx < 0 && x < 0))
-						render = 0;
-				} else
-					x += dx * pixel_count;
+				suzy_paint_run(&x, y, dx, pixel_count, pen, type, &render);
 			}
 		}
 	}
@@ -566,6 +599,8 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 
 	if(!g_renderer || (!goz_scb_in_pool(scb) && !goz_scb_is_score(scb)))
 		return 0;
+
+	suzy_bbox_reset();
 
 	sprctl0 = g_ram[scb];
 	sprctl1 = g_ram[(ushort)(scb + 1)];
@@ -684,37 +719,6 @@ static int soft_suzy_blit_scb(ushort scb, int sx, int sy)
 }
 
 /*
- * Debug rect from SPRHSIZ/SPRVSIZ 8.8 ($0100 = scale 1.0).
- * ~8px per 1.0 unit. Width capped so dock clutter stays readable; height
- * uses the full Lynx FB so background tiles (huge VSIZ) stay tall strips
- * instead of being squashed into squares.
- */
-static void obj_debug_rect(ushort b, int sx, int sy, SDL_Rect *r)
-{
-	int hs = (int)(g_ram[(ushort)(b + 0x0b)] | (g_ram[(ushort)(b + 0x0c)] << 8));
-	int vs = (int)(g_ram[(ushort)(b + 0x0d)] | (g_ram[(ushort)(b + 0x0e)] << 8));
-	int w = (hs + 0x80) >> 8; /* round 8.8 -> int scale */
-	int h = (vs + 0x80) >> 8;
-	int max_w = LYNX_W / 4;
-	int max_h = LYNX_H;
-
-	if(w < 1)
-		w = 1;
-	if(h < 1)
-		h = 1;
-	w *= 8;
-	h *= 8;
-	if(w > max_w)
-		w = max_w;
-	if(h > max_h)
-		h = max_h;
-	r->x = sx - w / 2;
-	r->y = sy - h / 2;
-	r->w = w;
-	r->h = h;
-}
-
-/*
  * Tiny 3x5 hex nibbles (bit2=left). Drawn in logical Lynx pixels so
  * WIN_SCALE enlarges them with the rest of the debug view.
  */
@@ -793,14 +797,15 @@ static void draw_type_id(int cx, int top_y, byte t)
 	draw_hex_nibble(x + 4, y, (byte)(t & 0x0f), 255, 255, 255);
 }
 
-/* ID and/or outline for one pool SCB. Only if the debug rect clips the FB. */
-static void draw_debug_overlay(ushort b, int sx, int sy, byte t)
+/* ID and/or outline from last soft_suzy_blit_scb footprint. */
+static void draw_debug_overlay(byte t)
 {
 	SDL_Rect r;
 
 	if(g_draw_overlay <= 0)
 		return;
-	obj_debug_rect(b, sx, sy, &r);
+	if(!soft_suzy_blit_bbox(&r))
+		return;
 	if(!rect_intersects_fb(&r))
 		return;
 	if(g_draw_overlay >= 2) {
@@ -874,7 +879,7 @@ static void draw_live_object_rects(void)
 			goto next;
 
 		(void)soft_suzy_blit_scb(b, sx, sy);
-		draw_debug_overlay(b, sx, sy, t);
+		draw_debug_overlay(t);
 	next:
 		b = (ushort)(g_ram[b + 3] | (g_ram[b + 4] << 8));
 	}

@@ -1978,4 +1978,10 @@ KEY GLOBALS
   (shield energy bar / fire-arm bolt). Soft-Suzy always on. O cycles
   g_draw_overlay 0 none / 1 ID / 2 ID+outline. IDs only if debug rect
   intersects FB; prefer above+centered, else clamp into FB (no under-
-  sprite / bottom-pin for off-screen).
+  sprite / bottom-pin for off-screen). Default overlay off.
+
+2026-07 PC overlay rect = soft-Suzy footprint:
+  Old obj_debug_rect was centered HSIZ/VSIZ*8 with width cap -- dock
+  letters offset up-left, BG tiles tiny, chain enemies mismatched.
+  Overlay box/ID now uses per-blit min/max of scaled pixel slots
+  (incl. transparent), matching paint origin and sticky REUSEPAL sizes.
