@@ -1297,6 +1297,12 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Cause: audio_voice claim clear (&DAT_39be)[slot+$38] on 1-byte C globals
   smashed BSS / zeroed DAT_0036. Bomb SFX FUN_1cad(1) from FUN_3058 triggers it.
   Fix: stub audio_voice claim until $39B5..$3A52 mapped in g_ram.
+
+2026-07 audio step 1 -- voice RAM in g_ram:
+  DAT_1cca/1cd9/1ce8 (SFX tables), DAT_39b4..DAT_3a57 (voice soft state),
+  DAT_fd18/19/25/2d/35/3d (Mikey), DAT_3f34/3fd3/40ab (music tags) are
+  #define aliases into g_ram[]. (&DAT_39be)[slot+$38] column clears no
+  longer smash BSS / DAT_0036. audio_voice claim still stubbed (step 2).
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
   Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.

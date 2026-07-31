@@ -434,9 +434,18 @@ byte DAT_00aa;
 byte DAT_00ab;
 byte DAT_00ac;
 byte DAT_00a9;
-undefined DAT_1cca;
-undefined DAT_1cd9;
-undefined DAT_1ce8;
+/*
+ * Audio / Mikey soft state -- MUST be g_ram aliases, not 1-byte C globals.
+ * Guest indexes these as arrays / columns (e.g. STA $39BE,X with X=slot+$38
+ * clears a voice column). Lone BSS symbols made (&DAT_39be)[slot+0x38] walk
+ * into neighboring globals and zeroed DAT_0036 (killed shots after bomb SFX).
+ * SFX id tables live in resident cart image (@$1CCA..); voice workspace
+ * @$39B4..$3A57; AUD VOL mute @$FD25+chan*8; music voice tags @$3F34.. .
+ * (&DAT_xxxx)[i] -> &g_ram[addr] + i == g_ram[addr+i].
+ */
+#define DAT_1cca (g_ram[0x1cca]) /* SFX priority table (id $00..$0E) */
+#define DAT_1cd9 (g_ram[0x1cd9]) /* SFX stream ptr lo */
+#define DAT_1ce8 (g_ram[0x1ce8]) /* SFX stream ptr hi */
 char DAT_0021;
 char DAT_0022;
 byte DAT_0033;
@@ -454,53 +463,53 @@ ushort DAT_003b; /* guest ptr $3B/$3C */
 undefined1 DAT_003c; /* hi byte alias; prefer DAT_003b >> 8 */
 char DAT_3688;
 char DAT_3689;
-byte DAT_3a56;
-undefined1 DAT_3a57;
-byte DAT_fd19;
-undefined1 DAT_fd18;
-undefined1 DAT_fd25;
-undefined1 DAT_fd2d;
-undefined1 DAT_fd35;
-undefined1 DAT_fd3d;
-undefined1 DAT_39b4;
-undefined DAT_39b9;
-undefined DAT_3a52;
+#define DAT_3a56 (g_ram[0x3a56])
+#define DAT_3a57 (g_ram[0x3a57])
+#define DAT_fd19 (g_ram[0xfd19])
+#define DAT_fd18 (g_ram[0xfd18])
+#define DAT_fd25 (g_ram[0xfd25]) /* AUDIN/VOL ch0; +8/+16/+24 = ch1..3 */
+#define DAT_fd2d (g_ram[0xfd2d])
+#define DAT_fd35 (g_ram[0xfd35])
+#define DAT_fd3d (g_ram[0xfd3d])
+#define DAT_39b4 (g_ram[0x39b4])
+#define DAT_39b9 (g_ram[0x39b9]) /* voice priority[4] */
+#define DAT_3a52 (g_ram[0x3a52])
 undefined1 *DAT_00f8; /* guest ptr / word at $F8/$F9 */
-undefined DAT_39be;
-undefined DAT_3a4a;
-undefined DAT_3a4e;
-undefined DAT_39b5;
-undefined1 DAT_3a35;
-byte DAT_3a33;
-byte DAT_3a34;
-byte DAT_3a32;
-undefined DAT_39c2;
-undefined DAT_39fe;
-undefined DAT_3a02;
-undefined DAT_3a06;
-undefined DAT_3a0a;
-undefined DAT_3a0e;
-undefined DAT_3a12;
-undefined DAT_3a16;
-undefined DAT_3a1a;
-undefined DAT_3a1e;
-undefined DAT_3a22;
-undefined DAT_3a26;
-undefined DAT_3a2a;
-undefined DAT_3a2e;
-undefined DAT_3a46;
-undefined DAT_39ca;
-undefined DAT_39ce;
-undefined DAT_39d2;
-undefined DAT_3a36;
-undefined DAT_3a3a;
-undefined DAT_3a3e;
-undefined DAT_3a42;
+#define DAT_39be (g_ram[0x39be]) /* voice column base (stride 4 / +8 fields) */
+#define DAT_3a4a (g_ram[0x3a4a]) /* stream ptr lo[4] */
+#define DAT_3a4e (g_ram[0x3a4e]) /* stream ptr hi[4] */
+#define DAT_39b5 (g_ram[0x39b5]) /* Mikey AUD base off 00/08/10/18 */
+#define DAT_3a35 (g_ram[0x3a35])
+#define DAT_3a33 (g_ram[0x3a33])
+#define DAT_3a34 (g_ram[0x3a34])
+#define DAT_3a32 (g_ram[0x3a32])
+#define DAT_39c2 (g_ram[0x39c2])
+#define DAT_39fe (g_ram[0x39fe])
+#define DAT_3a02 (g_ram[0x3a02])
+#define DAT_3a06 (g_ram[0x3a06])
+#define DAT_3a0a (g_ram[0x3a0a])
+#define DAT_3a0e (g_ram[0x3a0e])
+#define DAT_3a12 (g_ram[0x3a12])
+#define DAT_3a16 (g_ram[0x3a16])
+#define DAT_3a1a (g_ram[0x3a1a])
+#define DAT_3a1e (g_ram[0x3a1e])
+#define DAT_3a22 (g_ram[0x3a22])
+#define DAT_3a26 (g_ram[0x3a26])
+#define DAT_3a2a (g_ram[0x3a2a])
+#define DAT_3a2e (g_ram[0x3a2e])
+#define DAT_3a46 (g_ram[0x3a46])
+#define DAT_39ca (g_ram[0x39ca])
+#define DAT_39ce (g_ram[0x39ce])
+#define DAT_39d2 (g_ram[0x39d2])
+#define DAT_3a36 (g_ram[0x3a36]) /* soft CTL[4] -> Mikey */
+#define DAT_3a3a (g_ram[0x3a3a]) /* soft BACKUP/period[4] */
+#define DAT_3a3e (g_ram[0x3a3e]) /* soft FEEDBACK[4] */
+#define DAT_3a42 (g_ram[0x3a42]) /* soft MISC[4] */
 undefined1 DAT_037e;
 undefined1 DAT_037f;
-undefined DAT_3f34;
-undefined DAT_3fd3;
-undefined DAT_40ab;
+#define DAT_3f34 (g_ram[0x3f34]) /* music voice busy[4] */
+#define DAT_3fd3 (g_ram[0x3fd3])
+#define DAT_40ab (g_ram[0x40ab])
 undefined1 DAT_0376;
 undefined1 DAT_4151;
 undefined1 DAT_0377;
@@ -15389,18 +15398,16 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
 	/*
-	 * Phase 0: guest audio workspace is absolute RAM @$39B5..$3A52 (column-
-	 * major, STA $39BE,X with X=slot+$38 clears a whole voice column).
-	 * Host still has those as 1-byte C globals; (&DAT_39be)[slot+0x38] walks
-	 * off into BSS and has been observed to zero DAT_0036 (free-slot count),
-	 * which permanently kills FUN_3420 / player shots after the first bomb
-	 * SFX (FUN_1cad(1) from FUN_3058). Stub claim until tables live in g_ram.
+	 * Voice workspace @$39B5..$3A52 and SFX tables are g_ram aliases
+	 * (see DAT_39* / DAT_1cca macros). Claim path still stubbed until
+	 * step 2 unstubs this body -- music tick / IRQ cadence not wired yet.
+	 * Do not restore #if 0 until a frame calls FUN_382c/3947 safely.
 	 */
 	(void)param_1;
 	(void)param_2;
 	(void)param_3;
 	return;
-#if 0 /* restore when $39B5..$3A52 live in g_ram */
+#if 0 /* step 2: restore when audio tick is hosted */
 	byte slot;
 	byte bVar2;
 	ushort addr;

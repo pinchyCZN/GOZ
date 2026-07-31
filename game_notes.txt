@@ -8,6 +8,8 @@ Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
 Godmode PC:   goz_pc G key / goz_godmode_* -- FUN_2349 always returns miss.
 Overlay PC:   O cycles none / ID only / ID+rect (Lynx logical; partly
               visible SCBs only; ID prefers above+centered, else clamp in FB).
+Audio PC:     step 1 done -- voice/SFX/AUD symbols are g_ram aliases
+              ($39B4..$3A57, $1CCA.., $FDxx). audio_voice still stubbed.
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
