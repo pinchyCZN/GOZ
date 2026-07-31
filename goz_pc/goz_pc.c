@@ -140,6 +140,10 @@ typedef struct {
 static MikeyCh s_mikey_ch[4];
 static SDL_AudioDeviceID g_audio_dev = 0;
 static SDL_mutex *g_audio_mu = NULL;
+/* Host output gain: 0..10 = 0%..100% (default 50%). Mute silences output
+ * without stopping the Mikey synth / voice tick. */
+int g_audio_volume = 3;
+int g_audio_mute = 0;
 
 static int parity16(unsigned x)
 {
@@ -275,12 +279,20 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	for(i = 0; i < n; i++) {
 		int ch;
 		int mix = 0;
+		int vol;
+
 		for(ch = 0; ch < 4; ch++) {
 			mikey_clock_ch(&local[ch], cyc);
 			if(local[ch].mix)
 				mix += (int)local[ch].output;
 		}
 		mix *= 48;
+		vol = g_audio_mute ? 0 : g_audio_volume;
+		if(vol < 0)
+			vol = 0;
+		if(vol > 10)
+			vol = 10;
+		mix = (mix * vol) / 10;
 		if(mix > 32767) mix = 32767;
 		if(mix < -32768) mix = -32768;
 		out[i] = (Sint16)mix;
@@ -1169,6 +1181,23 @@ void main_loop(void)
 					g_draw_overlay = (g_draw_overlay + 1) % 3;
 					fprintf(stderr, "goz: overlay=%d %s\n",
 						g_draw_overlay, names[g_draw_overlay]);
+				} else if(ev.key.keysym.sym == SDLK_u) {
+					if(g_audio_volume > 0)
+						g_audio_volume--;
+					fprintf(stderr, "goz: volume=%d/10%s\n",
+						g_audio_volume,
+						g_audio_mute ? " (muted)" : "");
+				} else if(ev.key.keysym.sym == SDLK_i) {
+					if(g_audio_volume < 10)
+						g_audio_volume++;
+					fprintf(stderr, "goz: volume=%d/10%s\n",
+						g_audio_volume,
+						g_audio_mute ? " (muted)" : "");
+				} else if(ev.key.keysym.sym == SDLK_m) {
+					g_audio_mute = !g_audio_mute;
+					fprintf(stderr, "goz: mute %s (vol=%d/10)\n",
+						g_audio_mute ? "ON" : "OFF",
+						g_audio_volume);
 				} else if(ev.key.keysym.sym == SDLK_KP_PLUS ||
 					ev.key.keysym.sym == SDLK_EQUALS) {
 					/* Dock level-select (Gear GOZ level select). */
@@ -1323,13 +1352,14 @@ int main(int argc, char *argv[])
 
 	fprintf(stderr,
 		"GOZ PC. Space=pause, Esc quit, [/]=speed, G=godmode\n"
-		"O=overlay none/ID/ID+rect, Numpad +/- (or =/-) = dock stage\n"
-		"R = reload %s\n",
+		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
+		"Numpad +/- (or =/-) = dock stage, R = reload %s\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
-	fprintf(stderr, "goz: boot=%s; godmode %s; overlay=%d\n",
+	fprintf(stderr, "goz: boot=%s; godmode %s; overlay=%d; vol=%d/10\n",
 		cold ? "cold (seeds + menu)" : "dump",
 		goz_godmode_get() ? "ON" : "OFF",
-		g_draw_overlay);
+		g_draw_overlay,
+		g_audio_volume);
 	if(cold)
 		fprintf(stderr,
 			"goz: cold boot -- cart @$0B67 -> RAM @$0400, then menu\n");

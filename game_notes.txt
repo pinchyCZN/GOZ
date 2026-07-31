@@ -11,6 +11,8 @@ Overlay PC:   O cycles none / ID only / ID+rect (Lynx logical; partly
 Audio PC:     step 3 -- goz_audio_tick flushes soft->$FDxx; SDL Mikey
               LFSR synth (44.1kHz). SFX via FUN_1cad; music IRQ TBD.
               GOZ_AUDIO_LOG=1 claim/reject. Vol floor $2A on SFX claim.
+              Host gain: g_audio_volume 0..10 (default 5); U/I lower/raise;
+              M toggles g_audio_mute (synth keeps running).
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
