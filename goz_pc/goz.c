@@ -452,7 +452,11 @@ byte DAT_00a9;
 #ifndef GOZ_AUDIO_LOG
 #define GOZ_AUDIO_LOG 1 /* claim/reject stderr; set 0 to quiet */
 #endif
-/* TEMP compare logging -- strip via GOZ_AUDIO_PROBE 0 or delete header. */
+/*
+ * TEMP audio compare probe (strippable). Bodies live only in
+ * goz_audio_probe.h. Call sites = GOZ_APROBE_* macros below.
+ * Strip: GOZ_AUDIO_PROBE 0 or delete this include + the header.
+ */
 #include "goz_audio_probe.h"
 #define DAT_1cca (g_ram[0x1cca]) /* SFX priority table (id $00..$0E) */
 #define DAT_1cd9 (g_ram[0x1cd9]) /* SFX stream ptr lo */
@@ -15442,7 +15446,9 @@ void FUN_36c6(void)
 
 /*
  * goz_audio_flush_arm - soft regs -> $FDxx + arm $3A52 channels.
- * goz_audio_tick - flush/arm then SFX slide / stream reload (guest $377E).
+ * Guest FUN_377e ($377E): one soft->$FD pass @$3780, then arm @$37ce
+ * (SEI..CLI), then slide/FUN_3947 @$37ed, RTS @$382B -- no 2nd flush.
+ * FUN_3947 touches soft only (no $FDxx).
  */
 static void goz_audio_flush_arm(void)
 {
@@ -15488,6 +15494,7 @@ void goz_audio_tick(void)
 	int off;
 
 	GOZ_APROBE_TICK377E();
+	/* Guest @$3780 flush + @$37ce arm (once). */
 	goz_audio_flush_arm();
 
 	for(x = 3; x >= 0; x--) {
@@ -15511,7 +15518,7 @@ void goz_audio_tick(void)
 		}
 		FUN_3947((byte)x);
 	}
-	goz_audio_flush_arm();
+	/* Guest RTS @$382B -- no 2nd soft->$FD flush after FUN_3947. */
 	GOZ_APROBE_AFTER_TICK377E();
 }
 
@@ -15528,8 +15535,8 @@ void goz_audio_tick(void)
  * Guest: FUN_36e4 ($36e4). A/X = stream ptr ($F8/$F9), Y = priority.
  * FUN_3763 picks lowest-priority slot; if new priority wins, clear state,
  * then FUN_382c / FUN_3947 program the channel. PHP/SEI/PLP = IRQ mask.
- * goz_audio_tick ($377E) flushes soft state to Mikey $FDxx.
- * Host: claim + flush live (step 3); SDL Mikey synth in goz_pc.c.
+ * Guest does not flush here -- only STA $3A52 #$80; $377E flush arms Mikey.
+ * Host: SDL Mikey synth in goz_pc.c.
  */
 // FUN_36e4
 byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
@@ -15567,15 +15574,8 @@ byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	} while(3 < bVar2);
 	FUN_382c(slot);
 	FUN_3947(slot);
+	/* Guest: LDA #$80 / STA $3A52,X then RTS -- no VOL floor, no $FD flush. */
 	(&DAT_3a52)[slot] = 0x80;
-	/*
-	 * Column clear zeros soft VOL @$39DA; music envelopes refill it.
-	 * Pure SFX streams often leave 0 -- floor so Mikey has amplitude
-	 * until a later segment / music write. Matches audible Gear SFX.
-	 */
-	if((&DAT_39da)[slot] == 0)
-		(&DAT_39da)[slot] = 0x2a;
-	goz_audio_flush_arm();
 #if GOZ_AUDIO_LOG
 	fprintf(stderr,
 		"goz: audio claim slot=%d pri=$%02X stream=$%04X bak=$%02X vol=$%02X\n",
