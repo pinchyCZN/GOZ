@@ -76,6 +76,14 @@ void goz_audio_tick(void);
 void goz_music_tick(void);
 /* Guest $3286: FUN_2762(A) + song load $3A71; Y -> $FD18. */
 void goz_music_arm(byte song_off, byte fd18);
+/*
+ * Host oneshot PCM (goz_pc.c). rate_hz/gain <= 0 -> GOZ_PCM_RATE_HZ /
+ * GOZ_PCM_GAIN (default rate 3000 Hz; override /DGOZ_PCM_RATE_HZ=N).
+ */
+void goz_pcm_play(const signed char *src, int nsamp, int rate_hz, int gain);
+void goz_pcm_stop(void);
+int goz_pcm_playing(void);
+int goz_pcm_pos(void);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -646,7 +654,10 @@ static int s_dock_stage_override = -1;
 #define GOZ_ATTRACT_JOY_REL     5 /* wait fcb0 clear after A/B */
 #define GOZ_ATTRACT_PORTAL      6 /* $2F=1 wait (~78) / any button */
 #define GOZ_ATTRACT_BRAIN       7 /* $2F=38 wait (~150) / any button */
-#define GOZ_ATTRACT_DOCK_FINISH 8 /* LAB_0cde compressed then load field */
+#define GOZ_ATTRACT_BRAIN_FADE  8 /* guest FUN_0954 after brain (timer end) */
+#define GOZ_ATTRACT_DOCK_SETUP  9 /* LAB_0cde..elev arm */
+#define GOZ_ATTRACT_DOCK_ELEV   10 /* wait $17 then pilot arm */
+#define GOZ_ATTRACT_DOCK_PILOT  11 /* wait $1A then epilogue -> field */
 static byte s_attract_phase = GOZ_ATTRACT_OFF;
 static byte s_attract_timer = 0;
 static byte s_attract_saved_2f = 4;
@@ -806,6 +817,7 @@ void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
 void ai_eye_8d8c(void); /* guest t$33 XTNT pulsing eye @$8D8C */
+void ai_digi_8d90(void); /* guest t$95 brain digi / eye flash @$8D90 */
 byte FUN_23d4(byte param_1); /* find type A via back-links (no $07 stop) */
 byte FUN_1bfe(byte score, byte hp_off); /* chip HP at +Y; 1=SEC already 0 */
 void ai_shot_7f99(void); /* guest t$35 STAR twin shot AI $7F99 */
@@ -2151,11 +2163,11 @@ static void goz_host_attract_enter_title(void)
 }
 
 /*
- * LAB_0cde..end of FUN_0c4b, compressed for SDL: keep dock/ship setup,
- * skip nested FUN_0f9d / FUN_0f92 / FUN_0f94 / FUN_0954 waits (same class
- * as goz_host_finish_dock_exit_wait). Then load_stage($87) into field.
+ * LAB_0cde dock join -- split across attract phases so elev/pilot animate.
+ * SETUP arms elev $17; ELEV waits; then pilot arm + PILOT wait; epilogue
+ * loads field $87. Button skip from portal/brain lands here (not field).
  */
-static void goz_host_0c4b_finish_to_field(byte saved_2f, byte ab_is_b)
+static void goz_host_0c4b_dock_setup(byte saved_2f, byte ab_is_b)
 {
 	DAT_0063 = ab_is_b ? 1 : 0;
 	g_ram[0x63] = DAT_0063;
@@ -2177,7 +2189,14 @@ static void goz_host_0c4b_finish_to_field(byte saved_2f, byte ab_is_b)
 	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 5)] = 0x4d;
 	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 6)] = 0x29;
 	FUN_1cad(9);
-	/* Skip elev FUN_0f9d wait on $17 */
+	DAT_0017 = (char)g_ram[(ushort)(DAT_0063 + 0xd66)];
+	DAT_0016 = 0xff;
+	g_ram[0x17] = (byte)DAT_0017;
+	g_ram[0x16] = 0xff;
+}
+
+static void goz_host_0c4b_dock_arm_pilot(void)
+{
 	FUN_2ff4();
 	FUN_23ba(0x48);
 	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 7)] = 0x27;
@@ -2187,7 +2206,10 @@ static void goz_host_0c4b_finish_to_field(byte saved_2f, byte ab_is_b)
 	DAT_0019 = 1;
 	g_ram[0x1a] = (byte)DAT_001a;
 	g_ram[0x19] = 1;
-	/* Skip pilot FUN_0f9d wait on $1A */
+}
+
+static void goz_host_0c4b_dock_epilogue_to_field(void)
+{
 	if(DAT_0063 == 0) {
 		DAT_009a = 0;
 		g_ram[0x9a] = 0;
@@ -2423,8 +2445,9 @@ static void goz_host_attract_tick(void)
 
 	case GOZ_ATTRACT_PORTAL:
 		FUN_0f9d();
+		/* Portal or brain: any button -> dock cutscene (LAB_0cde). */
 		if(DAT_fcb0 != 0) {
-			s_attract_phase = GOZ_ATTRACT_DOCK_FINISH;
+			s_attract_phase = GOZ_ATTRACT_DOCK_SETUP;
 			break;
 		}
 		if(s_attract_timer != 0) {
@@ -2449,16 +2472,67 @@ static void goz_host_attract_tick(void)
 
 	case GOZ_ATTRACT_BRAIN:
 		FUN_0f9d();
-		if(DAT_fcb0 != 0 || s_attract_timer == 0) {
-			s_attract_phase = GOZ_ATTRACT_DOCK_FINISH;
+		if(DAT_fcb0 != 0) {
+			s_attract_phase = GOZ_ATTRACT_DOCK_SETUP;
+			break;
+		}
+		if(s_attract_timer == 0) {
+			/* Guest digi blocks AI; wait for oneshot before fade. */
+			if(goz_pcm_playing())
+				break;
+			DAT_0007 = 0;
+			DAT_0020 = 1;
+			g_ram[0x07] = 0;
+			g_ram[0x20] = 1;
+			FUN_0968(0);
+			s_attract_phase = GOZ_ATTRACT_BRAIN_FADE;
 			break;
 		}
 		s_attract_timer = (byte)(s_attract_timer - 1);
 		break;
 
-	case GOZ_ATTRACT_DOCK_FINISH:
-		goz_host_0c4b_finish_to_field(s_attract_saved_2f,
+	case GOZ_ATTRACT_BRAIN_FADE:
+		/*
+		 * Lerp only -- skip update_objects. Digi idle was poking $0320
+		 * every frame and fighting FUN_0b7f (fade soft-lock). Button
+		 * still skips to dock like portal/brain.
+		 */
+		if(DAT_fcb0 != 0) {
+			DAT_0020 = 0;
+			g_ram[0x20] = 0;
+			s_attract_phase = GOZ_ATTRACT_DOCK_SETUP;
+			break;
+		}
+		FUN_0b7f();
+		suzy_wait_blit();
+		poll_input();
+		if(DAT_009b == 0) {
+			DAT_0020 = 0;
+			g_ram[0x20] = 0;
+			s_attract_phase = GOZ_ATTRACT_DOCK_SETUP;
+		}
+		break;
+
+	case GOZ_ATTRACT_DOCK_SETUP:
+		/* Cancel brain laugh if still ringing (portal/brain/fade skip). */
+		goz_pcm_stop();
+		goz_host_0c4b_dock_setup(s_attract_saved_2f,
 			(byte)(s_attract_ab == 2));
+		s_attract_phase = GOZ_ATTRACT_DOCK_ELEV;
+		break;
+
+	case GOZ_ATTRACT_DOCK_ELEV:
+		FUN_0f9d();
+		if(DAT_0017 == 0) {
+			goz_host_0c4b_dock_arm_pilot();
+			s_attract_phase = GOZ_ATTRACT_DOCK_PILOT;
+		}
+		break;
+
+	case GOZ_ATTRACT_DOCK_PILOT:
+		FUN_0f9d();
+		if(DAT_001a == 0)
+			goz_host_0c4b_dock_epilogue_to_field();
 		break;
 
 	default:
@@ -2634,8 +2708,10 @@ int goz_cold_boot(void)
  * LAB_0cde -> FUN_0d79 (dock $2F=0/$62=1; $87 keeps password idx).
  * After dock roll-out: $2F<-$87, $84<-$87, $62=0; $13 countdown ->
  * load_stage(password idx) - ZORT field is $06 (same id as HIT).
- * Brain digi (overlay @$8DA7) runs under $38; separate joy abort inside
- * sample loop. Digi: ($F6)->AUDFx4, vol held, len $46/$47, passes $5D.
+ * Brain digi (t$95 AI @$8D90, overlay sample @$7A90) runs under $38 via
+ * update_objects; joy abort inside sample loop. Digi: FUN_2762(8) then
+ * ($F6)->VOL x4 @$FD20/28/30/38, ctl=$18, len $46/$47=$12D6, passes $5D
+ * (exit at 3), palette eyes via $FDA7/$FDB7. See ai_digi_8d90.
  *
  * SDL: do not call -- use goz_cold_boot / goz_host_frame attract phases.
  */
@@ -3967,6 +4043,9 @@ void FUN_165f(void)
 	case 0x8DBE:
 		ai_zeta_8d(); /* t$8D ZETA platform (dies with $0C) */
 		break;
+	case 0x8D90:
+		ai_digi_8d90(); /* t$95 brain digi laugh + eye flash */
+		break;
 	case 0x7EFD:
 		ai_zeta_8e(); /* t$8E ZETA shielded-eye boss */
 		break;
@@ -4516,6 +4595,8 @@ void FUN_165f(void)
 				ai_omelet_7999();
 			else if(type_id == 0x33)
 				ai_eye_8d8c();
+			else if(type_id == 0x95)
+				ai_digi_8d90(); /* brain intro digi (cart @$8D90) */
 			else if(type_id == 0x34)
 				ai_dish_8a9e();
 			else if(type_id == 0x3b)
@@ -9978,6 +10059,130 @@ void ai_eye_8d8c(void)
 	}
 	FUN_262f(0x09);
 	FUN_2289();
+}
+
+/*
+ * Brain digi PCM bake: guest @$8DA3 streams @$7A90 len $12D6 x3 passes
+ * with ROR attenuation ($5D = pass). Host expands once into s_digi_pcm.
+ */
+#define GOZ_DIGI_SAMP_LEN 0x12d6
+#define GOZ_DIGI_PASSES 3
+#define GOZ_DIGI_PCM_LEN (GOZ_DIGI_SAMP_LEN * GOZ_DIGI_PASSES)
+static signed char s_digi_pcm[GOZ_DIGI_PCM_LEN];
+
+static void digi_bake_pcm(void)
+{
+	int pass;
+	int i;
+	int n = 0;
+
+	for(pass = 0; pass < GOZ_DIGI_PASSES; pass++) {
+		for(i = 0; i < GOZ_DIGI_SAMP_LEN; i++) {
+			byte samp = g_ram[(ushort)(0x7a90 + i)];
+			byte x = (byte)pass;
+
+			/* Guest: LDX $5D / DEX / BMI skip; else ROR loop. */
+			x = (byte)(x - 1);
+			if((char)x >= 0) {
+				for(;;) {
+					byte c = (samp >= 0x80) ? 1 : 0;
+					samp = (byte)((samp >> 1) | (byte)(c << 7));
+					x = (byte)(x - 1);
+					if((char)x < 0)
+						break;
+				}
+			}
+			s_digi_pcm[n++] = (signed char)samp;
+		}
+	}
+}
+
+static void digi_eyes_from_samp(byte samp)
+{
+	byte g = (byte)(samp >> 3);
+	byte br = (byte)(samp >> 4);
+
+	g_ram[0xfda7] = g;
+	g_ram[0xfdb7] = br;
+	if(DAT_0020 == 0) {
+		g_ram[0x327] = g;
+		g_ram[0x337] = br;
+	}
+}
+
+/*
+ * ai_digi_8d90 - guest t$95 brain digi @$8D90 (stage $38 overlay).
+ * Guest: FUN_1aaa relocates type+$2 -> $8D90. Each AI tick:
+ *   STZ $5D; obj+7=$50; if +$1F==0 -> idle @$8D66 (spawn t$2D fluff +
+ *   $FDB7 flicker); else DEC +$1F and RTS until zero, then digi @$8DA3
+ *   (SEI, stream VOL + eyes, 3 passes, joy abort, CLI @$8E40).
+ * Host: fire-and-forget goz_pcm_play (rate GOZ_PCM_RATE_HZ, default 3000);
+ * eye scrub from goz_pcm_pos while playing; goz_pcm_stop on joy / dock skip.
+ */
+// FUN_8d90
+void ai_digi_8d90(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte cnt;
+
+	DAT_005d = 0;
+	g_ram[0x5d] = 0;
+	obj[7] = 0x50;
+
+	/* While laugh plays: scrub eyes; joy aborts PCM (attract skip stops too). */
+	if(goz_pcm_playing()) {
+		int pos = goz_pcm_pos();
+		byte samp;
+
+		if(pos < 0)
+			pos = 0;
+		if(pos >= GOZ_DIGI_PCM_LEN)
+			pos = GOZ_DIGI_PCM_LEN - 1;
+		samp = (byte)s_digi_pcm[pos];
+		digi_eyes_from_samp(samp);
+		if(DAT_fcb0 != 0)
+			goz_pcm_stop();
+		return;
+	}
+
+	cnt = obj[0x1f];
+	if(cnt == 0) {
+		/* LAB_8d66 -- post-digi / idle: spawn t$2D bubbles + eye flicker */
+		byte xoff = (byte)((FUN_1fa0() & 0x3f) - 0x20);
+		byte br;
+		if(FUN_1b42(0x2d, xoff, 0) == 0) {
+			_DAT_00f6[0x24] = 1;
+			_DAT_00f6[0x25] = 0xfa;
+			(void)FUN_1cad(4);
+		}
+		/*
+		 * Guest: STA $FDB7 = RNG (BR packed). Mirror to $0320 only when
+		 * not fading ($20==0) -- otherwise idle fights FUN_0b7f black lerp.
+		 */
+		br = FUN_1fa0();
+		g_ram[0xfdb7] = br;
+		g_ram[0xfda7] = 0;
+		if(DAT_0020 == 0) {
+			g_ram[0x337] = br;
+			g_ram[0x327] = 0;
+		}
+		return;
+	}
+	cnt = (byte)(cnt - 1);
+	obj[0x1f] = cnt;
+	if(cnt != 0)
+		return;
+
+	/* ---- digi start (guest @$8DA3); host oneshot, no frame block ---- */
+	digi_bake_pcm();
+	FUN_2762(8);
+	DAT_0046 = (byte)GOZ_DIGI_SAMP_LEN;
+	DAT_0047 = (byte)(GOZ_DIGI_SAMP_LEN >> 8);
+	g_ram[0x46] = DAT_0046;
+	g_ram[0x47] = DAT_0047;
+	/* rate/gain 0 -> host defaults (GOZ_PCM_RATE_HZ / GOZ_PCM_GAIN). */
+	goz_pcm_play(s_digi_pcm, GOZ_DIGI_PCM_LEN, 0, 0);
+	digi_eyes_from_samp((byte)s_digi_pcm[0]);
 }
 
 /*

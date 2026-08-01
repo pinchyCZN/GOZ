@@ -131,6 +131,9 @@ static Uint64 g_frame_start = 0;
 
 /* Forward: pull $FDxx into synth (defined with Mikey block). */
 static void goz_audio_frame_sync(void);
+static void apply_sdl_joystick(void);
+static void draw_live_object_rects(void);
+static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b);
 
 /* Mikey timer 6 period in microseconds; fallback ~240 Hz (4167us). */
 static unsigned goz_mikey_timer6_period_us(void)
@@ -198,8 +201,28 @@ static void goz_music_host_step(unsigned elapsed_us)
  */
 #define GOZ_AUDIO_RATE 44100
 #define GOZ_AUDIO_LYNX_HZ 16000000u
+/*
+ * Host PCM oneshot (brain laugh, etc.). Tweaked by ear vs Gear; 3000 Hz
+ * matches the laugh. Override: /DGOZ_PCM_RATE_HZ=N
+ */
+#ifndef GOZ_PCM_RATE_HZ
+#define GOZ_PCM_RATE_HZ 3000
+#endif
+#ifndef GOZ_PCM_GAIN
+#define GOZ_PCM_GAIN 10
+#endif
 /* Gear GLYNX_AUDIO_CYCLES_PER_SAMPLE */
 #define GOZ_AUDIO_CYCLES_PER_SAMPLE 363u
+
+/* Oneshot voice: linear S8 buffer mixed under Mikey in the SDL callback. */
+static const signed char *s_pcm_src = NULL;
+static int s_pcm_len = 0;
+static int s_pcm_pos = 0;
+static int s_pcm_rate = GOZ_PCM_RATE_HZ;
+static int s_pcm_gain = GOZ_PCM_GAIN;
+static int s_pcm_phase = 0;
+static signed char s_pcm_hold = 0;
+static int s_pcm_playing = 0;
 #ifndef GOZ_AUDIO_LPF_HZ
 #define GOZ_AUDIO_LPF_HZ 3000
 #endif
@@ -395,7 +418,7 @@ static void mikey_pull_from_ram(void)
 		} else
 			c->feedback = fb;
 
-		/* OUTPUT -- case 2: music flush never writes; digi may. */
+		/* OUTPUT -- case 2: music flush never writes. */
 		if(outb != s_guest_out[i]) {
 			s_guest_out[i] = outb;
 			c->output = (signed char)outb;
@@ -463,12 +486,24 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	unsigned cyc = GOZ_AUDIO_CYCLES_PER_SAMPLE;
 	MikeyCh local[4];
 	int lpf_y;
+	int pcm_on;
+	const signed char *pcm_src;
+	int pcm_len, pcm_pos, pcm_rate, pcm_gain, pcm_phase;
+	signed char pcm_hold;
 
 	(void)userdata;
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
 	memcpy(local, s_mikey_ch, sizeof(local));
 	lpf_y = s_audio_lpf_y;
+	pcm_on = s_pcm_playing;
+	pcm_src = s_pcm_src;
+	pcm_len = s_pcm_len;
+	pcm_pos = s_pcm_pos;
+	pcm_rate = s_pcm_rate;
+	pcm_gain = s_pcm_gain;
+	pcm_phase = s_pcm_phase;
+	pcm_hold = s_pcm_hold;
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 
@@ -487,6 +522,20 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 		lpf_y += (GOZ_AUDIO_LPF_ALPHA_Q15 * (mix - lpf_y)) >> 15;
 		mix = lpf_y;
 #endif
+		/* Oneshot PCM (brain laugh): add on top of Mikey. */
+		if(pcm_on && pcm_src && pcm_pos < pcm_len) {
+			pcm_phase += pcm_rate;
+			while(pcm_phase >= (int)GOZ_AUDIO_RATE) {
+				pcm_phase -= (int)GOZ_AUDIO_RATE;
+				if(pcm_pos < pcm_len)
+					pcm_hold = pcm_src[pcm_pos++];
+				if(pcm_pos >= pcm_len) {
+					pcm_on = 0;
+					break;
+				}
+			}
+			mix += (int)pcm_hold * pcm_gain;
+		}
 		/* Gear EndFrame uses *40 after LPF; was *48 unfiltered. */
 		mix *= 40;
 		vol = (g_audio_mute || g_host_paused) ? 0 : g_audio_volume;
@@ -504,6 +553,13 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 		SDL_LockMutex(g_audio_mu);
 	memcpy(s_mikey_ch, local, sizeof(local));
 	s_audio_lpf_y = lpf_y;
+	/* Skip writeback if stop/restart raced mid-callback. */
+	if(s_pcm_src == pcm_src) {
+		s_pcm_pos = pcm_pos;
+		s_pcm_phase = pcm_phase;
+		s_pcm_hold = pcm_hold;
+		s_pcm_playing = pcm_on;
+	}
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 }
@@ -517,6 +573,53 @@ static void goz_audio_frame_sync(void)
 	mikey_pull_from_ram();
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
+}
+
+/*
+ * goz_pcm_play - fire-and-forget signed-8 PCM oneshot under Mikey.
+ * rate_hz <= 0 uses GOZ_PCM_RATE_HZ; gain <= 0 uses GOZ_PCM_GAIN.
+ * src must stay valid until playback ends (or goz_pcm_stop).
+ */
+void goz_pcm_play(const signed char *src, int nsamp, int rate_hz, int gain)
+{
+	if(!src || nsamp <= 0)
+		return;
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	s_pcm_src = src;
+	s_pcm_len = nsamp;
+	s_pcm_pos = 0;
+	s_pcm_phase = 0;
+	s_pcm_hold = 0;
+	s_pcm_rate = (rate_hz > 0) ? rate_hz : GOZ_PCM_RATE_HZ;
+	s_pcm_gain = (gain > 0) ? gain : GOZ_PCM_GAIN;
+	s_pcm_playing = 1;
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
+void goz_pcm_stop(void)
+{
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	s_pcm_playing = 0;
+	s_pcm_src = NULL;
+	s_pcm_len = 0;
+	s_pcm_pos = 0;
+	s_pcm_phase = 0;
+	s_pcm_hold = 0;
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
+int goz_pcm_playing(void)
+{
+	return s_pcm_playing && s_pcm_pos < s_pcm_len;
+}
+
+int goz_pcm_pos(void)
+{
+	return s_pcm_pos;
 }
 
 /* After dump reload: re-seed synth from $FD (do not keep old LFSR). */
