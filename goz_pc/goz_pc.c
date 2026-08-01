@@ -1354,7 +1354,7 @@ void main_loop(void)
 	 * Slow: 1/2..1/10. Fast: 2/1..7/1.
 	 */
 	int speed_num = 1;
-	int speed_den = 5;
+	int speed_den = 3; //3 seems to be closest to retail
 	int skip_left = 0;
 	int video_phase = 0;
 	SDL_Event ev;
