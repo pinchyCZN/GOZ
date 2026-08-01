@@ -13057,9 +13057,14 @@ static byte goz_32d4(byte factor)
 	return (byte)(((unsigned long)size * (unsigned long)factor) >> 8);
 }
 
-/* Guest $1CC2: audio stream at $F6/$F7 via $36E4 — Phase 0 no-op. */
-static void goz_1cc2(void)
+/*
+ * goz_1cc2 - guest $1CC2: LDX $F7 / LDA $F6 / JSR $36E4 (Y = pri).
+ * Cart stream at $F6/$F7 (often FUN_2762 type+off); not FUN_1cad table.
+ */
+// FUN_1cc2
+static void goz_1cc2(byte pri)
 {
+	(void)audio_voice(DAT_00f6, (byte)DAT_00f7, pri);
 }
 
 /*
@@ -13101,13 +13106,13 @@ void ai_near_87(void)
 		if((char)obj[0x20] >= 0) {
 			for(i = 0; i < 4; i++) {
 				FUN_2762(0x14);
-				goz_1cc2();
+				goz_1cc2(0xfb); /* guest LDY #$FB */
 			}
 			obj[0x21] = (byte)(obj[0x21] + 2);
 		} else {
 			for(i = 0; i < 4; i++) {
 				FUN_2762(0x38);
-				goz_1cc2();
+				goz_1cc2(0xf9); /* guest LDY #$F9 */
 			}
 		}
 	}
@@ -13877,7 +13882,7 @@ void ai_ending_7e(void)
 	}
 	if(n == 0x0a) {
 		FUN_2762(0x0f);
-		goz_1cc2();
+		goz_1cc2(0x64); /* guest LDY #$64 */
 	}
 	if(n < 0x14) {
 		hs = (ushort)(obj[0x0b] | ((ushort)obj[0x0c] << 8));
@@ -13946,7 +13951,8 @@ void ai_ending_80(void)
 
 /*
  * ai_suit_77a4 - guest t$7F @$77A4 (spacesuit falling into portal).
- * First tick (+$20==0): arm +$20=1, FUN_2762/$1CC2 sprite bind.
+ * First tick (+$20==0): arm +$20=1, FUN_2762 + $1CC2 cart streams
+ * (type+8 pri $FB, type+$2B pri $F9) -- shrink bed; end FUN_1cad($0B).
  * Every tick: FUN_1c55; DEC +$1F; goz_3128(+$1F) shrink; at 0 free.
  * Spawn +$1F large (~$3C); HSIZ/VSIZ = +$1F<<4.
  */
@@ -13959,9 +13965,9 @@ void ai_suit_77a4(void)
 	if(obj[0x20] == 0) {
 		obj[0x20] = 1;
 		FUN_2762(0x08);
-		goz_1cc2();
+		goz_1cc2(0xfb); /* guest LDY #$FB */
 		FUN_2762(0x2b);
-		goz_1cc2();
+		goz_1cc2(0xf9); /* guest LDY #$F9 */
 	}
 	FUN_1c55(4, 6);
 	n = obj[0x1f];
