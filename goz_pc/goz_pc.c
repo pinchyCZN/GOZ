@@ -196,10 +196,16 @@ static void goz_music_host_step(unsigned elapsed_us)
  *   mute ((bak+1)*period >= 32), 44.1k point sample, one-pole LPF.
  *   PULL: mirror WriteAudio -- apply guest $FD writes; do NOT treat
  *   running LFSR vs last flush L8 as a reprogram (that reset noise
- *   every music IRQ and sounded robotic).
- *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN.
- * Default LPF 3000 Hz (matches Gear UI setting); override with
- * GOZ_AUDIO_LPF_HZ (0=off).
+ *   every music IRQ and sounded robotic). OT before L8 (guest STA
+ *   order). Do NOT clear OUTPUT on L8 (Gear case 3 only RebuildLFSR);
+ *   portal [/] tempo tests proved soft/timing is not the timbre gap --
+ *   host O was over-railed vs Gear FD mid-swing when we zeroed L8.
+ *   PULL also at SDL callback start so integrate voices see fresh $FD
+ *   (main-thread pull alone left the callback on stale CTL/FB).
+ *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN
+ *   (port is mono; portal logs show MPAN/MSTEREO=0 anyway).
+ * Default LPF 3000 Hz (ear-tuned for this port). Override GOZ_AUDIO_LPF_HZ
+ * (0=off). Do not drop to Gear Init 1000 -- muffles all music/SFX.
  */
 #define GOZ_AUDIO_RATE 44100
 #define GOZ_AUDIO_LYNX_HZ 16000000u

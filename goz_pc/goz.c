@@ -15623,12 +15623,16 @@ void FUN_366b(void)
 			DAT_3688 = (byte)fix;
 			DAT_3689 = (byte)(fix >> 8);
 			DAT_003d = fix;
+			g_ram[0x3d] = (byte)fix;
+			g_ram[0x3e] = (byte)(fix >> 8);
 			return;
 		}
 		return;
 	}
 
 	DAT_003d = n;
+	g_ram[0x3d] = (byte)n;
+	g_ram[0x3e] = (byte)(n >> 8);
 	return;
 }
 
@@ -15649,6 +15653,8 @@ void FUN_368a(void)
 	if((byte)(lo | hi) == 0)
 		return; /* SEC */
 	DAT_003d = CONCAT11(hi, lo);
+	g_ram[0x3d] = (byte)DAT_003d;
+	g_ram[0x3e] = (byte)(DAT_003d >> 8);
 	return;
 }
 
@@ -16027,7 +16033,10 @@ undefined1 FUN_3763(undefined1 param_1)
  * Column pairs at X=0,8,...,$38; soft VOL @$39DA = hi at X=$18.
  * Slide in $377E also updates X=$18 (loop X<$1C includes $18).
  * End markers: TYA/ADC $F8 -> $3A4A/4E; LDA ($F8),Y -> $3A06/$3A0A
- * (asm $392D..$3946) -- tail matches; if $3A06 still wrong see [382c_out].
+ * (asm $392D..$3946) -- next-hdr duration target for reload compare.
+ * Portal ch1 $7781: first fe=$90 (no integrate); next hdr `$09 00 B8 86`
+ * so ~8 IRQs then fe=$B8 / a46 bit5. Not a PC bug -- Gear frame snaps
+ * simply miss that short window.
  */
 // FUN_382c
 void FUN_382c(byte param_1)
@@ -16172,54 +16181,67 @@ LAB_38ce:
 
 
 
+/*
+ * FUN_3947 - derive soft BAK/FB/CTL from stream columns. Guest $3947.
+ * Rewritten from level1_memory.asm (Ghidra FB path missed AND #$3F after
+ * the 39CE/39D2 rotate, so soft FB/CTL taps drifted vs Gear).
+ */
+// FUN_3947
 void FUN_3947(byte param_1)
-
 {
-	byte bVar1;
-	byte bVar2;
-	byte bVar3;
-	byte bVar4;
-	char cVar5;
-	char cVar6;
+	byte y;
+	byte a;
+	byte t;
 
-	cVar5 = 6;
+	y = 6;
 	(&DAT_3a3e)[param_1] = (&DAT_39be)[param_1];
-	bVar4 = (&DAT_39c2)[param_1];
-	if(-1 < (char)bVar4) {
-		do {
-			cVar6 = cVar5;
-			bVar1 = (&DAT_3a3e)[param_1];
-			(&DAT_3a3e)[param_1] = bVar1 << 1;
-			bVar4 = bVar4 << 1 | bVar1 >> 7;
-			if((char)bVar4 < 0) break;
-			cVar5 = cVar6 + -1;
-		} while(cVar5 != 0);
-		cVar5 = cVar6 + -1;
+	a = (&DAT_39c2)[param_1];
+	if((char)a >= 0) {
+		for(;;) {
+			t = (&DAT_3a3e)[param_1];
+			(&DAT_3a3e)[param_1] = (byte)(t << 1);
+			a = (byte)((a << 1) | (t >> 7));
+			if((char)a < 0)
+				break;
+			y = (byte)(y - 1);
+			if(y == 0) {
+				y = 1;
+				break;
+			}
+		}
+		y = (byte)(y - 1);
 	}
-	(&DAT_3a3a)[param_1] = bVar4;
-	(&DAT_3a36)[param_1] = cVar5;
-	(&DAT_3a42)[param_1] = (&DAT_39ca)[param_1] << 4;
+	(&DAT_3a3a)[param_1] = a;
+	(&DAT_3a36)[param_1] = y;
+	(&DAT_3a42)[param_1] = (byte)((&DAT_39ca)[param_1] << 4);
+
 	(&DAT_3a3e)[param_1] = (&DAT_39ce)[param_1];
-	bVar4 = (&DAT_3a3e)[param_1];
-	(&DAT_3a3e)[param_1] = bVar4 << 1;
-	bVar1 = (&DAT_3a3e)[param_1];
-	(&DAT_3a3e)[param_1] = bVar1 << 1;
-	bVar2 = (&DAT_3a3e)[param_1];
-	(&DAT_3a3e)[param_1] = bVar2 << 1;
-	bVar3 = (&DAT_3a3e)[param_1];
-	(&DAT_3a3e)[param_1] = bVar3 << 1;
-	(&DAT_3a3e)[param_1] =
-		(((((&DAT_39d2)[param_1] & 3) << 1 | bVar4 >> 7) << 1 | bVar1 >> 7) << 1 | bVar2 >> 7) << 1 |
-		bVar3 >> 7;
-	(&DAT_3a3e)[param_1] = (&DAT_39d2)[param_1] & 0xc0 | (&DAT_3a3e)[param_1];
-	(&DAT_3a36)[param_1] =
-		((&DAT_39d2)[param_1] & 8) << 4 | (&DAT_3a46)[param_1] | (&DAT_3a36)[param_1];
-	cVar5 = (&DAT_3a0e)[param_1] + 1;
-	(&DAT_3a0e)[param_1] = cVar5;
-	if(cVar5 == 0) {
-		(&DAT_3a12)[param_1] = (&DAT_3a12)[param_1] + 1;
-	}
-	return;
+	a = (&DAT_39d2)[param_1];
+	t = (&DAT_3a3e)[param_1];
+	(&DAT_3a3e)[param_1] = (byte)(t << 1);
+	a = (byte)((a << 1) | (t >> 7));
+	t = (&DAT_3a3e)[param_1];
+	(&DAT_3a3e)[param_1] = (byte)(t << 1);
+	a = (byte)((a << 1) | (t >> 7));
+	t = (&DAT_3a3e)[param_1];
+	(&DAT_3a3e)[param_1] = (byte)(t << 1);
+	a = (byte)((a << 1) | (t >> 7));
+	t = (&DAT_3a3e)[param_1];
+	(&DAT_3a3e)[param_1] = (byte)(t << 1);
+	a = (byte)((a << 1) | (t >> 7));
+	/* Asm @$3989: AND #$3F after rotate (was missing in decomp). */
+	(&DAT_3a3e)[param_1] = (byte)(a & 0x3f);
+	(&DAT_3a3e)[param_1] = (byte)(((&DAT_39d2)[param_1] & 0xc0) |
+		(&DAT_3a3e)[param_1]);
+
+	a = (byte)(((&DAT_39d2)[param_1] & 8) << 4);
+	a = (byte)(a | (&DAT_3a46)[param_1] | (&DAT_3a36)[param_1]);
+	(&DAT_3a36)[param_1] = a;
+
+	t = (&DAT_3a0e)[param_1];
+	(&DAT_3a0e)[param_1] = (byte)(t + 1);
+	if((byte)(t + 1) == 0)
+		(&DAT_3a12)[param_1] = (byte)((&DAT_3a12)[param_1] + 1);
 }
 
 
