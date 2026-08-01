@@ -49,6 +49,7 @@ void goz_sync_to_ram(void);
 void main_loop_frame(void);
 void goz_host_frame(void);
 void goz_audio_tick(void);
+void goz_music_tick(void);
 ushort goz_find_player(void);
 /* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
@@ -101,10 +102,67 @@ static int goz_scb_is_score(ushort b)
 #define LYNX_H 102
 #define WIN_SCALE 5
 /*
- * Host tick target: 60 Hz (Gear/PC present class). Lynx LCD can be ~75;
- * Suzy blit still stubbed -- this paces CPU logic to a handheld-like rate.
+ * Present / wall clock target (Hz). Gear wall time between $0515 hits is
+ * ~80ms (~12.5 Hz) when play feels right -- mostly emu+audio host cost,
+ * not a guest "lock to 12 FPS". PC approximates that with speed 1/N below
+ * while keeping presents at TARGET_HZ for smooth blit + music IRQs.
  */
 #define TARGET_HZ 60
+/*
+ * Music IRQ @$3B36 is Mikey timer 6 ($FD18/$FD19), not VBL.
+ * GOZ init: CTLA=$9E (64us + reload + IRQ), song arm BKUP=$40 ->
+ * period (BKUP+1)*64us ~= 240 Hz. One $3B36 per 60Hz present is ~4x slow.
+ * 0 = derive ticks from current FD18/FD19 each present (recommended).
+ * N>0 = force N music IRQs per present (manual override).
+ */
+#ifndef GOZ_MUSIC_TICKS_PER_PRESENT
+#define GOZ_MUSIC_TICKS_PER_PRESENT 0
+#endif
+
+/* Wall-us remainder for FD18/FD19-derived music IRQs. */
+static unsigned s_music_us_accum = 0;
+
+/*
+ * Run guest music IRQs for one present. Matches Mikey timer 6 rate:
+ * period_us = (FD18+1) * {1,2,4,8,16,32,64}[FD19&7] (link=7 unsupported).
+ */
+static void goz_music_present_ticks(void)
+{
+	int n;
+	int i;
+
+#if GOZ_MUSIC_TICKS_PER_PRESENT > 0
+	n = GOZ_MUSIC_TICKS_PER_PRESENT;
+#else
+	{
+		byte bak = g_ram[0xfd18];
+		byte ctl = g_ram[0xfd19];
+		unsigned psel = (unsigned)(ctl & 7);
+		static const unsigned us_tab[8] = {
+			1u, 2u, 4u, 8u, 16u, 32u, 64u, 0u
+		};
+		unsigned us = us_tab[psel];
+		unsigned period_us;
+		unsigned present_us;
+
+		/* Fallback ~240 Hz if timer not armed yet (4 @ 60Hz present). */
+		if(us == 0 || bak == 0 || (ctl & 0x10) == 0) {
+			n = 4;
+		} else {
+			period_us = (unsigned)(bak + 1u) * us;
+			present_us = 1000000u / (unsigned)TARGET_HZ;
+			s_music_us_accum += present_us;
+			n = 0;
+			while(s_music_us_accum >= period_us && n < 32) {
+				s_music_us_accum -= period_us;
+				n++;
+			}
+		}
+	}
+#endif
+	for(i = 0; i < n; i++)
+		goz_music_tick();
+}
 
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
@@ -1129,12 +1187,13 @@ void main_loop(void)
 	int running = 1;
 	int paused = 0;
 	/*
-	 * Engine speed as num/den vs display presents (1/1 = realtime).
-	 * Slow: 1/2..1/10 — one tick, then skip (den-1) presents.
-	 * Fast: 2/1..7/1 — num ticks per present. [/] step along that scale.
+	 * Engine speed as num/den vs display presents.
+	 * Default 1/5 ~= 12 Hz logic at 60 Hz present -- matches ~80ms Gear
+	 * $0515 wall spacing when play looks right ( [/] still adjusts).
+	 * Slow: 1/2..1/10. Fast: 2/1..7/1.
 	 */
 	int speed_num = 1;
-	int speed_den = 1;
+	int speed_den = 5;
 	int skip_left = 0;
 	SDL_Event ev;
 
@@ -1250,7 +1309,8 @@ void main_loop(void)
 		frame_pace_begin();
 
 		/* Pause: freeze engine; keep last frame's sprites on screen.
-		 * speed_num ticks per active present; skip_left = den-1 after. */
+		 * Logic: speed_num ticks per active present; skip den-1 presents.
+		 * Music: every present (wall), independent of logic throttle. */
 		if(!paused) {
 			if(skip_left > 0) {
 				skip_left--;
@@ -1261,12 +1321,12 @@ void main_loop(void)
 					goz_sync_from_ram();
 					apply_sdl_joystick();
 					goz_host_frame();
-					goz_audio_tick();
 					goz_sync_to_ram();
-					goz_audio_frame_sync();
 				}
 				skip_left = speed_den - 1;
 			}
+			goz_music_present_ticks();
+			goz_audio_frame_sync();
 		}
 
 		if(g_renderer) {
@@ -1320,7 +1380,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_level06.bin"; cold = 0;
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
-	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||

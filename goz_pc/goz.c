@@ -72,6 +72,10 @@ void goz_host_frame(void); /* attract tick or main_loop_frame */
 int goz_attract_active(void);
 /* Soft voice -> Mikey $FDxx flush + SFX envelope step (guest $377E). */
 void goz_audio_tick(void);
+/* Music IRQ @$3B36 (runs pattern VM + calls goz_audio_tick). */
+void goz_music_tick(void);
+/* Guest $3286: FUN_2762(A) + song load $3A71; Y -> $FD18. */
+void goz_music_arm(byte song_off, byte fd18);
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -448,6 +452,8 @@ byte DAT_00a9;
 #ifndef GOZ_AUDIO_LOG
 #define GOZ_AUDIO_LOG 1 /* claim/reject stderr; set 0 to quiet */
 #endif
+/* TEMP compare logging -- strip via GOZ_AUDIO_PROBE 0 or delete header. */
+#include "goz_audio_probe.h"
 #define DAT_1cca (g_ram[0x1cca]) /* SFX priority table (id $00..$0E) */
 #define DAT_1cd9 (g_ram[0x1cd9]) /* SFX stream ptr lo */
 #define DAT_1ce8 (g_ram[0x1ce8]) /* SFX stream ptr hi */
@@ -507,6 +513,7 @@ undefined1 *DAT_00f8; /* guest ptr / word at $F8/$F9 */
 #define DAT_39ce (g_ram[0x39ce])
 #define DAT_39d2 (g_ram[0x39d2])
 #define DAT_39c6 (g_ram[0x39c6]) /* soft L8SHFT[4] -> Mikey +3 */
+#define DAT_39d6 (g_ram[0x39d6]) /* soft backup/period mirror[4] */
 #define DAT_39da (g_ram[0x39da]) /* soft VOL[4] -> Mikey +0 */
 #define DAT_39de (g_ram[0x39de]) /* pitch-slide add lo column */
 #define DAT_39e2 (g_ram[0x39e2]) /* pitch-slide add hi column */
@@ -517,8 +524,62 @@ undefined1 *DAT_00f8; /* guest ptr / word at $F8/$F9 */
 undefined1 DAT_037e;
 undefined1 DAT_037f;
 #define DAT_3f34 (g_ram[0x3f34]) /* music voice busy[4] */
+#define DAT_3f38 (g_ram[0x3f38]) /* music claimed voice slot[4] */
+#define DAT_3f41 (g_ram[0x3f41])
+#define DAT_3f45 (g_ram[0x3f45])
+#define DAT_3f49 (g_ram[0x3f49])
+#define DAT_3f4d (g_ram[0x3f4d])
+#define DAT_3f51 (g_ram[0x3f51])
+#define DAT_3f55 (g_ram[0x3f55])
+#define DAT_3f59 (g_ram[0x3f59])
+#define DAT_3f5d (g_ram[0x3f5d])
+#define DAT_3f61 (g_ram[0x3f61])
+#define DAT_3f65 (g_ram[0x3f65])
+#define DAT_3f69 (g_ram[0x3f69])
+#define DAT_3f6d (g_ram[0x3f6d]) /* pattern ptr lo[4] */
+#define DAT_3f71 (g_ram[0x3f71]) /* pattern ptr hi[4] */
+#define DAT_3f75 (g_ram[0x3f75]) /* note timer lo[4] */
+#define DAT_3f79 (g_ram[0x3f79]) /* note timer hi[4] */
+#define DAT_3f7d (g_ram[0x3f7d]) /* note duration lo[4] */
+#define DAT_3f81 (g_ram[0x3f81]) /* note duration hi[4] */
+#define DAT_3f85 (g_ram[0x3f85]) /* meta opcode byte */
+#define DAT_3f86 (g_ram[0x3f86]) /* meta arg / flags */
+#define DAT_3f87 (g_ram[0x3f87])
+#define DAT_3f8b (g_ram[0x3f8b]) /* pending voice-claim flag[4] */
+#define DAT_3f8f (g_ram[0x3f8f])
+#define DAT_3f93 (g_ram[0x3f93])
+#define DAT_3f94 (g_ram[0x3f94])
+#define DAT_3f95 (g_ram[0x3f95])
+#define DAT_3f96 (g_ram[0x3f96])
+#define DAT_3f9a (g_ram[0x3f9a])
+#define DAT_3f9e (g_ram[0x3f9e])
+#define DAT_3fa2 (g_ram[0x3fa2])
+#define DAT_3fa6 (g_ram[0x3fa6])
+#define DAT_3faa (g_ram[0x3faa])
+#define DAT_3fae (g_ram[0x3fae])
+#define DAT_3fb2 (g_ram[0x3fb2])
+#define DAT_3fb6 (g_ram[0x3fb6])
+#define DAT_3fba (g_ram[0x3fba])
+#define DAT_3fbe (g_ram[0x3fbe])
+#define DAT_3fc2 (g_ram[0x3fc2])
+#define DAT_3fc6 (g_ram[0x3fc6]) /* song base lo */
+#define DAT_3fc7 (g_ram[0x3fc7]) /* song base hi */
+#define DAT_3fc8 (g_ram[0x3fc8])
 #define DAT_3fd3 (g_ram[0x3fd3])
-#define DAT_40ab (g_ram[0x40ab])
+#define DAT_3fd4 (g_ram[0x3fd4])
+#define DAT_3fd9 (g_ram[0x3fd9])
+#define DAT_3fda (g_ram[0x3fda])
+#define DAT_3fe7 (g_ram[0x3fe7])
+#define DAT_3fe8 (g_ram[0x3fe8])
+#define DAT_3ff1 (g_ram[0x3ff1])
+#define DAT_3ff2 (g_ram[0x3ff2])
+#define DAT_3ffb (g_ram[0x3ffb])
+#define DAT_3ffc (g_ram[0x3ffc])
+#define DAT_4003 (g_ram[0x4003])
+#define DAT_4004 (g_ram[0x4004])
+#define DAT_4005 (g_ram[0x4005])
+#define DAT_4006 (g_ram[0x4006])
+#define DAT_40ab (g_ram[0x40ab]) /* music stream base index[4] */
 undefined1 DAT_0376;
 undefined1 DAT_4151;
 undefined1 DAT_0377;
@@ -843,7 +904,7 @@ void FUN_366b(void);
 void FUN_368a(void);
 void FUN_36b5(void);
 void FUN_36c6(void);
-void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3);
+byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3);
 void FUN_371f(char param_1);
 undefined1 FUN_3763(undefined1 param_1);
 void FUN_382c(byte param_1);
@@ -11581,6 +11642,7 @@ byte FUN_1cad(byte param_1)
 		/* Early RTS: A still holds param_1 (caller may DEC A) */
 		return param_1;
 	}
+	GOZ_APROBE_SFX(param_1);
 	uStack0000 = (&DAT_1ce8)[param_1];
 	audio_voice((&DAT_1cd9)[param_1], uStack0000, (&DAT_1cca)[param_1]);
 	/* Guest leaves A from audio_voice; callers that DEC A expect the index */
@@ -13709,27 +13771,14 @@ void ai_ending_81(void)
 
 /*
  * ai_ending_9d - guest t$9D @$7A60. LDA #$0D / LDY #$40 / JMP $3286.
- * Music/ambient arm — audio $3A71 still open; park X=$28.
+ * Also menu t$98. Arms song via FUN_2762+$3A71 (goz_music_arm).
  */
 void ai_ending_9d(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
 
 	obj[7] = 0x28;
-	/* Guest $3286: one-shot FUN_2762($D0)+$3A71 when $DE==0 && $0D==0. */
-	if(g_ram[0xde] != 0) {
-		if(g_ram[0x0d] != 0) {
-			g_ram[0x0d] = 0;
-			FUN_3b16();
-		}
-		return;
-	}
-	if(g_ram[0x0d] != 0)
-		return;
-	g_ram[0x0d] = 1;
-	FUN_2762(0x0d);
-	/* $3A71 audio start — Phase 0 stub */
-	g_ram[0xfd18] = 0x40;
+	goz_music_arm(0x0d, 0x40);
 }
 
 /*
@@ -15438,6 +15487,7 @@ void goz_audio_tick(void)
 	int x;
 	int off;
 
+	GOZ_APROBE_TICK377E();
 	goz_audio_flush_arm();
 
 	for(x = 3; x >= 0; x--) {
@@ -15462,6 +15512,7 @@ void goz_audio_tick(void)
 		FUN_3947((byte)x);
 	}
 	goz_audio_flush_arm();
+	GOZ_APROBE_AFTER_TICK377E();
 }
 
 /*
@@ -15481,7 +15532,7 @@ void goz_audio_tick(void)
  * Host: claim + flush live (step 3); SDL Mikey synth in goz_pc.c.
  */
 // FUN_36e4
-void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
+byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
 	byte slot;
@@ -15492,6 +15543,7 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	/* A/X -> stream ptr; Y = priority for FUN_3763. */
 	addr = CONCAT11(param_2, param_1);
 	DAT_00f8 = GUEST_PTR(addr);
+	GOZ_APROBE_VOICE(addr, param_3);
 	slot = FUN_3763(param_3);
 	old_pri = (&DAT_39b9)[slot];
 	/* Guest: CMP new pri vs slot; BCC abort (new < current). */
@@ -15501,7 +15553,8 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 			"goz: audio reject pri=$%02X < slot%d pri=$%02X stream=$%04X\n",
 			(unsigned)param_3, (int)slot, (unsigned)old_pri, (unsigned)addr);
 #endif
-		return;
+		/* Guest still leaves X = candidate slot (music STA $3F38,X). */
+		return slot;
 	}
 	(&DAT_39b9)[slot] = param_3;
 	(&DAT_3a4a)[slot] = (byte)addr;
@@ -15529,7 +15582,7 @@ void audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 		(int)slot, (unsigned)param_3, (unsigned)addr,
 		(unsigned)(&DAT_3a3a)[slot], (unsigned)(&DAT_39da)[slot]);
 #endif
-	return;
+	return slot;
 }
 
 
@@ -15552,6 +15605,146 @@ void FUN_371f(char param_1)
 	} while(-1 < (char)bVar1);
 	return;
 }
+
+/*
+ * FUN_372f - clear soft pri + Mikey CTL for slot X.
+ * Guest: FUN_372f ($372f). Used by music tick when reclaiming voices.
+ */
+// FUN_372f
+static void FUN_372f(byte slot)
+{
+	byte y;
+
+	if(slot >= 4)
+		return;
+	y = (&DAT_39b5)[slot];
+	g_ram[(ushort)(0xfd25 + y)] = 0;
+	(&DAT_39b9)[slot] = 0;
+}
+
+/*
+ * goz_music_voice_arm - guest $3AE2: relocate pattern ptr + mark busy.
+ */
+static void goz_music_voice_arm(byte x)
+{
+	ushort sum;
+
+	sum = (ushort)(g_ram[0x3fc6] + g_ram[(ushort)(0x3f6d + x)]);
+	g_ram[(ushort)(0x3f6d + x)] = (byte)sum;
+	g_ram[(ushort)(0x3f71 + x)] =
+		(byte)(g_ram[0x3fc7] + g_ram[(ushort)(0x3f71 + x)] +
+			(byte)(sum >> 8));
+	g_ram[(ushort)(0x3f34 + x)] =
+		(byte)(g_ram[(ushort)(0x3f34 + x)] + 1);
+	g_ram[(ushort)(0x3f7d + x)] = 0;
+	g_ram[(ushort)(0x3f81 + x)] = 0;
+	g_ram[(ushort)(0x3f75 + x)] = 0xff;
+	g_ram[(ushort)(0x3f79 + x)] = 0xff;
+	g_ram[(ushort)(0x3f3d + x)] = g_ram[0x3f3c];
+	g_ram[0x3f3c] = (byte)(g_ram[0x3f3c] + 1);
+	g_ram[(ushort)(0x3fae + x)] = 0;
+	g_ram[(ushort)(0x3fba + x)] = 0;
+}
+
+/*
+ * goz_music_song_load - guest $3A71 / $3AA6.
+ * A/X = song descriptor ptr. Seeds $3F6D/$3F71 pattern banks and $3F34 busy.
+ */
+// FUN_3a71
+static void goz_music_song_load(byte alo, byte ahi)
+{
+	ushort song;
+	ushort tab;
+	byte x;
+	byte y;
+	byte n;
+	byte v;
+
+	song = (ushort)CONCAT11(ahi, alo);
+	g_ram[0xf8] = alo;
+	g_ram[0xf9] = ahi;
+	tab = (ushort)(song + 9);
+	g_ram[0xfe] = (byte)tab;
+	g_ram[0xff] = (byte)(tab >> 8);
+
+	/* Zero first 8 bytes of song hdr copy area ($F8)..+7 */
+	for(y = 0; y < 8; y++)
+		g_ram[(ushort)(song + y)] = 0;
+
+	/* Copy (n*2) bytes from song+9 into song+0.. based on song[8] */
+	n = g_ram[(ushort)(song + 8)];
+	if(n >= 5)
+		n = 4;
+	if(n != 0) {
+		y = (byte)((n << 1) - 1);
+		for(;;) {
+			g_ram[(ushort)(song + y)] = g_ram[(ushort)(tab + y)];
+			if(y == 0)
+				break;
+			y = (byte)(y - 1);
+		}
+	}
+
+	/* $3AA6 entry: base = song */
+	g_ram[0xf8] = alo;
+	g_ram[0x3fc6] = alo;
+	g_ram[0xf9] = ahi;
+	g_ram[0x3fc7] = ahi;
+	tab = (ushort)(song + 9);
+	g_ram[0xfe] = (byte)tab;
+	g_ram[0xff] = (byte)(tab >> 8);
+	g_ram[0x3f3c] = 0;
+
+	y = 0;
+	for(x = 3; ; x = (byte)(x - 1)) {
+		g_ram[(ushort)(0x3f34 + x)] = 0;
+		v = g_ram[(ushort)(song + y)];
+		y = (byte)(y + 1);
+		g_ram[(ushort)(0x3f6d + x)] = v;
+		v = g_ram[(ushort)(song + y)];
+		y = (byte)(y + 1);
+		g_ram[(ushort)(0x3f71 + x)] = v;
+		if((byte)(g_ram[(ushort)(0x3f6d + x)] |
+			g_ram[(ushort)(0x3f71 + x)]) != 0)
+			goz_music_voice_arm(x);
+		if((char)x <= 0)
+			break;
+	}
+	/* Guest returns X = $3F3C-1; unused on host. */
+}
+
+/*
+ * goz_music_arm - guest $3286.
+ * One-shot: FUN_2762(song_off) + $3A71, then $FD18 = fd18.
+ * If $DE!=0: optional FUN_3b16 stop when $0D was set.
+ */
+// FUN_3286
+void goz_music_arm(byte song_off, byte fd18)
+{
+	g_ram[0xd1] = fd18;
+	g_ram[0xd0] = song_off;
+	if(g_ram[0xde] != 0) {
+		if(g_ram[0x0d] != 0) {
+			g_ram[0x0d] = 0;
+			FUN_3b16();
+		}
+		return;
+	}
+	if(g_ram[0x0d] != 0)
+		return;
+	g_ram[0x0d] = 1;
+	FUN_2762(song_off);
+	goz_music_song_load(g_ram[0xf6], g_ram[0xf7]);
+	g_ram[0xfd18] = fd18;
+	DAT_fd18 = fd18;
+}
+
+/*
+ * goz_music_tick / FUN_3bf4 -- guest music IRQ @$3B36 + pattern step.
+ * From level1_memory.c (FUN_3b36 call sites fixed vs asm). Ends with
+ * goz_audio_tick ($377E). Host: present path (wall), not logic throttle.
+ */
+#include "goz_music_vm.inc"
 
 
 
@@ -16284,6 +16477,7 @@ int goz_load_dump(const char *path)
 	/* Mid-run dump: gameplay frames, not title/menu attract. */
 	s_attract_phase = GOZ_ATTRACT_OFF;
 	s_attract_timer = 0;
+	GOZ_APROBE_STATE_LOAD(path);
 	return 0;
 }
 
