@@ -193,14 +193,15 @@ static void goz_music_host_step(unsigned elapsed_us)
  *   running LFSR vs last flush L8 as a reprogram (that reset noise
  *   every music IRQ and sounded robotic).
  *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN.
- * Gear default LPF ~1000 Hz; override with GOZ_AUDIO_LPF_HZ (0=off).
+ * Default LPF 3000 Hz (matches Gear UI setting); override with
+ * GOZ_AUDIO_LPF_HZ (0=off).
  */
 #define GOZ_AUDIO_RATE 44100
 #define GOZ_AUDIO_LYNX_HZ 16000000u
 /* Gear GLYNX_AUDIO_CYCLES_PER_SAMPLE */
 #define GOZ_AUDIO_CYCLES_PER_SAMPLE 363u
 #ifndef GOZ_AUDIO_LPF_HZ
-#define GOZ_AUDIO_LPF_HZ 1000
+#define GOZ_AUDIO_LPF_HZ 3000
 #endif
 /* alpha_q15 = round((1-exp(-2*pi*fc/44100))*32768); Gear SetLowpassCutoff */
 #if GOZ_AUDIO_LPF_HZ <= 0
