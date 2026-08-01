@@ -920,7 +920,7 @@ void FUN_368a(void);
 void FUN_36b5(void);
 void FUN_36c6(void);
 byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3);
-void FUN_371f(char param_1);
+void FUN_371f(byte param_1);
 undefined1 FUN_3763(undefined1 param_1);
 void FUN_382c(byte param_1);
 void FUN_3947(byte param_1);
@@ -2217,7 +2217,7 @@ static void goz_host_0c4b_dock_setup(byte saved_2f, byte ab_is_b)
 static void goz_host_0c4b_dock_arm_pilot(void)
 {
 	/* Elev done -- kill SFX $09 voice (guest t$46 FUN_371f($F7)). */
-	FUN_371f((char)0xf7);
+	FUN_371f(0xf7);
 	FUN_2ff4();
 	FUN_23ba(0x48);
 	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 7)] = 0x27;
@@ -10655,15 +10655,15 @@ void ai_elevator_8100(void)
 		DAT_0017 = (char)(DAT_0017 - 1);
 		g_ram[0x17] = (byte)DAT_0017;
 		obj[9] = (byte)(obj[9] + (byte)DAT_0016);
-		/* Guest only cleared on 2nd DEC; odd $17 left SFX $09 stuck. */
+		/* Guest only cleared on 2nd DEC; also clear on 1st if odd $17. */
 		if(DAT_0017 == 0)
-			FUN_371f((char)0xf7);
+			FUN_371f(0xf7);
 	}
 	if(DAT_0017 != 0) {
 		DAT_0017 = (char)(DAT_0017 - 1);
 		g_ram[0x17] = (byte)DAT_0017;
 		if(DAT_0017 == 0)
-			FUN_371f((char)0xf7);
+			FUN_371f(0xf7);
 		obj[9] = (byte)(obj[9] + (byte)DAT_0016);
 	}
 }
@@ -15827,14 +15827,20 @@ byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 
 
-void FUN_371f(char param_1)
+/*
+ * FUN_371f - kill voice by priority (guest $371F).
+ * Guest CMP is 8-bit ($F7==$F7). Host must take byte -- char 0xF7 is -9
+ * and never matches pri $F7 (elev SFX $09), so the hum never stopped.
+ */
+// FUN_371f
+void FUN_371f(byte param_1)
 
 {
 	byte bVar1;
 
 	bVar1 = 3;
 	do {
-		if(param_1 == (&DAT_39b9)[bVar1]) {
+		if(param_1 == (byte)(&DAT_39b9)[bVar1]) {
 			if(bVar1 < 4) {
 				(&DAT_fd25)[(byte)(&DAT_39b5)[bVar1]] = 0;
 				(&DAT_39b9)[bVar1] = 0;
