@@ -183,9 +183,36 @@ static void goz_music_host_step(unsigned elapsed_us)
 	}
 }
 
-/* ---- Mikey soft synth (GearLynx-style LFSR) + SDL output ---- */
+/*
+ * Mikey soft synth + SDL output
+ *
+ * Compared to GearLynx (mikey_inline.h / audio.cpp):
+ *   KEEP (same math, cheap): AdvanceLFSR taps/parity/integrate, borrow
+ *   reload, ultrasonic mute ((bak+1)*period >= 32), 44.1k point sample.
+ *   ADD (big ear win, still cheap): one-pole LPF like Audio::EndFrame
+ *   (Lynx analog ~kHz filter; raw digital mix sounds robotic/vocoder).
+ *   SKIP (accuracy cost, little GOZ menu/music need): CPU-cycle Mikey
+ *   coupling, audio channel link timers, stereo ATTEN/MPAN, one-shot
+ *   DONE bits, WriteAudio enable-edge phase reset.
+ * Gear default LPF ~1000 Hz; override with GOZ_AUDIO_LPF_HZ (0=off).
+ */
 #define GOZ_AUDIO_RATE 44100
 #define GOZ_AUDIO_LYNX_HZ 16000000u
+/* Gear GLYNX_AUDIO_CYCLES_PER_SAMPLE */
+#define GOZ_AUDIO_CYCLES_PER_SAMPLE 363u
+#ifndef GOZ_AUDIO_LPF_HZ
+#define GOZ_AUDIO_LPF_HZ 1000
+#endif
+/* alpha_q15 = round((1-exp(-2*pi*fc/44100))*32768); Gear SetLowpassCutoff */
+#if GOZ_AUDIO_LPF_HZ <= 0
+#define GOZ_AUDIO_LPF_ALPHA_Q15 0
+#elif GOZ_AUDIO_LPF_HZ <= 1000
+#define GOZ_AUDIO_LPF_ALPHA_Q15 4356
+#elif GOZ_AUDIO_LPF_HZ <= 2000
+#define GOZ_AUDIO_LPF_ALPHA_Q15 8126
+#else
+#define GOZ_AUDIO_LPF_ALPHA_Q15 11390 /* ~3000 Hz */
+#endif
 
 static const unsigned s_mikey_period_cycles[8] = {
 	16u, 32u, 64u, 128u, 256u, 512u, 1024u, 0u
@@ -216,6 +243,8 @@ int g_audio_volume = 3;
 int g_audio_mute = 0;
 /* Space pause: freeze logic/music IRQ; callback outputs silence (not M). */
 static int g_host_paused = 0;
+/* Mono LPF state (Gear m_lpf_left/right; we are mono). */
+static int s_audio_lpf_y = 0;
 
 static int parity16(unsigned x)
 {
@@ -338,13 +367,15 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	Sint16 *out = (Sint16 *)stream;
 	int n = len / (int)sizeof(Sint16);
 	int i;
-	unsigned cyc = GOZ_AUDIO_LYNX_HZ / GOZ_AUDIO_RATE;
+	unsigned cyc = GOZ_AUDIO_CYCLES_PER_SAMPLE;
 	MikeyCh local[4];
+	int lpf_y;
 
 	(void)userdata;
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
 	memcpy(local, s_mikey_ch, sizeof(local));
+	lpf_y = s_audio_lpf_y;
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 
@@ -358,7 +389,13 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 			if(local[ch].mix)
 				mix += (int)local[ch].output;
 		}
-		mix *= 48;
+#if GOZ_AUDIO_LPF_ALPHA_Q15 > 0
+		/* Gear: y += alpha_q15 * (x - y) >> 15; then *40. */
+		lpf_y += (GOZ_AUDIO_LPF_ALPHA_Q15 * (mix - lpf_y)) >> 15;
+		mix = lpf_y;
+#endif
+		/* Gear EndFrame uses *40 after LPF; was *48 unfiltered. */
+		mix *= 40;
 		vol = (g_audio_mute || g_host_paused) ? 0 : g_audio_volume;
 		if(vol < 0)
 			vol = 0;
@@ -373,6 +410,7 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
 	memcpy(s_mikey_ch, local, sizeof(local));
+	s_audio_lpf_y = lpf_y;
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 }
@@ -393,6 +431,7 @@ static int goz_audio_init(void)
 	SDL_AudioSpec want, have;
 
 	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
+	s_audio_lpf_y = 0;
 	g_audio_mu = SDL_CreateMutex();
 	SDL_zero(want);
 	want.freq = GOZ_AUDIO_RATE;
@@ -405,7 +444,9 @@ static int goz_audio_init(void)
 		fprintf(stderr, "goz: SDL audio: %s (silent)\n", SDL_GetError());
 		return -1;
 	}
-	fprintf(stderr, "audio: %d Hz mono S16, device ok\n", have.freq);
+	fprintf(stderr,
+		"audio: %d Hz mono S16, LPF %d Hz, device ok\n",
+		have.freq, (int)GOZ_AUDIO_LPF_HZ);
 	SDL_PauseAudioDevice(g_audio_dev, 0);
 	return 0;
 }
@@ -1421,6 +1462,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
 	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	dump = "b:\\dump_main_menu.bin"; cold=0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||
