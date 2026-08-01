@@ -187,13 +187,12 @@ static void goz_music_host_step(unsigned elapsed_us)
  * Mikey soft synth + SDL output
  *
  * Compared to GearLynx (mikey_inline.h / audio.cpp):
- *   KEEP (same math, cheap): AdvanceLFSR taps/parity/integrate, borrow
- *   reload, ultrasonic mute ((bak+1)*period >= 32), 44.1k point sample.
- *   ADD (big ear win, still cheap): one-pole LPF like Audio::EndFrame
- *   (Lynx analog ~kHz filter; raw digital mix sounds robotic/vocoder).
- *   SKIP (accuracy cost, little GOZ menu/music need): CPU-cycle Mikey
- *   coupling, audio channel link timers, stereo ATTEN/MPAN, one-shot
- *   DONE bits, WriteAudio enable-edge phase reset.
+ *   KEEP: AdvanceLFSR taps/parity/integrate, borrow reload, ultrasonic
+ *   mute ((bak+1)*period >= 32), 44.1k point sample, one-pole LPF.
+ *   PULL: mirror WriteAudio -- apply guest $FD writes; do NOT treat
+ *   running LFSR vs last flush L8 as a reprogram (that reset noise
+ *   every music IRQ and sounded robotic).
+ *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN.
  * Gear default LPF ~1000 Hz; override with GOZ_AUDIO_LPF_HZ (0=off).
  */
 #define GOZ_AUDIO_RATE 44100
@@ -235,6 +234,17 @@ typedef struct {
 } MikeyCh;
 
 static MikeyCh s_mikey_ch[4];
+/* Last guest-programmed $FD bytes (flush/arm). Synth-owned LFSR must
+ * not be compared against these every pull or noise resets each IRQ. */
+static byte s_guest_vol[4];
+static byte s_guest_fb[4];
+static byte s_guest_out[4];
+static byte s_guest_l8[4];
+static byte s_guest_bak[4];
+static byte s_guest_ctl[4];
+static byte s_guest_cnt[4];
+static byte s_guest_oth[4];
+static int s_mikey_guest_init;
 static SDL_AudioDeviceID g_audio_dev = 0;
 static SDL_mutex *g_audio_mu = NULL;
 /* Host output gain: 0..10 = 0%..100% (default 50%). Mute silences output
@@ -334,32 +344,114 @@ static void mikey_pull_from_ram(void)
 		MikeyCh *c = &s_mikey_ch[i];
 		byte vol = g_ram[base];
 		byte fb = g_ram[(ushort)(base + 1)];
+		byte outb = g_ram[(ushort)(base + 2)];
 		byte l8 = g_ram[(ushort)(base + 3)];
 		byte bak = g_ram[(ushort)(base + 4)];
 		byte ctl = g_ram[(ushort)(base + 5)];
+		byte cnt = g_ram[(ushort)(base + 6)];
 		byte oth = g_ram[(ushort)(base + 7)];
-		int reprogram;
+		byte old_ctl;
+		int enable_rising;
+		int prescaler_changed;
 
-		/* Guest owns program regs; synth owns running counter/LFSR. */
-		reprogram = (bak != c->backup) || (fb != c->feedback) ||
-			(l8 != c->lfsr_low) ||
-			(((ctl ^ c->control) & 0x98) != 0);
-
-		c->volume = (signed char)vol;
-		c->feedback = fb;
-		c->backup = bak;
-		c->control = ctl;
-		c->period_cycles = s_mikey_period_cycles[ctl & 7];
-		mikey_rebuild_taps(c);
-		if(reprogram) {
+		if(!s_mikey_guest_init) {
+			/* First pull after dump/boot: seed synth from live $FD. */
+			c->volume = (signed char)vol;
+			c->feedback = fb;
+			c->output = (signed char)outb;
 			c->lfsr_low = l8;
-			c->other = oth;
-			c->output = (signed char)g_ram[(ushort)(base + 2)];
-			c->counter = g_ram[(ushort)(base + 6)];
+			c->backup = bak;
+			c->control = ctl;
+			c->counter = cnt;
+			c->other = (byte)(oth & 0xf8);
+			c->period_cycles = s_mikey_period_cycles[ctl & 7];
 			c->cycles_acc = 0;
+			c->mix = 1;
+			mikey_rebuild_taps(c);
+			mikey_rebuild_lfsr(c);
+			s_guest_vol[i] = vol;
+			s_guest_fb[i] = fb;
+			s_guest_out[i] = outb;
+			s_guest_l8[i] = l8;
+			s_guest_bak[i] = bak;
+			s_guest_ctl[i] = ctl;
+			s_guest_cnt[i] = cnt;
+			s_guest_oth[i] = oth;
+			continue;
+		}
+
+		old_ctl = s_guest_ctl[i];
+
+		/* VOL -- WriteAudio case 0. */
+		s_guest_vol[i] = vol;
+		c->volume = (signed char)vol;
+
+		/* FEEDBACK -- case 1: taps only (not LFSR reload). */
+		if(fb != s_guest_fb[i]) {
+			s_guest_fb[i] = fb;
+			c->feedback = fb;
+			mikey_rebuild_taps(c);
+		} else
+			c->feedback = fb;
+
+		/* OUTPUT -- case 2: music flush never writes; digi may. */
+		if(outb != s_guest_out[i]) {
+			s_guest_out[i] = outb;
+			c->output = (signed char)outb;
+		}
+
+		/* L8 -- case 3: reload LFSR only when guest byte changes. */
+		if(l8 != s_guest_l8[i]) {
+			s_guest_l8[i] = l8;
+			c->lfsr_low = l8;
+			mikey_rebuild_lfsr(c);
+		}
+
+		/* BACKUP -- case 4. */
+		s_guest_bak[i] = bak;
+		c->backup = bak;
+
+		/* CONTROL -- case 5: enable-edge / prescaler phase reset. */
+		enable_rising = ((old_ctl & 0x08) == 0) && ((ctl & 0x08) != 0);
+		prescaler_changed = ((old_ctl & 7) != (ctl & 7));
+		if(ctl != s_guest_ctl[i]) {
+			s_guest_ctl[i] = ctl;
+			c->control = ctl;
+			c->period_cycles = s_mikey_period_cycles[ctl & 7];
+			mikey_rebuild_taps(c);
+			if((ctl & 0x40) != 0)
+				c->other = (byte)(c->other & (byte)~0x08);
+			if((ctl & 0x08) == 0)
+				c->mix = 1;
+			if(prescaler_changed || enable_rising) {
+				if(enable_rising && c->period_cycles != 0)
+					c->cycles_acc = (c->period_cycles / 2u) + 1u;
+				else
+					c->cycles_acc = 0;
+			}
+		} else {
+			c->control = ctl;
+			c->period_cycles = s_mikey_period_cycles[ctl & 7];
+		}
+
+		/* COUNT -- case 6: arm copies BAK; resets phase. */
+		if(cnt != s_guest_cnt[i]) {
+			s_guest_cnt[i] = cnt;
+			c->counter = cnt;
+			if(c->period_cycles != 0)
+				c->cycles_acc = (c->period_cycles / 2u) + 1u;
+			else
+				c->cycles_acc = 0;
+		}
+
+		/* OTHER -- case 7: atten/misc; RebuildLFSR on guest change. */
+		if(oth != s_guest_oth[i]) {
+			s_guest_oth[i] = oth;
+			c->other = (byte)(oth & 0xf8);
 			mikey_rebuild_lfsr(c);
 		}
 	}
+	s_mikey_guest_init = 1;
 }
 
 static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
@@ -426,11 +518,25 @@ static void goz_audio_frame_sync(void)
 		SDL_UnlockMutex(g_audio_mu);
 }
 
+/* After dump reload: re-seed synth from $FD (do not keep old LFSR). */
+static void goz_audio_reset_from_ram(void)
+{
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	s_mikey_guest_init = 0;
+	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
+	s_audio_lpf_y = 0;
+	mikey_pull_from_ram();
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
 static int goz_audio_init(void)
 {
 	SDL_AudioSpec want, have;
 
 	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
+	s_mikey_guest_init = 0;
 	s_audio_lpf_y = 0;
 	g_audio_mu = SDL_CreateMutex();
 	SDL_zero(want);
@@ -1345,6 +1451,7 @@ void main_loop(void)
 						goz_host_clear_dock_fsms();
 						/* Re-poke last +/- stage if user ever selected one. */
 						goz_dock_reapply_stage_override();
+						goz_audio_reset_from_ram();
 						fprintf(stderr, "goz: reloaded %s\n", g_boot_dump);
 					}
 				}
@@ -1462,7 +1569,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
 	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
-	dump = "b:\\dump_main_menu.bin"; cold=0;
+	//dump = "b:\\dump_main_menu.bin"; cold=0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||

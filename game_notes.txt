@@ -1,4 +1,4 @@
-Gates of Zendocon — game notes (RE / probe aids)
+Gates of Zendocon -- game notes (RE / probe aids)
 ================================================
 Cheats, passwords, Gear tips. Semantic game meaning lives in goz_pc/goz.c
 and code_overview.txt — not here.
@@ -8,11 +8,19 @@ Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
 Godmode PC:   goz_pc G key / goz_godmode_* -- FUN_2349 always returns miss.
 Overlay PC:   O cycles none / ID only / ID+rect (Lynx logical; partly
               visible SCBs only; ID prefers above+centered, else clamp in FB).
-Audio PC:     step 3 -- goz_audio_tick flushes soft->$FDxx; SDL Mikey
-              LFSR synth (44.1kHz). SFX via FUN_1cad; music IRQ TBD.
-              GOZ_AUDIO_LOG=1 claim/reject. Vol floor $2A on SFX claim.
-              Host gain: g_audio_volume 0..10 (default 5); U/I lower/raise;
-              M toggles g_audio_mute (synth keeps running).
+Audio PC:     step 4 -- goz_music_tick ($3B36) as C (goz_music_vm.inc from
+              level1_memory.c; claim/mute fixed vs asm). Song arm
+              goz_music_arm ($3286/$3A71). SFX+music.
+              Host wakes at 240 Hz: music IRQ + $FDxx pull each wake;
+              video/logic every 4th wake (60 Hz). FD18/FD19 sets IRQ
+              period. Override GOZ_MUSIC_TICKS_PER_WAKE>0. Logic default
+              speed 1/5 (~12 Hz) for ~80ms Gear $0515 feel; [/] adjust.
+              goz_audio_tick inside music IRQ.
+              Host gain: g_audio_volume 0..10; U/I; M mute.
+Audio probe:  STRIPPED from PC (audio milestone). No goz_audio_probe.h,
+              no claim/reject stderr, no B:\goz_pc_audio_log.txt. Gear
+              goz_debug.cpp may still log if that build is kept. Re-add a
+              probe only if soft/Mikey compare is needed again.
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.
@@ -32,6 +40,67 @@ Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
 PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)
+
+-----------------------------------------------------------------------------
+AUDIO COMPARE (Gear vs PC) -- troubleshoot "sort of Lynx but wrong"
+-----------------------------------------------------------------------------
+Goal: same dump, same tags, diff soft voice @$39xx + Mikey @$FD20..
+
+CAPTURE a dump + Gear savestate (menu music, PC-safe)
+  Same stop for both -- dump for PC load, savestate for clean Gear logs.
+
+  A. Cold boot gates.lnx in Gear (debug build with GOZ_DUMP_BUS_IO=1).
+  B. Break on ZP write $0D when value becomes 1 (song arm latch from
+     $3286). Continue until that hits (title / menu song arm).
+  C. Clear that BP. Set execute BP on $0576 (safe mid-frame point for
+     dump; after arm path settles). Run until hit once. STOP here.
+  D. At this $0576 stop (do not step away):
+       1) Savestate  -> e.g. menu_audio.state  (Gear restart / clean log)
+       2) Memory Editor -> Save Memory As Binary -> dump_menu_audio.bin
+          (64KB; bus I/O overlay writes live $FC/$FD into the file)
+  E. Optional: delete B:\goz_audio_log.txt before the Gear run below so
+     the file is fresh (probe also truncates on first open).
+
+GEAR one-tick / short run (clean log)
+  1. Quit and restart Gear (clears probe counters / old log noise).
+  2. Load menu_audio.state  -> [state_load] + snap state_load.
+  3. Run ~1-2 seconds (past fr=16 is enough; dense window is short).
+       enter_377e / leave_377e for fr=1..16, then sparse after_tick377e.
+  4. Log: B:\goz_audio_log.txt
+  Yes: same $0D -> $0576 path as the dump; savestate at that stop is the
+  good Gear position. Restart + load state is the right way to get a
+  clean Gear log that lines up with the PC dump.
+
+PC one-tick / short run
+  1. goz_pc.exe dump_menu_audio.bin
+  2. Run same ~1-2 seconds. Log: B:\goz_pc_audio_log.txt
+  3. Diff in order:
+       [snap] state_load     -- dump vs savestate must already match
+       [snap] enter_377e fr=1
+       [snap] leave_377e fr=1   <-- one-tick oracle (soft columns)
+       then fr=2..16 leave_377e; if soft drifts, C tick bug before synth
+       [w4093] / [mvm_wr]    -- who pokes stream byte $4093 (fr=14 bug)
+
+Quick grep (PowerShell)
+  Select-String -Path B:\goz_audio_log.txt,B:\goz_pc_audio_log.txt `
+    -Pattern 'w4093|mvm_wr|382c_out|leave_377e|state_load'
+
+Snap line fields (both sides)
+  $2F $9A $39B4 $FD18 $FD19 $3F34..37; per ch: soft pri/arm/vol/bak/fb/
+  l8/ctl/fe + eight FD bytes at $FD20+off.
+
+What each mismatch means
+  state_load soft/FD differ         -- dump timing / bus I/O / wrong stop
+  leave_377e fr=1 soft differ       -- goz_audio_tick / FUN_3947 / floor
+  soft @$39xx differ later, FD ok   -- claim/stream/tick software bug
+  soft match, FD differ             -- flush_arm / VOL floor / CTL arm
+  both match, sound still wrong     -- SDL LFSR / rate / integrate / gain
+  music missing on PC               -- song arm ($3286) / $3F34 busy /
+                                     FUN_3bf4 / audio_voice reject
+
+PC probe: stripped (header deleted; no GOZ_APROBE / claim stderr).
+Strip Gear probe: rewrite goz_debug.cpp from goz_debug_template.cpp
+(keep godmode); do not touch goz_debug.h.
 
 
 -----------------------------------------------------------------------------

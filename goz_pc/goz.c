@@ -449,15 +449,6 @@ byte DAT_00a9;
  * @$39B4..$3A57; AUD VOL mute @$FD25+chan*8; music voice tags @$3F34.. .
  * (&DAT_xxxx)[i] -> &g_ram[addr] + i == g_ram[addr+i].
  */
-#ifndef GOZ_AUDIO_LOG
-#define GOZ_AUDIO_LOG 1 /* claim/reject stderr; set 0 to quiet */
-#endif
-/*
- * TEMP audio compare probe (strippable). Bodies live only in
- * goz_audio_probe.h. Call sites = GOZ_APROBE_* macros below.
- * Strip: GOZ_AUDIO_PROBE 0 or delete this include + the header.
- */
-#include "goz_audio_probe.h"
 #define DAT_1cca (g_ram[0x1cca]) /* SFX priority table (id $00..$0E) */
 #define DAT_1cd9 (g_ram[0x1cd9]) /* SFX stream ptr lo */
 #define DAT_1ce8 (g_ram[0x1ce8]) /* SFX stream ptr hi */
@@ -11646,7 +11637,6 @@ byte FUN_1cad(byte param_1)
 		/* Early RTS: A still holds param_1 (caller may DEC A) */
 		return param_1;
 	}
-	GOZ_APROBE_SFX(param_1);
 	uStack0000 = (&DAT_1ce8)[param_1];
 	audio_voice((&DAT_1cd9)[param_1], uStack0000, (&DAT_1cca)[param_1]);
 	/* Guest leaves A from audio_voice; callers that DEC A expect the index */
@@ -15493,7 +15483,6 @@ void goz_audio_tick(void)
 	int x;
 	int off;
 
-	GOZ_APROBE_TICK377E();
 	/* Guest @$3780 flush + @$37ce arm (once). */
 	goz_audio_flush_arm();
 
@@ -15519,7 +15508,6 @@ void goz_audio_tick(void)
 		FUN_3947((byte)x);
 	}
 	/* Guest RTS @$382B -- no 2nd soft->$FD flush after FUN_3947. */
-	GOZ_APROBE_AFTER_TICK377E();
 }
 
 /*
@@ -15550,16 +15538,10 @@ byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	/* A/X -> stream ptr; Y = priority for FUN_3763. */
 	addr = CONCAT11(param_2, param_1);
 	DAT_00f8 = GUEST_PTR(addr);
-	GOZ_APROBE_VOICE(addr, param_3);
 	slot = FUN_3763(param_3);
 	old_pri = (&DAT_39b9)[slot];
 	/* Guest: CMP new pri vs slot; BCC abort (new < current). */
 	if(param_3 < old_pri) {
-#if GOZ_AUDIO_LOG
-		fprintf(stderr,
-			"goz: audio reject pri=$%02X < slot%d pri=$%02X stream=$%04X\n",
-			(unsigned)param_3, (int)slot, (unsigned)old_pri, (unsigned)addr);
-#endif
 		/* Guest still leaves X = candidate slot (music STA $3F38,X). */
 		return slot;
 	}
@@ -15576,12 +15558,6 @@ byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 	FUN_3947(slot);
 	/* Guest: LDA #$80 / STA $3A52,X then RTS -- no VOL floor, no $FD flush. */
 	(&DAT_3a52)[slot] = 0x80;
-#if GOZ_AUDIO_LOG
-	fprintf(stderr,
-		"goz: audio claim slot=%d pri=$%02X stream=$%04X bak=$%02X vol=$%02X\n",
-		(int)slot, (unsigned)param_3, (unsigned)addr,
-		(unsigned)(&DAT_3a3a)[slot], (unsigned)(&DAT_39da)[slot]);
-#endif
 	return slot;
 }
 
@@ -15769,96 +15745,153 @@ undefined1 FUN_3763(undefined1 param_1)
 
 
 
+/*
+ * FUN_382c - stream segment reload / column write. Guest $382C.
+ * Rewritten from level1_memory.asm (not Ghidra C).
+ * Column pairs at X=0,8,...,$38; soft VOL @$39DA = hi at X=$18.
+ * Slide in $377E also updates X=$18 (loop X<$1C includes $18).
+ * End markers: TYA/ADC $F8 -> $3A4A/4E; LDA ($F8),Y -> $3A06/$3A0A
+ * (asm $392D..$3946) -- tail matches; if $3A06 still wrong see [382c_out].
+ */
+// FUN_382c
 void FUN_382c(byte param_1)
-
 {
-	byte bVar1;
-	char cVar2;
-	byte bVar3;
-	bool bVar4;
-	byte bVar5;
+	ushort fp;
+	byte y;
+	byte t;
+	byte a;
+	byte i;
+	byte mask;
+	byte xcol;
+	byte a33_in;
+	byte a34_in;
 
-	DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a4e)[param_1], (&DAT_3a4a)[param_1])];
-	do {
-		while(true) {
-			(&DAT_3a0e)[param_1] = *DAT_00f8;
-			(&DAT_3a12)[param_1] = DAT_00f8[1];
-			(&DAT_39fe)[param_1] = DAT_00f8[2];
-			(&DAT_3a02)[param_1] = DAT_00f8[3];
-			bVar3 = 4;
-			bVar4 = (bool)(DAT_3a33 >> 7);
-			DAT_3a33 = DAT_3a33 << 1;
-			if(bVar4) break;
-			if((((&DAT_3a02)[param_1] & 0x40) == 0) ||
-				(((&DAT_3a16)[param_1] != 0 &&
-				(cVar2 = (&DAT_3a16)[param_1] + -1, (&DAT_3a16)[param_1] = cVar2, cVar2 == 0)))) {
-				if(((&DAT_3a02)[param_1] & 0x80) != 0) {
-					(&DAT_3a1a)[param_1] = GUEST_LO(DAT_00f8);
-					(&DAT_3a1e)[param_1] = GUEST_HI(DAT_00f8);
-					(&DAT_3a16)[param_1] = DAT_00f8[4];
-					break;
-				}
-				goto LAB_388f;
-			}
-			DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a1e)[param_1], (&DAT_3a1a)[param_1])];
-			DAT_3a33 = 0x80;
-		}
-		bVar3 = 5;
+	fp = CONCAT11((&DAT_3a4e)[param_1], (&DAT_3a4a)[param_1]);
+	a33_in = DAT_3a33;
+	a34_in = DAT_3a34;
+
+LAB_3836:
+	g_ram[0xf8] = (byte)fp;
+	g_ram[0xf9] = (byte)(fp >> 8);
+	DAT_00f8 = GUEST_PTR(fp);
+	y = 0;
+	(&DAT_3a0e)[param_1] = g_ram[(ushort)(fp + y)];
+	y = (byte)(y + 1);
+	(&DAT_3a12)[param_1] = g_ram[(ushort)(fp + y)];
+	y = (byte)(y + 1);
+	(&DAT_39fe)[param_1] = g_ram[(ushort)(fp + y)];
+	y = (byte)(y + 1);
+	(&DAT_3a02)[param_1] = g_ram[(ushort)(fp + y)];
+	y = (byte)(y + 1);
+
+	/* ASL $3A33 -- C set => skip loop-counter (just restarted). */
+	t = DAT_3a33;
+	DAT_3a33 = (byte)(t << 1);
+	if((t & 0x80) != 0)
+		goto LAB_388e;
+
+	if(((&DAT_3a02)[param_1] & 0x40) != 0) {
+		if((&DAT_3a16)[param_1] == 0)
+			goto LAB_3866;
+		(&DAT_3a16)[param_1] = (byte)((&DAT_3a16)[param_1] - 1);
+		if((&DAT_3a16)[param_1] != 0)
+			goto LAB_3866;
+		/* DEC hit 0 -> LAB_3878 */
+	}
+
+	/* LAB_3878 */
+	if(((&DAT_3a02)[param_1] & 0x80) != 0) {
+		(&DAT_3a1a)[param_1] = (byte)fp;
+		(&DAT_3a1e)[param_1] = (byte)(fp >> 8);
+		(&DAT_3a16)[param_1] = g_ram[(ushort)(fp + y)];
+		goto LAB_388e;
+	}
+	goto LAB_388f;
+
+LAB_3866:
+	fp = CONCAT11((&DAT_3a1e)[param_1], (&DAT_3a1a)[param_1]);
+	DAT_3a33 = 0x80;
+	goto LAB_3836;
+
+LAB_388e:
+	y = (byte)(y + 1);
 LAB_388f:
-		bVar4 = (bool)(DAT_3a34 >> 7);
-		DAT_3a34 = DAT_3a34 << 1;
-		if(bVar4) goto LAB_38cd;
-		if((((&DAT_3a02)[param_1] & 0x10) == 0) ||
-			(((&DAT_3a22)[param_1] != 0 &&
-			(cVar2 = (&DAT_3a22)[param_1] + -1, (&DAT_3a22)[param_1] = cVar2, cVar2 == 0)))) {
-			if(((&DAT_3a02)[param_1] & 0x20) != 0) {
-				(&DAT_3a26)[param_1] = GUEST_LO(DAT_00f8);
-				(&DAT_3a2a)[param_1] = GUEST_HI(DAT_00f8);
-				(&DAT_3a22)[param_1] = DAT_00f8[bVar3];
+	t = DAT_3a34;
+	DAT_3a34 = (byte)(t << 1);
+	if((t & 0x80) != 0)
+		goto LAB_38cd;
+
+	if(((&DAT_3a02)[param_1] & 0x10) != 0) {
+		if((&DAT_3a22)[param_1] == 0)
+			goto LAB_38a5;
+		(&DAT_3a22)[param_1] = (byte)((&DAT_3a22)[param_1] - 1);
+		if((&DAT_3a22)[param_1] != 0)
+			goto LAB_38a5;
+		/* DEC hit 0 -> LAB_38b7 */
+	}
+
+	/* LAB_38b7 */
+	if(((&DAT_3a02)[param_1] & 0x20) != 0) {
+		(&DAT_3a26)[param_1] = (byte)fp;
+		(&DAT_3a2a)[param_1] = (byte)(fp >> 8);
+		(&DAT_3a22)[param_1] = g_ram[(ushort)(fp + y)];
+		goto LAB_38cd;
+	}
+	goto LAB_38ce;
+
+LAB_38a5:
+	fp = CONCAT11((&DAT_3a2a)[param_1], (&DAT_3a26)[param_1]);
+	DAT_3a34 = 0x80;
+	goto LAB_3836;
+
 LAB_38cd:
-				bVar3 = bVar3 + 1;
-			}
-			DAT_3a32 = (&DAT_3a02)[param_1];
-			bVar1 = (&DAT_39fe)[param_1];
-			cVar2 = 3;
-			do {
-				bVar5 = bVar1 >> 7;
-				bVar1 = bVar1 << 1;
-				DAT_3a32 = DAT_3a32 << 1 | bVar5;
-				cVar2 = cVar2 + -1;
-				bVar5 = param_1;
-			} while(-1 < cVar2);
-			do {
-				bVar1 = DAT_3a32 << 1;
-				bVar4 = (char)DAT_3a32 < 0;
-				DAT_3a32 = bVar1;
-				if(bVar4) {
-					(&DAT_39be)[bVar5] = DAT_00f8[bVar3];
-					(&DAT_39c2)[bVar5] = DAT_00f8[(byte)(bVar3 + 1)];
-					bVar3 = bVar3 + 2;
-				}
-				bVar5 = bVar5 + 8;
-			} while(bVar5 < 0x40);
-			(&DAT_3a2e)[param_1] = 0;
-			if(((&DAT_3a02)[param_1] & 4) != 0) {
-				(&DAT_3a2e)[param_1] = 0x80;
-			}
-			(&DAT_3a46)[param_1] = ((&DAT_39fe)[param_1] & 8) << 2;
-			if(((&DAT_39fe)[param_1] & 1) == 0) {
-				bVar4 = CARRY1(bVar3, GUEST_LO(DAT_00f8));
-				(&DAT_3a4a)[param_1] = bVar3 + GUEST_LO(DAT_00f8);
-				(&DAT_3a4e)[param_1] = GUEST_HI(DAT_00f8) + bVar4;
-				(&DAT_3a06)[param_1] = DAT_00f8[bVar3];
-				(&DAT_3a0a)[param_1] = DAT_00f8[(byte)(bVar3 + 1)];
-				return;
-			}
-			(&DAT_39b9)[param_1] = 0;
-			(&DAT_fd25)[(byte)(&DAT_39b5)[param_1]] = (&DAT_fd25)[(byte)(&DAT_39b5)[param_1]] & 0xe7;
-			return;
+	y = (byte)(y + 1);
+LAB_38ce:
+	/* Merge $3A02 with top nibble of $39FE into $3A32 (4x ASL/ROL). */
+	mask = (&DAT_3a02)[param_1];
+	a = (&DAT_39fe)[param_1];
+	for(i = 0; i < 4; i++) {
+		byte c = (byte)(a >> 7);
+		a = (byte)(a << 1);
+		mask = (byte)((mask << 1) | c);
+	}
+	DAT_3a32 = mask;
+
+	xcol = param_1;
+	do {
+		t = DAT_3a32;
+		DAT_3a32 = (byte)(t << 1);
+		if((t & 0x80) != 0) {
+			(&DAT_39be)[xcol] = g_ram[(ushort)(fp + y)];
+			y = (byte)(y + 1);
+			(&DAT_39c2)[xcol] = g_ram[(ushort)(fp + y)];
+			y = (byte)(y + 1);
 		}
-		DAT_00f8 = &g_ram[(ushort)CONCAT11((&DAT_3a2a)[param_1], (&DAT_3a26)[param_1])];
-		DAT_3a34 = 0x80;
-	} while(true);
+		xcol = (byte)(xcol + 8);
+	} while(xcol < 0x40);
+
+	(&DAT_3a2e)[param_1] = 0;
+	if(((&DAT_3a02)[param_1] & 4) != 0)
+		(&DAT_3a2e)[param_1] = 0x80;
+	(&DAT_3a46)[param_1] = (byte)(((&DAT_39fe)[param_1] & 8) << 2);
+
+	if(((&DAT_39fe)[param_1] & 1) != 0) {
+		byte yi = (&DAT_39b5)[param_1];
+		(&DAT_39b9)[param_1] = 0;
+		g_ram[(ushort)(0xfd25 + yi)] =
+			(byte)(g_ram[(ushort)(0xfd25 + yi)] & 0xe7);
+		/* mute RTS @$392C -- Y not consumed for end markers */
+		return;
+	}
+
+	{
+		ushort np = (ushort)(fp + y);
+		(&DAT_3a4a)[param_1] = (byte)np;
+		(&DAT_3a4e)[param_1] = (byte)(np >> 8);
+		(&DAT_3a06)[param_1] = g_ram[(ushort)(fp + y)];
+		(&DAT_3a0a)[param_1] = g_ram[(ushort)(fp + (byte)(y + 1))];
+	}
+	/* success RTS @$3946 -- before caller FUN_3947 */
 }
 
 
@@ -16477,7 +16510,6 @@ int goz_load_dump(const char *path)
 	/* Mid-run dump: gameplay frames, not title/menu attract. */
 	s_attract_phase = GOZ_ATTRACT_OFF;
 	s_attract_timer = 0;
-	GOZ_APROBE_STATE_LOAD(path);
 	return 0;
 }
 

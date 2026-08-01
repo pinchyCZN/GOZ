@@ -1,7 +1,10 @@
 /*
- * goz_music_vm.inc -- music pattern VM from Ghidra level1_memory.c
- * FUN_3b36 / FUN_3bf4 adapted to g_ram. FUN_3b36 call sites fixed vs asm
- * (Ghidra mis-bound A/X/Y on JSR $36E4 / $372F).
+ * goz_music_vm.inc -- music pattern VM (guest $3B36 / $3BF4).
+ * FUN_3b36 call sites fixed vs asm (Ghidra mis-bound A/X/Y on
+ * JSR $36E4 / $372F). FUN_3bf4 note-path 16-bit SBC + $3FF1/$3FF2
+ * update rewritten from asm ($3C96..$3CFF) -- Ghidra borrow was wrong
+ * and left $3FFC=$FF so the $3FF1 restore (aliases stream $4093 when
+ * DAT_40ab=$A2) was skipped.
  * Included from goz.c. Not a separate vcxproj TU.
  */
 #ifndef GOZ_MUSIC_VM_INC
@@ -26,7 +29,6 @@ void goz_music_tick(void)
 	byte pri;
 	byte c;
 
-	GOZ_APROBE_MUSIC3B36();
 	if(DAT_39b4 != 0)
 		return;
 	DAT_39b4 = 1;
@@ -105,7 +107,6 @@ static void FUN_3bf4(byte param_1)
   ushort DAT_00fe;
   char cVar1;
   byte bVar2;
-  byte bVar3;
   undefined1 uVar4;
   byte bVar5;
   byte bVar6;
@@ -151,43 +152,67 @@ static void FUN_3bf4(byte param_1)
 			g_ram[0xfc] = (byte)fc; g_ram[0xfd] = (byte)(fc >> 8);
 			DAT_00fc = fc;
 		}
+        /* X := DAT_40ab (stream idx); Y was (pat<<1)&$1E then (pat>>3)&$0E */
         bVar6 = (&DAT_40ab)[param_1];
         (&DAT_3fd9)[bVar6] = g_ram[(ushort)(DAT_00fa + bVar5)];
         (&DAT_3fda)[bVar6] = g_ram[(ushort)(DAT_00fa + (byte)(bVar5 + 1))];
-        bVar5 = *DAT_00f8 >> 3 & 0xe;
+        bVar5 = (byte)((*DAT_00f8 >> 3) & 0x0e);
         (&DAT_4005)[bVar6] = g_ram[(ushort)(DAT_00fc + bVar5)];
         uVar4 = g_ram[(ushort)(DAT_00fc + (byte)(bVar5 + 1))];
         (&DAT_4006)[bVar6] = uVar4;
+        /* PLX -- voice X restored; STA $3F81 / $3F7D */
         (&DAT_3f81)[param_1] = uVar4;
         (&DAT_3f7d)[param_1] = g_ram[(ushort)(DAT_00fc + bVar5)];
         bVar6 = (&DAT_40ab)[param_1];
-        if (((&DAT_3f87)[param_1] & 1) == 0) {
-          bVar2 = (&DAT_3f65)[param_1];
-          bVar3 = (&DAT_3f7d)[param_1] - bVar2;
-          bVar5 = ~(&DAT_3f7d)[param_1];
-          (&DAT_3ffb)[bVar6] = bVar3;
-          g_ram[(ushort)(bVar6 + 0x3ffc)] =
-               ((&DAT_3f81)[param_1] - (&DAT_3f69)[param_1]) -
-               (((bVar2 & (bVar5 | bVar3) | bVar3 & bVar5) & 0x80) == 0);
-        }
-        else {
+        /*
+         * $3C8F..$3CB4: if bit0 of $3F87 clear, 16-bit SEC SBC
+         *   ($3F81:$3F7D) - ($3F69:$3F65) -> ($3FFC:$3FFB),Y
+         * else copy ($3F69:$3F65) into ($3FFC:$3FFB),Y.
+         */
+        if(((&DAT_3f87)[param_1] & 1) == 0) {
+          ushort cur = (ushort)((&DAT_3f7d)[param_1] |
+          	((ushort)(&DAT_3f81)[param_1] << 8));
+          ushort sub = (ushort)((&DAT_3f65)[param_1] |
+          	((ushort)(&DAT_3f69)[param_1] << 8));
+          ushort diff = (ushort)(cur - sub);
+          (&DAT_3ffb)[bVar6] = (byte)diff;
+          g_ram[(ushort)(bVar6 + 0x3ffc)] = (byte)(diff >> 8);
+        } else {
           (&DAT_3ffb)[bVar6] = (&DAT_3f65)[param_1];
           g_ram[(ushort)(bVar6 + 0x3ffc)] = (&DAT_3f69)[param_1];
         }
-        if ((g_ram[(ushort)(bVar6 + 0x3ffc)] <= (byte)(&DAT_3ff2)[bVar6]) &&
-           (((&DAT_3ff2)[bVar6] != g_ram[(ushort)(bVar6 + 0x3ffc)] ||
-            ((byte)(&DAT_3ffb)[bVar6] <= (byte)(&DAT_3ff1)[bVar6])))) {
-          (&DAT_3f41)[param_1] = 0x80;
-          bVar5 = (&DAT_3ffb)[bVar6] - 1;
-          (&DAT_3ff1)[bVar6] = bVar5;
-          (&DAT_3ff2)[bVar6] =
-               (char)g_ram[(ushort)(bVar6 + 0x3ffc)] - ((bVar5 & ~(&DAT_3ffb)[bVar6] & 0x80) == 0);
-          if (((byte)(&DAT_3ff2)[bVar6] <= (byte)(&DAT_3fe8)[bVar6]) &&
-             (((&DAT_3fe8)[bVar6] != (&DAT_3ff2)[bVar6] ||
-              ((byte)(&DAT_3ff1)[bVar6] <= (byte)(&DAT_3fe7)[bVar6])))) {
-            bVar5 = (&DAT_3ff1)[bVar6] - 1;
-            (&DAT_3fe7)[bVar6] = bVar5;
-            (&DAT_3fe8)[bVar6] = (&DAT_3ff2)[bVar6] - ((bVar5 & ~(&DAT_3ff1)[bVar6] & 0x80) == 0);
+        /*
+         * $3CB7..$3CC7: update if ($3FF2:$3FF1) >= ($3FFC:$3FFB)
+         * (CMP hi; BCC skip; BNE update; CMP lo; BCC skip).
+         */
+        {
+          byte nlo = (&DAT_3ffb)[bVar6];
+          byte nhi = g_ram[(ushort)(bVar6 + 0x3ffc)];
+          byte clo = (&DAT_3ff1)[bVar6];
+          byte chi = (&DAT_3ff2)[bVar6];
+          int ge = (chi > nhi) || (chi == nhi && clo >= nlo);
+          if(ge) {
+            ushort next;
+            /* $3CC9..$3CDC: SEC; ($3FFC:$3FFB)-1 -> ($3FF2:$3FF1) */
+            (&DAT_3f41)[param_1] = 0x80;
+            next = (ushort)((ushort)(nlo | ((ushort)nhi << 8)) - 1);
+            (&DAT_3ff1)[bVar6] = (byte)next;
+            (&DAT_3ff2)[bVar6] = (byte)(next >> 8);
+            /*
+             * $3CDF..$3CFF: if ($3FE8:$3FE7) >= ($3FF2:$3FF1)
+             * then ($3FE8:$3FE7) = ($3FF2:$3FF1)-1.
+             */
+            {
+              byte elo = (&DAT_3fe7)[bVar6];
+              byte ehi = (&DAT_3fe8)[bVar6];
+              byte tlo = (&DAT_3ff1)[bVar6];
+              byte thi = (&DAT_3ff2)[bVar6];
+              if((ehi > thi) || (ehi == thi && elo >= tlo)) {
+                ushort e2 = (ushort)((ushort)(tlo | ((ushort)thi << 8)) - 1);
+                (&DAT_3fe7)[bVar6] = (byte)e2;
+                (&DAT_3fe8)[bVar6] = (byte)(e2 >> 8);
+              }
+            }
           }
         }
         (&DAT_3f8b)[param_1] = 0x80;

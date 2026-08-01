@@ -1318,6 +1318,37 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   goz_pc: SDL 44.1kHz mono S16; GearLynx-style 12-bit LFSR + integrate;
   pull program regs from g_ram each frame (synth owns running counter).
   Music IRQ @$3B36 still not hosted -- SFX-only for now.
+
+2026-07 audio compare probe (Gear + PC):
+  Gear goz_debug.cpp (audio-only) -> B:\goz_audio_log.txt at $1CAD/
+  $36E4/$377E/$382B/$3B36. PC goz_audio_probe.h -> B:\goz_pc_audio_log.txt
+  (GOZ_APROBE_* only; strip via GOZ_AUDIO_PROBE 0). Same snap fields:
+  soft@$39xx + $FD18/$FD19 + $3F34 + FD[ch]. Title-menu dump workflow
+  in game_notes AUDIO COMPARE.
+
+2026-07 audio step 4 -- host music @$3B36:
+  goz_music_tick was briefly a 65C02 runner; replaced by C from
+  level1_memory.c (goz_music_vm.inc): FUN_3b36 (asm-fixed claim/mute)
+  + FUN_3bf4 pattern step. goz_music_arm ($3286) + song load $3A71
+  (menu t$98 / ending t$9D). Present path ticks music (+$377E).
+  Probe: goz_audio_probe.h via GOZ_APROBE_* macros.
+
+2026-07 audio tempo vs ~80ms Gear $0515:
+  Gear wall ~80-86ms/logic pass (~12 Hz) when feel is right (host emu+
+  audio, not a guest 12fps lock). PC default speed 1/5 at 60Hz present.
+  Music decoupled from logic; rate from Mikey timer 6 FD18/FD19
+  (BKUP=$40 CTLA=$9E -> ~240 Hz).
+
+2026-07 host clock split (audio vs video):
+  Main loop wakes at HOST_HZ 240: goz_music_tick + mikey_pull each wake
+  (spaced ~4ms, not burst). VIDEO_DIV=4: logic+Present at 60Hz. SDL
+  callback synth unchanged. Catch-up via wall elapsed after Present.
+
+2026-07 Gear RAM binary dump bus I/O:
+  gui_debug_memory_save_dump: GOZ_DUMP_BUS_IO overlays $FC00-$FFFF via
+  Memory::Read into the 64KB file (Mikey $FD live, not RAM shadow).
+  Disable with GOZ_DUMP_BUS_IO 0.
+
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
   Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.
@@ -2006,3 +2037,63 @@ KEY GLOBALS
   letters offset up-left, BG tiles tiny, chain enemies mismatched.
   Overlay box/ID now uses per-blit min/max of scaled pixel slots
   (incl. transparent), matching paint origin and sticky REUSEPAL sizes.
+
+2026-08 audio one-tick probe:
+  Gear+PC dense enter_377e/leave_377e snaps for fr=1..16 (then sparse).
+  Capture: BP $0D:=1, then BP $0576 once; savestate + bus-IO 64KB dump
+  at that stop. Restart Gear + load state for clean log; PC loads dump.
+  Steps in game_notes AUDIO COMPARE.
+
+2026-08 audio claim VOL floor test-off:
+  leave soft matched fr=1..11; after voice 4077 fr=11, enter fr=12
+  Gear vol=00 arm=80 vs PC vol=2A (floor) arm=00. Disabled audio_voice
+  $2A floor with TEST comment in goz.c -- retest same dump/state.
+
+2026-08 FUN_36e4 asm: no flush on claim:
+  $36e4..$371e: PHP/SEI, claim, FUN_382c/3947, STA $3A52 #$80, PLP/CLC/RTS.
+  No $FDxx. Arm clear @$37e4 inside FUN_377e. Removed claim
+  goz_audio_flush_arm() (TEST comment) -- expect enter fr=12 arm=80.
+
+2026-08 FUN_377e asm: single flush then arm then soft:
+  $3780 soft->$FD; $37ce arm+$3A52 clear; $37ed slide/FUN_3947; RTS
+  $382B. No 2nd flush; FUN_3947 soft-only. Dropped trailing
+  goz_audio_flush_arm() in goz_audio_tick (TEST).
+
+2026-08 GearLynx audio vs goz_pc synth:
+  LFSR/integrate already matched mikey_inline AdvanceLFSR. Soft driver
+  OK. Robot timbre: PC had no host LPF; Gear Audio::EndFrame one-pole
+  ~1000 Hz. Added mono LPF + *40 gain (GOZ_AUDIO_LPF_HZ). Skipped
+  link timers / stereo / CPU-cycle Mikey (good-enough). LPF did not
+  fix robot ears -- back to guest driver asm.
+
+2026-08 audio layer status (verify top-down; Gear log = oracle):
+  Layer                              Status
+  ---------------------------------  ------------------------------------
+  Dump / bus I/O capture             OK when $0320/$FDA0 nonzero; blank
+                                     menu = zero palette in dump, not SFX
+  Song arm / tick schedule           OK early (same fr, voice@11)
+  audio_voice $36E4 claim            OK (asm: no flush, no VOL floor)
+  goz_audio_tick $377E flush/arm     OK vs asm $3780/$37ce. Guest writes
+                                     per ch (Y=$39B5): +0 VOL $39DA, +1 FB
+                                     $3A3E, +3 L8 $39C6 (cond), +4 BAK
+                                     $3A3A, +5 CTL RMW $3A36, +7 AT hi
+                                     RMW $3A42 (cond). Never +2 COUNT.
+                                     Arm: +6 <- +4 BAK, +5 |= $18. BP
+                                     read of $FD = A/B RMW only (no type C).
+  $377E steady soft leave fr=1..15   OK (match)
+  FUN_3b36 goz_music_tick shell      OK vs asm (was Ghidra-wrong claim/
+                                     mute; hand-fixed in goz_music_vm.inc)
+  FUN_3bf4 pattern VM                UNVERIFIED (still decomp-shaped)
+  $377E reload FUN_382c vs slide     FIXED -- FUN_3bf4 SBC rewrite: PC now
+                                     3ffc=00, [w4093] 06->05 where=3ff1,
+                                     fr=14/16 [382c_out] match Gear. Soft
+                                     vols match across long overlapping
+                                     snaps; remaining ear gap = Mikey \$FD
+                                     (differs from fr=1) / host synth.
+  FUN_3947 bak/fb/ctl derive         pending (after 382c path)
+  Soft vol $39DA writers             note: STA via $39c2,X when X=$18
+                                     (pair hi); slide stops X<$1C so vol
+                                     pair only from FUN_382c bit writes
+  Host Mikey/SDL synth               MILESTONE -- WriteAudio-shaped pull
+                                     (no per-IRQ LFSR reset). PC audio file
+                                     probe + claim/reject stderr stripped.
