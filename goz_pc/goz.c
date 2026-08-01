@@ -1430,11 +1430,23 @@ void suzy_wait_blit(void)
 
 	/* Guest $05FA..$0610 -- push working palette bank to Mikey. */
 	if(DAT_009c != 0) {
+		byte eye_g = g_ram[0xfda7];
+		byte eye_br = g_ram[0xfdb7];
+
 		y = 0x1f;
 		do {
 			g_ram[(ushort)(0xfda0 + y)] = g_ram[(ushort)(0x320 + y)];
 			y--;
 		} while((char)y >= 0);
+		/*
+		 * Brain fade ($20): digi idle STA $FDB7 after 0b7f; Suzy paints
+		 * then this push would wipe pen 7. Keep post-object eyes for
+		 * host Present (soft Suzy reads $FDA7/$FDB7 when $20).
+		 */
+		if(DAT_0020 != 0) {
+			g_ram[0xfda7] = eye_g;
+			g_ram[0xfdb7] = eye_br;
+		}
 		DAT_009c = 0;
 		g_ram[0x9c] = 0;
 	}
@@ -2476,10 +2488,14 @@ static void goz_host_attract_tick(void)
 			s_attract_phase = GOZ_ATTRACT_DOCK_SETUP;
 			break;
 		}
+		/*
+		 * Guest digi blocks inside one FUN_0f9d -- brain wait (cVar3~$96)
+		 * does not advance during the laugh. Freeze host timer the same
+		 * way or post-digi idle (bubbles) collapses to ~0.
+		 */
+		if(goz_pcm_playing())
+			break;
 		if(s_attract_timer == 0) {
-			/* Guest digi blocks AI; wait for oneshot before fade. */
-			if(goz_pcm_playing())
-				break;
 			DAT_0007 = 0;
 			DAT_0020 = 1;
 			g_ram[0x07] = 0;
@@ -2493,9 +2509,9 @@ static void goz_host_attract_tick(void)
 
 	case GOZ_ATTRACT_BRAIN_FADE:
 		/*
-		 * Lerp only -- skip update_objects. Digi idle was poking $0320
-		 * every frame and fighting FUN_0b7f (fade soft-lock). Button
-		 * still skips to dock like portal/brain.
+		 * Guest FUN_0954 nests FUN_0f9d (0b7f + objects + blit). Digi idle
+		 * STA $FDB7 after lerp so eyes stay lit; it does not poke $032x
+		 * (host mirrors $032x only when $20==0 -- avoids fade soft-lock).
 		 */
 		if(DAT_fcb0 != 0) {
 			DAT_0020 = 0;
@@ -2504,6 +2520,10 @@ static void goz_host_attract_tick(void)
 			break;
 		}
 		FUN_0b7f();
+		DAT_0008 = (byte)(DAT_0008 + 1);
+		g_ram[0x08] = DAT_0008;
+		update_objects();
+		FUN_12cb();
 		suzy_wait_blit();
 		poll_input();
 		if(DAT_009b == 0) {

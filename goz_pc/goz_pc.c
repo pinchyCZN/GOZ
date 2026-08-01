@@ -921,6 +921,8 @@ static int suzy_bits_get(SuzyBits *b, int n)
  * Prefer $0320 when any nibble is live. If the working bank is all zero
  * (dock fade template @$099F), return true black -- do not fall back to a
  * stale $FDA0 dock palette (that left a dark-blue clear behind black sprites).
+ * Exception: during fade ($20) digi idle keeps pen 7 lit via $FDA7/$FDB7
+ * (guest paint sees that after STA $FDB7; $032x still lerps to black).
  */
 static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 {
@@ -929,6 +931,16 @@ static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 	int any = 0;
 
 	pen &= 0x0f;
+	if(g_ram[0x20] != 0 && pen == 7) {
+		gv = (byte)(g_ram[0xfda7] & 0x0f);
+		br = g_ram[0xfdb7];
+		rv = (byte)(br & 0x0f);
+		bv = (byte)((br >> 4) & 0x0f);
+		*r = (Uint8)(rv * 255 / 15);
+		*g = (Uint8)(gv * 255 / 15);
+		*b = (Uint8)(bv * 255 / 15);
+		return;
+	}
 	for(i = 0; i < 32; i++) {
 		if(g_ram[(ushort)(0x320 + i)] != 0) {
 			any = 1;
