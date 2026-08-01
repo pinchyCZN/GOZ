@@ -84,6 +84,11 @@ void goz_pcm_play(const signed char *src, int nsamp, int rate_hz, int gain);
 void goz_pcm_stop(void);
 int goz_pcm_playing(void);
 int goz_pcm_pos(void);
+/*
+ * Digi wrote $FDA7/$FDB7 this object pass. Soft Suzy / blit may keep pen 7
+ * lit (brain eyes). Cleared at update_objects entry -- not all $20 fades.
+ */
+byte g_digi_eye_lit;
 
 /*
  * GoObj - object/sprite record (Phase 2; X/Y frozen from Gearlynx XY probe).
@@ -657,7 +662,10 @@ static int s_dock_stage_override = -1;
 #define GOZ_ATTRACT_BRAIN_FADE  8 /* guest FUN_0954 after brain (timer end) */
 #define GOZ_ATTRACT_DOCK_SETUP  9 /* LAB_0cde..elev arm */
 #define GOZ_ATTRACT_DOCK_ELEV   10 /* wait $17 then pilot arm */
-#define GOZ_ATTRACT_DOCK_PILOT  11 /* wait $1A then epilogue -> field */
+#define GOZ_ATTRACT_DOCK_PILOT  11 /* wait $1A */
+#define GOZ_ATTRACT_DOCK_BOARD  12 /* guest FUN_0f92 (5 frames) then board */
+#define GOZ_ATTRACT_DOCK_FLY    13 /* $1C auto-fly; wait $85 */
+#define GOZ_ATTRACT_DOCK_FADE   14 /* SFX $0B + fade via goz_dock_exit */
 static byte s_attract_phase = GOZ_ATTRACT_OFF;
 static byte s_attract_timer = 0;
 static byte s_attract_saved_2f = 4;
@@ -1439,11 +1447,10 @@ void suzy_wait_blit(void)
 			y--;
 		} while((char)y >= 0);
 		/*
-		 * Brain fade ($20): digi idle STA $FDB7 after 0b7f; Suzy paints
-		 * then this push would wipe pen 7. Keep post-object eyes for
-		 * host Present (soft Suzy reads $FDA7/$FDB7 when $20).
+		 * Digi STA $FDB7 after 0b7f; push would wipe pen 7. Restore only
+		 * when digi wrote eyes this pass (not dock / other $20 fades).
 		 */
-		if(DAT_0020 != 0) {
+		if(g_digi_eye_lit) {
 			g_ram[0xfda7] = eye_g;
 			g_ram[0xfdb7] = eye_br;
 		}
@@ -2175,9 +2182,9 @@ static void goz_host_attract_enter_title(void)
 }
 
 /*
- * LAB_0cde dock join -- split across attract phases so elev/pilot animate.
- * SETUP arms elev $17; ELEV waits; then pilot arm + PILOT wait; epilogue
- * loads field $87. Button skip from portal/brain lands here (not field).
+ * LAB_0cde dock join -- split across attract phases so elev/pilot/fly-out
+ * animate. SETUP elev $17; ELEV; pilot $1A; BOARD (FUN_0f92); FLY wait $85;
+ * FADE via goz_dock_exit (SFX $0B + black). Skip from portal/brain here.
  */
 static void goz_host_0c4b_dock_setup(byte saved_2f, byte ab_is_b)
 {
@@ -2209,6 +2216,8 @@ static void goz_host_0c4b_dock_setup(byte saved_2f, byte ab_is_b)
 
 static void goz_host_0c4b_dock_arm_pilot(void)
 {
+	/* Elev done -- kill SFX $09 voice (guest t$46 FUN_371f($F7)). */
+	FUN_371f((char)0xf7);
 	FUN_2ff4();
 	FUN_23ba(0x48);
 	g_ram[(ushort)(GUEST_ADDR(_DAT_00f6) + 7)] = 0x27;
@@ -2220,7 +2229,12 @@ static void goz_host_0c4b_dock_arm_pilot(void)
 	g_ram[0x19] = 1;
 }
 
-static void goz_host_0c4b_dock_epilogue_to_field(void)
+/*
+ * Guest after pilot wait: board ship / INC $1C / tube clamps, then
+ * FUN_0f9d until $85 (fly-out). Do NOT force $85 -- that skipped the
+ * bay exit (old goz_host_finish_dock_exit_wait soft-lock workaround).
+ */
+static void goz_host_0c4b_dock_arm_flyout(void)
 {
 	if(DAT_0063 == 0) {
 		DAT_009a = 0;
@@ -2251,23 +2265,15 @@ static void goz_host_0c4b_dock_epilogue_to_field(void)
 	g_ram[(ushort)(GUEST_ADDR(_DAT_003f) + 0x1f)] = 0;
 	DAT_001b = 0;
 	DAT_0085 = 0;
+	DAT_009a = 0;
 	g_ram[0x1b] = 0;
 	g_ram[0x85] = 0;
-	goz_host_finish_dock_exit_wait();
-	FUN_1cad(0xb);
-	DAT_0013 = 1;
-	g_ram[0x13] = 1;
-	DAT_002f = DAT_0087;
-	DAT_0084 = (char)DAT_0087;
-	DAT_001b = 0;
-	DAT_0062 = 0;
-	g_ram[0x2f] = DAT_002f;
-	g_ram[0x84] = (byte)DAT_0084;
-	g_ram[0x1b] = 0;
-	g_ram[0x62] = 0;
-	load_stage();
-	s_attract_phase = GOZ_ATTRACT_OFF;
-	s_attract_timer = 0;
+	g_ram[0x9a] = 0;
+	/* Keep dock mode so goz_dock_exit_to_stage sees X>=$8C. */
+	DAT_0062 = 1;
+	g_ram[0x62] = 1;
+	s_dock_exit_fade = 0;
+	s_dock_exit_settle = 0;
 }
 
 /* One FUN_1064-style step; returns 1 if back to menu. */
@@ -2551,8 +2557,38 @@ static void goz_host_attract_tick(void)
 
 	case GOZ_ATTRACT_DOCK_PILOT:
 		FUN_0f9d();
-		if(DAT_001a == 0)
-			goz_host_0c4b_dock_epilogue_to_field();
+		if(DAT_001a == 0) {
+			/* Guest FUN_0f92: five FUN_0f9d then board / INC $1C. */
+			s_attract_timer = 5;
+			s_attract_phase = GOZ_ATTRACT_DOCK_BOARD;
+		}
+		break;
+
+	case GOZ_ATTRACT_DOCK_BOARD:
+		FUN_0f9d();
+		if(s_attract_timer != 0) {
+			s_attract_timer = (byte)(s_attract_timer - 1);
+			break;
+		}
+		goz_host_0c4b_dock_arm_flyout();
+		s_attract_phase = GOZ_ATTRACT_DOCK_FLY;
+		break;
+
+	case GOZ_ATTRACT_DOCK_FLY:
+		/* Auto-fly via $1C; goz_dock_exit arms SFX $0B + fade on $85. */
+		FUN_0f9d();
+		goz_dock_exit_to_stage();
+		if(s_dock_exit_fade != 0)
+			s_attract_phase = GOZ_ATTRACT_DOCK_FADE;
+		break;
+
+	case GOZ_ATTRACT_DOCK_FADE:
+		FUN_0f9d();
+		goz_dock_exit_to_stage();
+		if(s_dock_exit_fade == 0) {
+			s_attract_phase = GOZ_ATTRACT_OFF;
+			s_attract_timer = 0;
+		}
 		break;
 
 	default:
@@ -3860,6 +3896,7 @@ void update_objects(void)
 	char in_C;
 	int walk;
 
+	g_digi_eye_lit = 0;
 	DAT_00bd = 0;
 	DAT_0061 = 0;
 	FUN_2ff4();
@@ -10117,17 +10154,24 @@ static void digi_bake_pcm(void)
 	}
 }
 
-static void digi_eyes_from_samp(byte samp)
+/*
+ * Guest digi: STA $FDB7 (hardware pen 7). Host: flag Soft Suzy; mirror
+ * $032x only when not fading ($20==0) so FUN_0b7f can finish.
+ */
+static void digi_eyes_hw(byte g, byte br)
 {
-	byte g = (byte)(samp >> 3);
-	byte br = (byte)(samp >> 4);
-
 	g_ram[0xfda7] = g;
 	g_ram[0xfdb7] = br;
+	g_digi_eye_lit = 1;
 	if(DAT_0020 == 0) {
 		g_ram[0x327] = g;
 		g_ram[0x337] = br;
 	}
+}
+
+static void digi_eyes_from_samp(byte samp)
+{
+	digi_eyes_hw((byte)(samp >> 3), (byte)(samp >> 4));
 }
 
 /*
@@ -10175,17 +10219,9 @@ void ai_digi_8d90(void)
 			_DAT_00f6[0x25] = 0xfa;
 			(void)FUN_1cad(4);
 		}
-		/*
-		 * Guest: STA $FDB7 = RNG (BR packed). Mirror to $0320 only when
-		 * not fading ($20==0) -- otherwise idle fights FUN_0b7f black lerp.
-		 */
+		/* Guest: STA $FDB7 = RNG (BR packed); G=0. */
 		br = FUN_1fa0();
-		g_ram[0xfdb7] = br;
-		g_ram[0xfda7] = 0;
-		if(DAT_0020 == 0) {
-			g_ram[0x337] = br;
-			g_ram[0x327] = 0;
-		}
+		digi_eyes_hw(0, br);
 		return;
 	}
 	cnt = (byte)(cnt - 1);
@@ -10619,6 +10655,9 @@ void ai_elevator_8100(void)
 		DAT_0017 = (char)(DAT_0017 - 1);
 		g_ram[0x17] = (byte)DAT_0017;
 		obj[9] = (byte)(obj[9] + (byte)DAT_0016);
+		/* Guest only cleared on 2nd DEC; odd $17 left SFX $09 stuck. */
+		if(DAT_0017 == 0)
+			FUN_371f((char)0xf7);
 	}
 	if(DAT_0017 != 0) {
 		DAT_0017 = (char)(DAT_0017 - 1);

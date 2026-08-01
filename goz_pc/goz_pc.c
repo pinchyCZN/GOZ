@@ -41,6 +41,8 @@ extern byte DAT_003f;
 extern byte DAT_0040;
 extern ushort DAT_0052;
 extern byte DAT_006b;
+/* Digi wrote $FDA7/$FDB7 this object pass (brain eyes; not all fades). */
+extern byte g_digi_eye_lit;
 int goz_load_dump(const char *path);
 int goz_load_rom(const char *path);
 int goz_cold_boot(void);
@@ -741,10 +743,10 @@ static void apply_sdl_joystick(void)
 		joy |= JOY_RIGHT;
 	if(ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D])
 		joy |= JOY_LEFT;
-	/* Lynx A/B: Z/X or J/K or Ctrl/Alt */
-	if(ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_J] || ks[SDL_SCANCODE_LCTRL])
+	/* Lynx A/B: Z/X (or J/K). Not Ctrl/Alt -- breaks Ctrl-R reload. */
+	if(ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_J])
 		joy |= JOY_A;
-	if(ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_K] || ks[SDL_SCANCODE_LALT])
+	if(ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_K])
 		joy |= JOY_B;
 	/* Option (OPT1): menu -> password (FUN_1064). */
 	if(ks[SDL_SCANCODE_TAB] || ks[SDL_SCANCODE_V])
@@ -921,8 +923,8 @@ static int suzy_bits_get(SuzyBits *b, int n)
  * Prefer $0320 when any nibble is live. If the working bank is all zero
  * (dock fade template @$099F), return true black -- do not fall back to a
  * stale $FDA0 dock palette (that left a dark-blue clear behind black sprites).
- * Exception: during fade ($20) digi idle keeps pen 7 lit via $FDA7/$FDB7
- * (guest paint sees that after STA $FDB7; $032x still lerps to black).
+ * Digi eyes: g_digi_eye_lit -> pen 7 from $FDA7/$FDB7 (guest STA $FDB7);
+ * scoped so dock exit fade still blacks the ship window.
  */
 static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 {
@@ -931,7 +933,7 @@ static void suzy_pen_rgb(byte pen, Uint8 *r, Uint8 *g, Uint8 *b)
 	int any = 0;
 
 	pen &= 0x0f;
-	if(g_ram[0x20] != 0 && pen == 7) {
+	if(g_digi_eye_lit && pen == 7) {
 		gv = (byte)(g_ram[0xfda7] & 0x0f);
 		br = g_ram[0xfdb7];
 		rv = (byte)(br & 0x0f);
