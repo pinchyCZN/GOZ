@@ -102,67 +102,25 @@ static int goz_scb_is_score(ushort b)
 #define LYNX_H 102
 #define WIN_SCALE 5
 /*
- * Present / wall clock target (Hz). Gear wall time between $0515 hits is
- * ~80ms (~12.5 Hz) when play feels right -- mostly emu+audio host cost,
- * not a guest "lock to 12 FPS". PC approximates that with speed 1/N below
- * while keeping presents at TARGET_HZ for smooth blit + music IRQs.
+ * Single-thread host clock: wake at HOST_HZ (~Mikey timer 6 / music IRQ),
+ * run audio every wake, video/logic every VIDEO_DIV wakes (~TARGET_HZ).
+ * Gear $0515 wall ~80ms is logic feel (speed 1/N), not the audio clock.
  */
 #define TARGET_HZ 60
+#define HOST_HZ   240
+#define VIDEO_DIV (HOST_HZ / TARGET_HZ) /* 4: audio 4ms, video 16ms */
 /*
- * Music IRQ @$3B36 is Mikey timer 6 ($FD18/$FD19), not VBL.
- * GOZ init: CTLA=$9E (64us + reload + IRQ), song arm BKUP=$40 ->
- * period (BKUP+1)*64us ~= 240 Hz. One $3B36 per 60Hz present is ~4x slow.
- * 0 = derive ticks from current FD18/FD19 each present (recommended).
- * N>0 = force N music IRQs per present (manual override).
+ * Music IRQ @$3B36 follows Mikey timer 6 ($FD18/$FD19).
+ * 0 = ticks from FD18/FD19 vs wall time (recommended).
+ * N>0 = force N music IRQs per host wake (debug override).
  */
-#ifndef GOZ_MUSIC_TICKS_PER_PRESENT
-#define GOZ_MUSIC_TICKS_PER_PRESENT 0
+#ifndef GOZ_MUSIC_TICKS_PER_WAKE
+#define GOZ_MUSIC_TICKS_PER_WAKE 0
 #endif
 
 /* Wall-us remainder for FD18/FD19-derived music IRQs. */
 static unsigned s_music_us_accum = 0;
-
-/*
- * Run guest music IRQs for one present. Matches Mikey timer 6 rate:
- * period_us = (FD18+1) * {1,2,4,8,16,32,64}[FD19&7] (link=7 unsupported).
- */
-static void goz_music_present_ticks(void)
-{
-	int n;
-	int i;
-
-#if GOZ_MUSIC_TICKS_PER_PRESENT > 0
-	n = GOZ_MUSIC_TICKS_PER_PRESENT;
-#else
-	{
-		byte bak = g_ram[0xfd18];
-		byte ctl = g_ram[0xfd19];
-		unsigned psel = (unsigned)(ctl & 7);
-		static const unsigned us_tab[8] = {
-			1u, 2u, 4u, 8u, 16u, 32u, 64u, 0u
-		};
-		unsigned us = us_tab[psel];
-		unsigned period_us;
-		unsigned present_us;
-
-		/* Fallback ~240 Hz if timer not armed yet (4 @ 60Hz present). */
-		if(us == 0 || bak == 0 || (ctl & 0x10) == 0) {
-			n = 4;
-		} else {
-			period_us = (unsigned)(bak + 1u) * us;
-			present_us = 1000000u / (unsigned)TARGET_HZ;
-			s_music_us_accum += present_us;
-			n = 0;
-			while(s_music_us_accum >= period_us && n < 32) {
-				s_music_us_accum -= period_us;
-				n++;
-			}
-		}
-	}
-#endif
-	for(i = 0; i < n; i++)
-		goz_music_tick();
-}
+static Uint64 s_music_last_counter = 0;
 
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
@@ -170,6 +128,60 @@ static unsigned g_frame = 0;
 static int g_vsync = 0;
 static Uint64 g_perf_freq = 0;
 static Uint64 g_frame_start = 0;
+
+/* Forward: pull $FDxx into synth (defined with Mikey block). */
+static void goz_audio_frame_sync(void);
+
+/* Mikey timer 6 period in microseconds; fallback ~240 Hz (4167us). */
+static unsigned goz_mikey_timer6_period_us(void)
+{
+	byte bak = g_ram[0xfd18];
+	byte ctl = g_ram[0xfd19];
+	unsigned psel = (unsigned)(ctl & 7);
+	static const unsigned us_tab[8] = {
+		1u, 2u, 4u, 8u, 16u, 32u, 64u, 0u
+	};
+	unsigned us = us_tab[psel];
+
+	if(us == 0 || bak == 0 || (ctl & 0x10) == 0)
+		return 1000000u / (unsigned)HOST_HZ;
+	return (unsigned)(bak + 1u) * us;
+}
+
+/*
+ * Space guest music IRQs in wall time (not burst at present).
+ * elapsed_us = time since last call; catch-up capped after Present stalls.
+ * Pull synth regs after each IRQ so $FDxx updates are not 16ms-stepped.
+ */
+static void goz_music_host_step(unsigned elapsed_us)
+{
+	int n;
+	int i;
+
+	if(elapsed_us == 0)
+		return;
+	if(elapsed_us > 50000u)
+		elapsed_us = 50000u;
+
+#if GOZ_MUSIC_TICKS_PER_WAKE > 0
+	n = GOZ_MUSIC_TICKS_PER_WAKE;
+#else
+	{
+		unsigned period_us = goz_mikey_timer6_period_us();
+
+		s_music_us_accum += elapsed_us;
+		n = 0;
+		while(s_music_us_accum >= period_us && n < 16) {
+			s_music_us_accum -= period_us;
+			n++;
+		}
+	}
+#endif
+	for(i = 0; i < n; i++) {
+		goz_music_tick();
+		goz_audio_frame_sync();
+	}
+}
 
 /* ---- Mikey soft synth (GearLynx-style LFSR) + SDL output ---- */
 #define GOZ_AUDIO_RATE 44100
@@ -202,6 +214,8 @@ static SDL_mutex *g_audio_mu = NULL;
  * without stopping the Mikey synth / voice tick. */
 int g_audio_volume = 3;
 int g_audio_mute = 0;
+/* Space pause: freeze logic/music IRQ; callback outputs silence (not M). */
+static int g_host_paused = 0;
 
 static int parity16(unsigned x)
 {
@@ -345,7 +359,7 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 				mix += (int)local[ch].output;
 		}
 		mix *= 48;
-		vol = g_audio_mute ? 0 : g_audio_volume;
+		vol = (g_audio_mute || g_host_paused) ? 0 : g_audio_volume;
 		if(vol < 0)
 			vol = 0;
 		if(vol > 10)
@@ -499,9 +513,9 @@ static void frame_pace_begin(void)
 	g_frame_start = SDL_GetPerformanceCounter();
 }
 
-/* Sleep/spin so one host tick ~= 1/TARGET_HZ. Vsync Present already
- * blocks about one refresh; limiter only fills remaining time (or the
- * full period if vsync is off).
+/* Sleep/spin so one host wake ~= 1/HOST_HZ (~4ms). Video Present (every
+ * VIDEO_DIV wakes) may block ~16ms under vsync; music catch-up uses
+ * measured elapsed on the next wake(s).
  */
 static void frame_pace_end(void)
 {
@@ -510,7 +524,7 @@ static void frame_pace_end(void)
 
 	if(g_perf_freq == 0)
 		g_perf_freq = SDL_GetPerformanceFrequency();
-	period = g_perf_freq / TARGET_HZ;
+	period = g_perf_freq / HOST_HZ;
 	deadline = g_frame_start + period;
 	now = SDL_GetPerformanceCounter();
 	if(now >= deadline) {
@@ -577,8 +591,8 @@ int window_init(void)
 	}
 	SDL_RenderSetLogicalSize(g_renderer, LYNX_W, LYNX_H);
 	g_perf_freq = SDL_GetPerformanceFrequency();
-	fprintf(stderr, "video: target %d Hz, vsync=%s\n",
-		TARGET_HZ, g_vsync ? "on" : "off");
+	fprintf(stderr, "video: %d Hz present, host %d Hz (audio), vsync=%s\n",
+		TARGET_HZ, HOST_HZ, g_vsync ? "on" : "off");
 	(void)goz_audio_init();
 
 	SDL_SetWindowPosition(g_window, 1920/2+40, 200);
@@ -1185,9 +1199,8 @@ static void draw_live_object_rects(void)
 void main_loop(void)
 {
 	int running = 1;
-	int paused = 0;
 	/*
-	 * Engine speed as num/den vs display presents.
+	 * Engine speed as num/den vs display presents (video wakes).
 	 * Default 1/5 ~= 12 Hz logic at 60 Hz present -- matches ~80ms Gear
 	 * $0515 wall spacing when play looks right ( [/] still adjusts).
 	 * Slow: 1/2..1/10. Fast: 2/1..7/1.
@@ -1195,9 +1208,17 @@ void main_loop(void)
 	int speed_num = 1;
 	int speed_den = 5;
 	int skip_left = 0;
+	int video_phase = 0;
 	SDL_Event ev;
 
+	if(g_perf_freq == 0)
+		g_perf_freq = SDL_GetPerformanceFrequency();
+	s_music_last_counter = SDL_GetPerformanceCounter();
+
 	while(running) {
+		Uint64 now;
+		unsigned elapsed_us;
+
 		reclaim_keyboard_focus();
 
 		while(SDL_PollEvent(&ev)) {
@@ -1207,10 +1228,11 @@ void main_loop(void)
 				if(ev.key.keysym.sym == SDLK_ESCAPE)
 					running = 0;
 				else if(ev.key.keysym.sym == SDLK_SPACE) {
-					paused = !paused;
-					fprintf(stderr, "goz: %s\n", paused ? "paused" : "resumed");
+					g_host_paused = !g_host_paused;
+					fprintf(stderr, "goz: %s\n",
+						g_host_paused ? "paused" : "resumed");
 				} else if(ev.key.keysym.sym == SDLK_LEFTBRACKET) {
-					/* Slower: 7/1 → … → 1/1 → 1/2 → … → 1/10 */
+					/* Slower: 7/1 -> ... -> 1/1 -> 1/2 -> ... -> 1/10 */
 					if(speed_num > 1)
 						speed_num--;
 					else if(speed_den < 10)
@@ -1219,7 +1241,7 @@ void main_loop(void)
 					fprintf(stderr, "goz: speed %d/%d\n",
 						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_RIGHTBRACKET) {
-					/* Faster: 1/10 → … → 1/1 → 2/1 → … → 7/1 */
+					/* Faster: 1/10 -> ... -> 1/1 -> 2/1 -> ... -> 7/1 */
 					if(speed_den > 1)
 						speed_den--;
 					else if(speed_num < 7)
@@ -1308,42 +1330,60 @@ void main_loop(void)
 
 		frame_pace_begin();
 
-		/* Pause: freeze engine; keep last frame's sprites on screen.
-		 * Logic: speed_num ticks per active present; skip den-1 presents.
-		 * Music: every present (wall), independent of logic throttle. */
-		if(!paused) {
-			if(skip_left > 0) {
-				skip_left--;
-			} else {
-				int t;
+		/* Wall time since last music step (catch-up after Present/vsync). */
+		now = SDL_GetPerformanceCounter();
+		if(s_music_last_counter == 0 || now <= s_music_last_counter)
+			elapsed_us = 1000000u / (unsigned)HOST_HZ;
+		else
+			elapsed_us = (unsigned)(((now - s_music_last_counter) *
+				1000000ull) / g_perf_freq);
+		s_music_last_counter = now;
 
-				for(t = 0; t < speed_num; t++) {
-					goz_sync_from_ram();
-					apply_sdl_joystick();
-					goz_host_frame();
-					goz_sync_to_ram();
+		/*
+		 * Host wake @ HOST_HZ: music IRQ spaced in wall time.
+		 * Every VIDEO_DIV wakes (~TARGET_HZ): logic + Present.
+		 * Pause freezes logic+music; keep last sprites on screen.
+		 */
+		if(!g_host_paused)
+			goz_music_host_step(elapsed_us);
+
+		video_phase++;
+		if(video_phase >= VIDEO_DIV) {
+			video_phase = 0;
+
+			if(!g_host_paused) {
+				if(skip_left > 0) {
+					skip_left--;
+				} else {
+					int t;
+
+					for(t = 0; t < speed_num; t++) {
+						goz_sync_from_ram();
+						apply_sdl_joystick();
+						goz_host_frame();
+						goz_sync_to_ram();
+					}
+					skip_left = speed_den - 1;
 				}
-				skip_left = speed_den - 1;
 			}
-			goz_music_present_ticks();
-			goz_audio_frame_sync();
+
+			if(g_renderer) {
+				/* Clear with pen0 from $0320 so dock fade reaches true black.
+				 * Hardcoded (12,12,28) left a dark-blue field behind black SCBs. */
+				{
+					Uint8 cr, cg, cb;
+					suzy_pen_rgb(0, &cr, &cg, &cb);
+					SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
+				}
+				SDL_RenderClear(g_renderer);
+				/* Painters order from pool head (includes player mid-list). */
+				draw_live_object_rects();
+				SDL_RenderPresent(g_renderer);
+			}
+
+			g_frame++;
 		}
 
-		if(g_renderer) {
-			/* Clear with pen0 from $0320 so dock fade reaches true black.
-			 * Hardcoded (12,12,28) left a dark-blue field behind black SCBs. */
-			{
-				Uint8 cr, cg, cb;
-				suzy_pen_rgb(0, &cr, &cg, &cb);
-				SDL_SetRenderDrawColor(g_renderer, cr, cg, cb, 255);
-			}
-			SDL_RenderClear(g_renderer);
-			/* Painters order from pool head (includes player mid-list). */
-			draw_live_object_rects();
-			SDL_RenderPresent(g_renderer);
-		}
-
-		g_frame++;
 		frame_pace_end();
 	}
 
@@ -1380,7 +1420,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_level06.bin"; cold = 0;
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
-	dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||
