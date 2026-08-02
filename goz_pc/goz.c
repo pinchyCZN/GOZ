@@ -956,6 +956,14 @@ static int goz_stage_slot_set(byte idx)
 	return !(g_ram[p] == 0xbb && g_ram[(ushort)(p + 1)] == 0xbb);
 }
 
+/* Dock +/- browse: normal playable rows, plus TRYX secret idx 55 (BBBB). */
+static int goz_dock_stage_ok(byte idx)
+{
+	if(idx == 55)
+		return 1;
+	return goz_stage_slot_set(idx);
+}
+
 static byte goz_next_playable_stage(byte cur)
 {
 	byte i;
@@ -967,7 +975,7 @@ static byte goz_next_playable_stage(byte cur)
 	return cur;
 }
 
-/* Wrap through playable slots in 4..58 (dock debug browse). */
+/* Wrap through dock-selectable slots in 4..58 (includes secret 55). */
 static byte goz_playable_stage_step(byte cur, int dir)
 {
 	byte i = cur;
@@ -980,7 +988,7 @@ static byte goz_playable_stage_step(byte cur, int dir)
 			i = (i >= 58) ? 4 : (byte)(i + 1);
 		else
 			i = (i <= 4) ? 58 : (byte)(i - 1);
-		if(goz_stage_slot_set(i))
+		if(goz_dock_stage_ok(i))
 			return i;
 	}
 	return cur;
@@ -12165,7 +12173,7 @@ int goz_dock_set_stage(byte idx)
 		return 0;
 	if(idx < 4 || idx > 58)
 		return 0;
-	if(!goz_stage_slot_set(idx))
+	if(!goz_dock_stage_ok(idx))
 		return 0;
 
 	DAT_0087 = idx;
@@ -12187,7 +12195,7 @@ int goz_dock_set_stage(byte idx)
 	p = (ushort)(0x0fc6 + ((ushort)idx << 1));
 	b0 = g_ram[p];
 	b1 = g_ram[(ushort)(p + 1)];
-	/* Screen order = hi0 lo0 hi1 lo1 (manual CODE). */
+	/* Screen order = hi0 lo0 hi1 lo1 (manual CODE). $0B nibble -> '?'. */
 	name[0] = ((b0 >> 4) <= 10) ? alpha[b0 >> 4] : '?';
 	name[1] = ((b0 & 0x0f) <= 10) ? alpha[b0 & 0x0f] : '?';
 	name[2] = ((b1 >> 4) <= 10) ? alpha[b1 >> 4] : '?';
@@ -12210,10 +12218,10 @@ int goz_dock_stage_step(int dir)
 	if(DAT_0062 == 0)
 		return -1;
 	cur = DAT_0087;
-	if(goz_stage_slot_set(cur) && cur >= 4 && cur <= 58)
+	if(goz_dock_stage_ok(cur) && cur >= 4 && cur <= 58)
 		next = goz_playable_stage_step(cur, dir);
 	else
-		/* No valid pending: land on first playable toward dir from edge. */
+		/* No valid pending: land on first selectable toward dir from edge. */
 		next = goz_playable_stage_step(dir > 0 ? (byte)3 : (byte)5, dir);
 	if(!goz_dock_set_stage(next))
 		return -1;
