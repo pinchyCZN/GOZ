@@ -73,6 +73,7 @@ const char *g_boot_dump = NULL;
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
  *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
  *   OPT2=$04  OPT1=$08 (Option -> password)
+ * Suzy SWITCHES ($FCB1): PAUSE=$01
  */
 #define JOY_UP    0x80
 #define JOY_DOWN  0x40
@@ -82,6 +83,7 @@ const char *g_boot_dump = NULL;
 #define JOY_B     0x02
 #define JOY_OPT2  0x04
 #define JOY_OPT1  0x08
+#define SW_PAUSE  0x01
 
 /* Match goz.c pool: $4450 stride $27, wrap/end $62C8 (200 slots). */
 #define GOZ_POOL_BASE  0x4450
