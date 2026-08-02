@@ -659,6 +659,7 @@ static int s_dock_stage_override = -1;
 #define GOZ_ATTRACT_DOCK_BOARD  12 /* guest FUN_0f92 (5 frames) then board */
 #define GOZ_ATTRACT_DOCK_FLY    13 /* $1C auto-fly; wait $85 */
 #define GOZ_ATTRACT_DOCK_FADE   14 /* SFX $0B + fade via goz_dock_exit */
+#define GOZ_ATTRACT_PW_FAIL_REL 15 /* wait A/B up after SFX $05; then menu */
 static byte s_attract_phase = GOZ_ATTRACT_OFF;
 static byte s_attract_timer = 0;
 static byte s_attract_saved_2f = 4;
@@ -2281,7 +2282,11 @@ static void goz_host_0c4b_dock_arm_flyout(void)
 	s_dock_exit_settle = 0;
 }
 
-/* One FUN_1064-style step; returns 1 if back to menu. */
+/*
+ * One FUN_1064-style step.
+ * Returns: 0 = stay in password, 1 = HIT -> menu, 2 = MISS (SFX done;
+ * caller enters PW_FAIL_REL -- wait A/B release then FUN_0765 + menu).
+ */
 static int goz_host_password_step(void)
 {
 	byte edge;
@@ -2381,8 +2386,12 @@ static int goz_host_password_step(void)
 		g_ram[(ushort)(byte)(cVar1 + 0x74)] = 0xb;
 		cVar1 = (char)(cVar1 - 1);
 	} while(cVar1 >= 0);
-	/* PC: stay in password (guest fail reboots whole attract). */
-	return 0;
+	DAT_0074 = 0xb;
+	DAT_0075 = 0xb;
+	DAT_0076 = 0xb;
+	DAT_0077 = 0xb;
+	/* Guest: wait A/B release then FUN_0765 + FUN_0c4b (menu reset). */
+	return 2;
 }
 
 static void goz_host_password_enter(void)
@@ -2449,8 +2458,32 @@ static void goz_host_attract_tick(void)
 		break;
 
 	case GOZ_ATTRACT_PASSWORD:
-		if(goz_host_password_step() != 0)
+		ab = (byte)goz_host_password_step();
+		if(ab == 1)
 			s_attract_phase = GOZ_ATTRACT_MENU;
+		else if(ab == 2)
+			s_attract_phase = GOZ_ATTRACT_PW_FAIL_REL;
+		break;
+
+	case GOZ_ATTRACT_PW_FAIL_REL:
+		/*
+		 * Guest FUN_1064 after SFX $05: FUN_0fae until (fcb0&3)==0, then
+		 * FUN_0765 + FUN_0c4b. SDL: same wait, then FUN_0765 + menu enter
+		 * (do not nest FUN_0c4b).
+		 */
+		FUN_0fae();
+		if((DAT_fcb0 & 3) != 0)
+			break;
+		if(DAT_007c == 11 || g_ram[0x7c] == 0xb) {
+			ab = 3;
+			do {
+				g_ram[(ushort)(byte)(ab + 0x7c)] = 0;
+				ab = (byte)(ab - 1);
+			} while((char)ab >= 0);
+			DAT_007c = 0;
+		}
+		FUN_0765();
+		goz_host_attract_enter_menu();
 		break;
 
 	case GOZ_ATTRACT_JOY_REL:
