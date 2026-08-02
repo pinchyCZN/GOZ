@@ -819,6 +819,8 @@ void ai_ending_80(void); /* guest t$80 portal color panel @$7DF5 / @$7543 */
 void ai_suit_77a4(void); /* guest t$7F portal spacesuit shrink @$77A4 */
 void ai_ending_81(void); /* guest t$81 sun quadrant @$83AF */
 void ai_ending_9d(void); /* guest t$9D ending ambient @$7A60 -> $3286 */
+static int goz_ai_is_song_arm_stub(ushort pc);
+static void ai_song_arm_stub(void); /* LDA #$0D / LDY #fd18 / JMP $3286 */
 void ai_plant_76a8(void); /* guest t$61 plant — YARB @$76A8 / BROT @$8CD7 */
 void ai_omelet_7999(void); /* guest t$62 omelet — YARB @$7999 / BROT @$8F8C */
 void ai_dish_8a9e(void); /* guest t$34 XTNT megaphone dish @$8A9E */
@@ -4058,8 +4060,14 @@ void FUN_165f(void)
 	case 0x93BC:
 		ai_blob_7728(); /* t$4E ZETA reloc of NERB blob */
 		break;
+	case 0x9316:
+		/* NEAR (and similar) song arm: LDA #$0D / LDY #$45 / JMP $3286 */
+		ai_song_arm_stub();
+		break;
 	case 0x931E:
-		ai_wasp_3d(); /* t$3D dump_ingame2_star load addr */
+		/* STAR t$3D wasp -- same PC as NEAR song data +1; gate by type. */
+		if(g_ram[(ushort)(DAT_003d + 2)] == 0x3d)
+			ai_wasp_3d();
 		break;
 	case 0x7716:
 		ai_hostile_7716(); /* t$66 solo */
@@ -4492,6 +4500,10 @@ void FUN_165f(void)
 		 * Scroll-cancel BG/queue: t$11..$19 (as used) JMP $1750.
 		 * If the type-table word is wrong/unrelocated, still run cancel.
 		 */
+		if(goz_ai_is_song_arm_stub(DAT_002d)) {
+			ai_song_arm_stub();
+			break;
+		}
 		{
 			byte type_id = g_ram[(ushort)(DAT_003d + 2)];
 
@@ -14029,6 +14041,31 @@ void ai_ending_81(void)
 	}
 	DAT_009b = 0;
 	g_ram[0x9b] = 0;
+}
+
+/*
+ * Stage/menu song arm trampoline at DAT_002d:
+ *   A9 0D A0 xx 4C 86 32  = LDA #$0D / LDY #fd18 / JMP $3286
+ * Song banks live in RAM after the stub (e.g. NEAR @$931D). Not a cart
+ * AI overlay like enemies -- tiny stub + pattern data; type table points
+ * here (NEAR t$9B -> rec $9310 AI $9316, Y=$45).
+ */
+static int goz_ai_is_song_arm_stub(ushort pc)
+{
+	return g_ram[pc] == 0xa9 &&
+		g_ram[(ushort)(pc + 1)] == 0x0d &&
+		g_ram[(ushort)(pc + 2)] == 0xa0 &&
+		g_ram[(ushort)(pc + 4)] == 0x4c &&
+		g_ram[(ushort)(pc + 5)] == 0x86 &&
+		g_ram[(ushort)(pc + 6)] == 0x32;
+}
+
+// FUN_9316 (and other cart song stubs)
+static void ai_song_arm_stub(void)
+{
+	byte fd18 = g_ram[(ushort)(DAT_002d + 3)];
+
+	goz_music_arm(0x0d, fd18);
 }
 
 /*
