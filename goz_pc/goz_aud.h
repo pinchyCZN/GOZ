@@ -1,10 +1,9 @@
 /*
  * goz_aud.h - Mikey audio channel regs $FD20..$FD3F accessors.
  *
- * Soft code must not touch g_ram[$FDxx] for AUD directly. These helpers
- * are the only goz.c path. Today they write-through g_ram so mikey_pull
- * / dumps behave as before (sound unchanged). Later they can apply
- * Gear WriteAudio into host MikeyCh without changing call sites.
+ * Soft code must not touch g_ram[$FDxx] for AUD directly. Implemented
+ * in goz_pc.c: write = Gear WriteAudio on MikeyCh (+ g_ram mirror);
+ * read = live channel fields (OUTPUT/L8/COUNT/OTHER evolve with clock).
  *
  * Not for $FD18 timer, $FDA0 palette, or $FD8x I/O.
  */

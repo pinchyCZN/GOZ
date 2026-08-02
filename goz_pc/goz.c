@@ -15658,37 +15658,7 @@ void FUN_368a(void)
 
 
 
-/*
- * AUD $FD20..$FD3F accessors (write-through g_ram; see goz_aud.h).
- * Soft must use these -- no DAT_fd2x macros / raw g_ram AUD stores.
- */
-byte goz_aud_read(ushort addr)
-{
-	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
-		return 0xff;
-	return g_ram[addr];
-}
-
-void goz_aud_write(ushort addr, byte val)
-{
-	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
-		return;
-	g_ram[addr] = val;
-}
-
-void goz_aud_write_block(ushort addr, const byte *src, int n)
-{
-	int i;
-
-	if(!src || n <= 0)
-		return;
-	for(i = 0; i < n; i++) {
-		ushort a = (ushort)(addr + i);
-		if(a < GOZ_AUD_BASE || a > GOZ_AUD_END)
-			continue;
-		g_ram[a] = src[i];
-	}
-}
+/* goz_aud_read/write/write_block: goz_pc.c (MikeyCh WriteAudio/ReadAudio). */
 
 void FUN_36b5(void)
 

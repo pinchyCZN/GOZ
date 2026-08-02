@@ -195,14 +195,9 @@ static void goz_music_host_step(unsigned elapsed_us)
  * Compared to GearLynx (mikey_inline.h / audio.cpp):
  *   KEEP: AdvanceLFSR taps/parity/integrate, borrow reload, ultrasonic
  *   mute ((bak+1)*period >= 32), 44.1k point sample, one-pole LPF.
- *   PULL: mirror WriteAudio -- apply guest $FD writes; do NOT treat
- *   running LFSR vs last flush L8 as a reprogram (that reset noise
- *   every music IRQ and sounded robotic). OT before L8 (guest STA
- *   order). Do NOT clear OUTPUT on L8 (Gear case 3 only RebuildLFSR);
- *   portal [/] tempo tests proved soft/timing is not the timbre gap --
- *   host O was over-railed vs Gear FD mid-swing when we zeroed L8.
- *   PULL also at SDL callback start so integrate voices see fresh $FD
- *   (main-thread pull alone left the callback on stale CTL/FB).
+ *   Soft AUD I/O: goz_aud_read/write -> Gear ReadAudio/WriteAudio on
+ *   MikeyCh (L8/OTHER always RebuildLFSR; OTHER bit1 borrow; keep O
+ *   on L8 STA). g_ram[$FD20..] mirror only; no poll pull.
  *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN
  *   (port is mono; portal logs show MPAN/MSTEREO=0 anyway).
  * Default LPF 3000 Hz (ear-tuned for this port). Override GOZ_AUDIO_LPF_HZ
@@ -267,17 +262,10 @@ typedef struct {
 } MikeyCh;
 
 static MikeyCh s_mikey_ch[4];
-/* Last guest-programmed $FD bytes (flush/arm). Synth-owned LFSR must
- * not be compared against these every pull or noise resets each IRQ. */
-static byte s_guest_vol[4];
-static byte s_guest_fb[4];
-static byte s_guest_out[4];
-static byte s_guest_l8[4];
-static byte s_guest_bak[4];
-static byte s_guest_ctl[4];
-static byte s_guest_cnt[4];
-static byte s_guest_oth[4];
 static int s_mikey_guest_init;
+/* Bumps on goz_aud_write; SDL callback skips channel writeback if gen
+ * moved (soft STA must not be clobbered by pre-STA local clocks). */
+static unsigned s_mikey_wr_gen;
 static SDL_AudioDeviceID g_audio_dev = 0;
 static SDL_mutex *g_audio_mu = NULL;
 /* Host output gain: 0..10 = 0%..100% (default 50%). Mute silences output
@@ -368,123 +356,158 @@ static void mikey_clock_ch(MikeyCh *c, unsigned cycles)
 	}
 }
 
-static void mikey_pull_from_ram(void)
+/*
+ * mikey_write_audio - Gear Mikey::WriteAudio for one channel reg.
+ * Caller holds g_audio_mu. Always RebuildLFSR on L8/OTHER STA.
+ */
+static void mikey_write_audio(int i, int reg, byte value)
 {
-	int i;
+	MikeyCh *c = &s_mikey_ch[i];
+	ushort addr = (ushort)(GOZ_AUD_BASE + i * 8 + reg);
 
-	for(i = 0; i < 4; i++) {
-		ushort base = (ushort)(0xfd20 + i * 8);
-		MikeyCh *c = &s_mikey_ch[i];
-		byte vol = g_ram[base];
-		byte fb = g_ram[(ushort)(base + 1)];
-		byte outb = g_ram[(ushort)(base + 2)];
-		byte l8 = g_ram[(ushort)(base + 3)];
-		byte bak = g_ram[(ushort)(base + 4)];
-		byte ctl = g_ram[(ushort)(base + 5)];
-		byte cnt = g_ram[(ushort)(base + 6)];
-		byte oth = g_ram[(ushort)(base + 7)];
-		byte old_ctl;
-		int enable_rising;
-		int prescaler_changed;
+	g_ram[addr] = value;
 
-		if(!s_mikey_guest_init) {
-			/* First pull after dump/boot: seed synth from live $FD. */
-			c->volume = (signed char)vol;
-			c->feedback = fb;
-			c->output = (signed char)outb;
-			c->lfsr_low = l8;
-			c->backup = bak;
-			c->control = ctl;
-			c->counter = cnt;
-			c->other = (byte)(oth & 0xf8);
-			c->period_cycles = s_mikey_period_cycles[ctl & 7];
-			c->cycles_acc = 0;
+	switch(reg) {
+	case 0:
+		c->volume = (signed char)value;
+		break;
+	case 1:
+		c->feedback = value;
+		mikey_rebuild_taps(c);
+		break;
+	case 2:
+		c->output = (signed char)value;
+		break;
+	case 3:
+		c->lfsr_low = value;
+		mikey_rebuild_lfsr(c);
+		break;
+	case 4:
+		c->backup = value;
+		break;
+	case 5: {
+		byte old_ctl = c->control;
+		int enable_rising =
+			((old_ctl & 0x08) == 0) && ((value & 0x08) != 0);
+		int prescaler_changed = ((old_ctl & 7) != (value & 7));
+
+		c->control = value;
+		c->period_cycles = s_mikey_period_cycles[value & 7];
+		mikey_rebuild_taps(c);
+		if((value & 0x40) != 0)
+			c->other = (byte)(c->other & (byte)~0x08);
+		if((value & 0x08) == 0)
 			c->mix = 1;
-			mikey_rebuild_taps(c);
-			mikey_rebuild_lfsr(c);
-			s_guest_vol[i] = vol;
-			s_guest_fb[i] = fb;
-			s_guest_out[i] = outb;
-			s_guest_l8[i] = l8;
-			s_guest_bak[i] = bak;
-			s_guest_ctl[i] = ctl;
-			s_guest_cnt[i] = cnt;
-			s_guest_oth[i] = oth;
-			continue;
-		}
-
-		old_ctl = s_guest_ctl[i];
-
-		/* VOL -- WriteAudio case 0. */
-		s_guest_vol[i] = vol;
-		c->volume = (signed char)vol;
-
-		/* FEEDBACK -- case 1: taps only (not LFSR reload). */
-		if(fb != s_guest_fb[i]) {
-			s_guest_fb[i] = fb;
-			c->feedback = fb;
-			mikey_rebuild_taps(c);
-		} else
-			c->feedback = fb;
-
-		/* OUTPUT -- case 2: music flush never writes. */
-		if(outb != s_guest_out[i]) {
-			s_guest_out[i] = outb;
-			c->output = (signed char)outb;
-		}
-
-		/* L8 -- case 3: reload LFSR only when guest byte changes. */
-		if(l8 != s_guest_l8[i]) {
-			s_guest_l8[i] = l8;
-			c->lfsr_low = l8;
-			mikey_rebuild_lfsr(c);
-		}
-
-		/* BACKUP -- case 4. */
-		s_guest_bak[i] = bak;
-		c->backup = bak;
-
-		/* CONTROL -- case 5: enable-edge / prescaler phase reset. */
-		enable_rising = ((old_ctl & 0x08) == 0) && ((ctl & 0x08) != 0);
-		prescaler_changed = ((old_ctl & 7) != (ctl & 7));
-		if(ctl != s_guest_ctl[i]) {
-			s_guest_ctl[i] = ctl;
-			c->control = ctl;
-			c->period_cycles = s_mikey_period_cycles[ctl & 7];
-			mikey_rebuild_taps(c);
-			if((ctl & 0x40) != 0)
-				c->other = (byte)(c->other & (byte)~0x08);
-			if((ctl & 0x08) == 0)
-				c->mix = 1;
-			if(prescaler_changed || enable_rising) {
-				if(enable_rising && c->period_cycles != 0)
-					c->cycles_acc = (c->period_cycles / 2u) + 1u;
-				else
-					c->cycles_acc = 0;
-			}
-		} else {
-			c->control = ctl;
-			c->period_cycles = s_mikey_period_cycles[ctl & 7];
-		}
-
-		/* COUNT -- case 6: arm copies BAK; resets phase. */
-		if(cnt != s_guest_cnt[i]) {
-			s_guest_cnt[i] = cnt;
-			c->counter = cnt;
-			if(c->period_cycles != 0)
+		if(prescaler_changed || enable_rising) {
+			if(enable_rising && c->period_cycles != 0)
 				c->cycles_acc = (c->period_cycles / 2u) + 1u;
 			else
 				c->cycles_acc = 0;
 		}
+		break;
+	}
+	case 6:
+		c->counter = value;
+		if(c->period_cycles != 0)
+			c->cycles_acc = (c->period_cycles / 2u) + 1u;
+		else
+			c->cycles_acc = 0;
+		break;
+	case 7:
+		/* Gear: bit1 rising on written value -> borrow; then &0xF8. */
+		if(((c->other & 0x02) == 0) && ((value & 0x02) != 0))
+			mikey_borrow(c);
+		c->other = (byte)(value & 0xf8);
+		mikey_rebuild_lfsr(c);
+		break;
+	default:
+		break;
+	}
+	s_mikey_wr_gen++;
+}
 
-		/* OTHER -- case 7: atten/misc; RebuildLFSR on guest change. */
-		if(oth != s_guest_oth[i]) {
-			s_guest_oth[i] = oth;
-			c->other = (byte)(oth & 0xf8);
-			mikey_rebuild_lfsr(c);
-		}
+/* Seed all four channels from g_ram $FD20.. (dump / cold). Holds mutex. */
+static void mikey_seed_all_from_ram(void)
+{
+	int i;
+
+	for(i = 0; i < 4; i++) {
+		ushort base = (ushort)(GOZ_AUD_BASE + i * 8);
+		MikeyCh *c = &s_mikey_ch[i];
+		byte ctl = g_ram[(ushort)(base + 5)];
+
+		c->volume = (signed char)g_ram[base];
+		c->feedback = g_ram[(ushort)(base + 1)];
+		c->output = (signed char)g_ram[(ushort)(base + 2)];
+		c->lfsr_low = g_ram[(ushort)(base + 3)];
+		c->backup = g_ram[(ushort)(base + 4)];
+		c->control = ctl;
+		c->counter = g_ram[(ushort)(base + 6)];
+		c->other = (byte)(g_ram[(ushort)(base + 7)] & 0xf8);
+		c->period_cycles = s_mikey_period_cycles[ctl & 7];
+		c->cycles_acc = 0;
+		c->mix = 1;
+		mikey_rebuild_taps(c);
+		mikey_rebuild_lfsr(c);
 	}
 	s_mikey_guest_init = 1;
+}
+
+byte goz_aud_read(ushort addr)
+{
+	int i, reg;
+	MikeyCh *c;
+	byte v;
+
+	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
+		return 0xff;
+	i = (int)((addr - GOZ_AUD_BASE) >> 3);
+	reg = (int)(addr & 7);
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	if(!s_mikey_guest_init)
+		mikey_seed_all_from_ram();
+	c = &s_mikey_ch[i];
+	switch(reg) {
+	case 0: v = (byte)c->volume; break;
+	case 1: v = c->feedback; break;
+	case 2: v = (byte)c->output; break;
+	case 3: v = c->lfsr_low; break;
+	case 4: v = c->backup; break;
+	case 5: v = c->control; break;
+	case 6: v = c->counter; break;
+	default: v = c->other; break;
+	}
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+	return v;
+}
+
+void goz_aud_write(ushort addr, byte val)
+{
+	int i, reg;
+
+	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
+		return;
+	i = (int)((addr - GOZ_AUD_BASE) >> 3);
+	reg = (int)(addr & 7);
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	if(!s_mikey_guest_init)
+		mikey_seed_all_from_ram();
+	mikey_write_audio(i, reg, val);
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+}
+
+void goz_aud_write_block(ushort addr, const byte *src, int n)
+{
+	int i;
+
+	if(!src || n <= 0)
+		return;
+	for(i = 0; i < n; i++)
+		goz_aud_write((ushort)(addr + i), src[i]);
 }
 
 static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
@@ -494,6 +517,7 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	int i;
 	unsigned cyc = GOZ_AUDIO_CYCLES_PER_SAMPLE;
 	MikeyCh local[4];
+	unsigned gen0;
 	int lpf_y;
 	int pcm_on;
 	const signed char *pcm_src;
@@ -503,6 +527,7 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	(void)userdata;
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
+	gen0 = s_mikey_wr_gen;
 	memcpy(local, s_mikey_ch, sizeof(local));
 	lpf_y = s_audio_lpf_y;
 	pcm_on = s_pcm_playing;
@@ -560,9 +585,11 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
-	memcpy(s_mikey_ch, local, sizeof(local));
+	if(s_mikey_wr_gen == gen0)
+		memcpy(s_mikey_ch, local, sizeof(local));
+	/* else: goz_aud_write won -- keep post-STA MikeyCh. */
 	s_audio_lpf_y = lpf_y;
-	/* Skip writeback if stop/restart raced mid-callback. */
+	/* Skip PCM writeback if stop/restart raced mid-callback. */
 	if(s_pcm_src == pcm_src) {
 		s_pcm_pos = pcm_pos;
 		s_pcm_phase = pcm_phase;
@@ -575,13 +602,8 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 
 static void goz_audio_frame_sync(void)
 {
-	if(!g_audio_dev)
-		return;
-	if(g_audio_mu)
-		SDL_LockMutex(g_audio_mu);
-	mikey_pull_from_ram();
-	if(g_audio_mu)
-		SDL_UnlockMutex(g_audio_mu);
+	/* Soft already applied via goz_aud_write; MikeyCh is live. */
+	(void)0;
 }
 
 /*
@@ -636,10 +658,9 @@ static void goz_audio_reset_from_ram(void)
 {
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
-	s_mikey_guest_init = 0;
 	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
 	s_audio_lpf_y = 0;
-	mikey_pull_from_ram();
+	mikey_seed_all_from_ram();
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 }
