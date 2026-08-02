@@ -718,6 +718,7 @@ void FUN_1b1d(byte delta); /* add signed delta to child X ($F6) */
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off); /* spawn t$05 bomb (B-fire) */
 byte FUN_3058(void); /* spawn t$07 explosion FX on kill */
 byte FUN_3031(void); /* spawn t$07 FX variant (guest $3031; $BC!=0 path) */
+byte FUN_3080(void); /* bomb-death tiny FX at bomb XY; keep $F6 on bomb */
 byte FUN_3026(void); /* spawn t$07 player-damage FX (guest $3026; no SFX) */
 void FUN_3018(void); /* guest $3018: XOR child CTL0 with (rng<<2)&$30 */
 void FUN_1b59(void); /* guest $1B59: place child at parent AABB center */
@@ -6609,6 +6610,51 @@ byte FUN_3031(void)
 }
 
 /*
+ * FUN_3080 - guest $3080. Tiny bomb-death FX for FUN_1FFF typ==$05:
+ * SFX #0, FUN_3420(7), copy bomb X/Y into child, child +$20=1 +$1F=3.
+ * Leaves $F6 on the bomb so caller FUN_362a frees the bomb (not the FX).
+ * Was wrongly approximated by FUN_3031 (left $F6 on FX; bomb survived).
+ */
+// FUN_3080
+byte FUN_3080(void)
+{
+	byte saved = DAT_35f6;
+	byte blo = DAT_00f6;
+	byte bhi = (byte)DAT_00f7;
+	byte *bomb;
+	byte *fx;
+
+	DAT_35f6 = 3;
+	FUN_1cad(0);
+	FUN_3420(7);
+	if(DAT_00f7 == 0) {
+		DAT_00f6 = blo;
+		DAT_00f7 = (char)bhi;
+		_DAT_00f6 = GUEST_PTR(CONCAT11(bhi, blo));
+		g_ram[0xf6] = blo;
+		g_ram[0xf7] = bhi;
+		DAT_35f6 = saved;
+		return 1;
+	}
+	fx = _DAT_00f6;
+	bomb = GUEST_PTR(CONCAT11(bhi, blo));
+	fx[7] = bomb[7];
+	fx[8] = bomb[8];
+	fx[9] = bomb[9];
+	fx[10] = bomb[10];
+	fx[0x20] = 1;
+	fx[0x1f] = 3;
+	/* restore $F6 = bomb for caller FUN_362a */
+	DAT_00f6 = blo;
+	DAT_00f7 = (char)bhi;
+	_DAT_00f6 = bomb;
+	g_ram[0xf6] = blo;
+	g_ram[0xf7] = bhi;
+	DAT_35f6 = saved;
+	return 0;
+}
+
+/*
  * FUN_3026 - guest $3026. Player-damage blast (from $2294 while $3D=player):
  * $35F6=4, BRA into $3031 body after SFX -- FUN_3420(7), +$20=2, $1B59,
  * $3018. No SFX here ($2294 plays #$0E x3 after $36C6). Kind +$20=2 drives
@@ -11089,7 +11135,7 @@ byte FUN_1fff(void)
 			if(mode24 != 2) {
 				g_ram[(ushort)(0x62ec + x)] = 0;
 				if(mode24 != 3)
-					(void)FUN_3031(); /* approx guest $3080 FX */
+					(void)FUN_3080(); /* guest $3080; keep $F6=bomb */
 				FUN_362a();
 			}
 			return 1;
