@@ -16052,7 +16052,7 @@ void goz_music_arm(byte song_off, byte fd18)
  * From level1_memory.c (FUN_3b36 call sites fixed vs asm). Ends with
  * goz_audio_tick ($377E). Host: present path (wall), not logic throttle.
  */
-#include "goz_music_vm.inc"
+#include "goz_music_vm.h"
 
 
 
