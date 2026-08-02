@@ -781,6 +781,7 @@ void FUN_262f(byte a_off); /* path VM @ type_rec+A (t$2D) */
 byte FUN_288f(byte a_base); /* t$2D Y bounce / X nudge; Z from $D4 */
 void ai_spawner_6c3f(void); /* guest t$08 spawner AI $6C3F */
 void ai_hostile_7906(void); /* guest t$2D hostile AI $7906 / STAR $75E2 */
+void ai_face_75f5(void); /* guest t$97 secret-level face @$75F5 */
 void ai_eye_8439(void); /* guest t$21 STAR eyeball AI $8439 */
 void ai_twin_6681(void); /* guest t$0C STAR eye-twin / pickup weapon $6681 */
 void ai_sonic_65ec(void); /* guest t$0D sonic beam pickup @$65EC */
@@ -4012,7 +4013,10 @@ void FUN_165f(void)
 		break;
 	case 0x7906:
 	case 0x75E2:
-		ai_hostile_7906(); /* t$2D chain — BASE $7906 / STAR $75E2 (path data differs) */
+		ai_hostile_7906(); /* t$2D chain -- BASE $7906 / STAR $75E2 (path data differs) */
+		break;
+	case 0x75F5:
+		ai_face_75f5(); /* t$97 secret faces (SPRIMAGE $761F, AI $75F5) */
 		break;
 	case 0x8439:
 		ai_eye_8439(); /* t$21 STAR eyeball */
@@ -4598,6 +4602,8 @@ void FUN_165f(void)
 				ai_static_38();
 			else if(type_id == 0x5f)
 				ai_hostile_761f(); /* cart-reloc; BASE @$761F */
+			else if(type_id == 0x97)
+				ai_face_75f5(); /* secret idx55 faces */
 			else if(type_id == 0x60)
 				ai_vmissile_7d45();
 			else if(type_id == 0x8b)
@@ -7508,10 +7514,37 @@ void FUN_262b(byte a_off, byte b7)
 }
 
 /*
+ * ai_face_75f5 - guest t$97 @$75F5 (secret level developer faces).
+ * Shared SPRIMAGE $761F; five path scripts at type_rec+$10
+ * (offs $15/$25/$2F/$39/$40). +$24==0: FUN_288f(+$25) bounce + SFX $04
+ * on floor (staggered +$21/+23 phases). +$24=1..5: path VM only (no bounce).
+ * Always bump + FUN_1fc9 #$99. Do not map AI to $761F (BASE t$5F).
+ */
+// FUN_75f5
+void ai_face_75f5(void)
+{
+	byte *obj = GUEST_PTR(DAT_003d);
+	byte sel = obj[0x24];
+	ushort tab;
+	byte off;
+
+	FUN_2762(0x10);
+	if(sel != 0) {
+		tab = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
+		off = g_ram[(ushort)(tab + (byte)(sel - 1))];
+		FUN_262f(off);
+	} else if(FUN_288f(obj[0x25]) != 0) {
+		(void)FUN_1cad(0x04);
+	}
+	FUN_2289();
+	FUN_1fc9(0x99);
+}
+
+/*
  * ai_hostile_7906 - guest t$2D @$7906 (BASE) / @$75E2 (STAR).
  * Same glue: path VM @$10, FUN_288f bounce/scale, bump, palette, $1FFF kill.
  * Motion difference is path bytes in the type record (STAR: mode/wait loop
- * + vertical bounce only — no X sine steps in the script).
+ * + vertical bounce only -- no X sine steps in the script).
  */
 void ai_hostile_7906(void)
 {
