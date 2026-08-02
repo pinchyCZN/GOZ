@@ -54,8 +54,8 @@ void goz_host_frame(void);
 void goz_audio_tick(void);
 void goz_music_tick(void);
 ushort goz_find_player(void);
-/* Nonzero = FUN_2349 always miss (Gear $2381 SEC->CLC). */
 extern int g_godmode;
+extern int g_damage_enable;
 /* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
 int goz_dock_stage_step(int dir);
 void goz_host_clear_dock_fsms(void);
@@ -1650,6 +1650,10 @@ void main_loop(void)
 							g_godmode ? "ON" : "OFF",
 							g_godmode ? "always miss" : "live");
 					}
+				} else if(ev.key.keysym.sym == SDLK_h) {
+					g_damage_enable = !g_damage_enable;
+					fprintf(stderr, "goz: damage %s\n",
+						g_damage_enable ? "ON" : "OFF");
 				} else if(ev.key.keysym.sym == SDLK_o) {
 					static const char *names[] = {
 						"none", "ID only", "ID+rect"
@@ -1849,13 +1853,15 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"GOZ PC. Space=pause, Esc quit, [/]=speed, G=godmode\n"
+		"GOZ PC. Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
 		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
 		"Numpad +/- (or =/-) = dock stage, R = reload %s\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
-	fprintf(stderr, "goz: boot=%s; godmode %s; overlay=%d; vol=%d/10\n",
+	fprintf(stderr,
+		"goz: boot=%s; godmode %s; damage %s; overlay=%d; vol=%d/10\n",
 		cold ? "cold (seeds + menu)" : "dump",
 		g_godmode ? "ON" : "OFF",
+		g_damage_enable ? "ON" : "OFF",
 		g_draw_overlay,
 		g_audio_volume);
 	if(cold)

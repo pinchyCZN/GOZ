@@ -602,11 +602,8 @@ byte DAT_42c7;
 byte DAT_42c8;
 byte DAT_4312;
 byte DAT_4313;
-/* Host: nonzero = FUN_2349 always miss (Gear $2381 SEC->CLC). Default ON. */
 int g_godmode = 1;
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
+int g_damage_enable=1;
 
 /* Forward declarations */
 void boot_and_run(void);
@@ -11221,7 +11218,9 @@ static byte goz_player_bump_2294(void)
 			(byte)(g_ram[(ushort)(pl + 1)] | 4);
 		DAT_001b = 1;
 	} else {
-		DAT_0067 = (char)(DAT_0067 + 1);
+		if(g_damage_enable){
+			DAT_0067 = (char)(DAT_0067 + 1);
+		}
 		/* knock tables use hostile still in $3D */
 		FUN_217c();
 		FUN_217c();
