@@ -7,6 +7,7 @@
 typedef unsigned char byte;
 typedef unsigned short ushort;
 #include "goz_aud.h"
+#pragma warning(disable:4996)
 
 /* From goz.c */
 extern byte g_ram[0x10000];
@@ -71,7 +72,7 @@ const char *g_boot_dump = NULL;
 /*
  * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
  *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
- *   OPT2=$04 OPT1=$08  (Option -> password on menu; Tab/V)
+ *   OPT2=$04  OPT1=$08 (Option -> password)
  */
 #define JOY_UP    0x80
 #define JOY_DOWN  0x40
@@ -79,6 +80,7 @@ const char *g_boot_dump = NULL;
 #define JOY_RIGHT 0x10
 #define JOY_A     0x01
 #define JOY_B     0x02
+#define JOY_OPT2  0x04
 #define JOY_OPT1  0x08
 
 /* Match goz.c pool: $4450 stride $27, wrap/end $62C8 (200 slots). */
@@ -792,7 +794,6 @@ static void goz_audio_shutdown(void)
 static int g_draw_overlay = 0;
 
 #define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
-#pragma warning(disable:4996)
 
 /* Full 64K RAM image for post-mortem (call after goz_sync_to_ram). */
 static void goz_dump_last_bin(void)
@@ -862,6 +863,9 @@ static void apply_sdl_joystick(void)
 	/* Option (OPT1): menu -> password (FUN_1064). */
 	if(ks[SDL_SCANCODE_TAB] || ks[SDL_SCANCODE_V])
 		joy |= JOY_OPT1;
+	/* OPT2 ($FCB0 bit2). Not Lynx B (that is JOY_B on X/K). */
+	if(ks[SDL_SCANCODE_B])
+		joy |= JOY_OPT2;
 
 	DAT_fcb0 = joy;
 	g_ram[0xfcb0] = joy;
