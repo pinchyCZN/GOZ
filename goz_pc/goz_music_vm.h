@@ -1,11 +1,10 @@
 /*
- * goz_music_vm.inc -- music pattern VM (guest $3B36 / $3BF4).
+ * music pattern VM (guest $3B36 / $3BF4).
  * FUN_3b36 call sites fixed vs asm (Ghidra mis-bound A/X/Y on
  * JSR $36E4 / $372F). FUN_3bf4 note-path 16-bit SBC + $3FF1/$3FF2
  * update rewritten from asm ($3C96..$3CFF) -- Ghidra borrow was wrong
  * and left $3FFC=$FF so the $3FF1 restore (aliases stream $4093 when
  * DAT_40ab=$A2) was skipped.
- * Included from goz.c. Not a separate vcxproj TU.
  */
 #ifndef GOZ_MUSIC_VM_INC
 #define GOZ_MUSIC_VM_INC
