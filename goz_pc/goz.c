@@ -48,10 +48,6 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void main_loop_frame(void);
 ushort goz_find_player(void);
-/* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
-int goz_godmode_get(void);
-void goz_godmode_set(int enabled);
-void goz_godmode_toggle(void);
 /* Dock level-select (Gear "GOZ level select"): poke pending stage + CODE HUD. */
 int goz_dock_set_stage(byte idx);
 int goz_dock_stage_step(int dir); /* +1 / -1; returns new idx or -1 */
@@ -606,6 +602,8 @@ byte DAT_42c7;
 byte DAT_42c8;
 byte DAT_4312;
 byte DAT_4313;
+/* Host: nonzero = FUN_2349 always miss (Gear $2381 SEC->CLC). Default ON. */
+int g_godmode = 1;
 
 // WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
@@ -12177,17 +12175,6 @@ void FUN_2326(void)
 
 
 /*
- * Host godmode — same effect as Gear patching guest $2381 SEC->CLC.
- * No 6502 opcodes exist on PC; force FUN_2349 to report miss instead.
- * Default ON for RE flythroughs (toggle from host with G).
- */
-static int s_godmode = 1;
-
-int goz_godmode_get(void) { return s_godmode; }
-void goz_godmode_set(int enabled) { s_godmode = enabled ? 1 : 0; }
-void goz_godmode_toggle(void) { s_godmode = !s_godmode; }
-
-/*
  * goz_dock_set_stage - Gear "GOZ level select" poke while docked ($62!=0).
  * Sets pending exit stage $87/$84/$80 (leave $2F=0 = dock). Unpacks
  * password table @$0FC6 via FUN_103c into $78..$7B, copies to HUD $74..$77
@@ -12302,7 +12289,7 @@ void goz_dock_reapply_stage_override(void)
 byte FUN_2349(void)
 
 {
-	if(s_godmode)
+	if(g_godmode)
 		return 0; /* CLC — Gear $2381=$18 */
 	if(DAT_009a == '\0' && DAT_006f == '\0') {
 		/* LDA $3D / STA $41 ; LDA $3E / STA $42 */

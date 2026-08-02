@@ -54,10 +54,8 @@ void goz_host_frame(void);
 void goz_audio_tick(void);
 void goz_music_tick(void);
 ushort goz_find_player(void);
-/* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
-int goz_godmode_get(void);
-void goz_godmode_set(int enabled);
-void goz_godmode_toggle(void);
+/* Nonzero = FUN_2349 always miss (Gear $2381 SEC->CLC). */
+extern int g_godmode;
 /* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
 int goz_dock_stage_step(int dir);
 void goz_host_clear_dock_fsms(void);
@@ -1587,7 +1585,7 @@ void main_loop(void)
 	int speed_den = 3; //3 seems to be closest to retail
 	int skip_left = 0;
 	int video_phase = 0;
-	/* LSHIFT hold: force godmode off; restore prior on release. */
+	/* LSHIFT hold: force g_godmode off; restore prior on release. */
 	int godmode_shift_hold = 0;
 	int godmode_saved = 0;
 	SDL_Event ev;
@@ -1608,16 +1606,16 @@ void main_loop(void)
 			else if(ev.type == SDL_KEYUP) {
 				if(ev.key.keysym.sym == SDLK_LSHIFT && godmode_shift_hold) {
 					godmode_shift_hold = 0;
-					goz_godmode_set(godmode_saved);
+					g_godmode = godmode_saved;
 				}
 			} else if(ev.type == SDL_KEYDOWN && !ev.key.repeat) {
 				if(ev.key.keysym.sym == SDLK_ESCAPE)
 					running = 0;
 				else if(ev.key.keysym.sym == SDLK_LSHIFT) {
 					if(!godmode_shift_hold) {
-						godmode_saved = goz_godmode_get();
+						godmode_saved = g_godmode;
 						godmode_shift_hold = 1;
-						goz_godmode_set(0);
+						g_godmode = 0;
 					}
 				} else if(ev.key.keysym.sym == SDLK_SPACE) {
 					g_host_paused = !g_host_paused;
@@ -1647,10 +1645,10 @@ void main_loop(void)
 						/* Hold keeps OFF; G flips what release restores. */
 						godmode_saved = !godmode_saved;
 					} else {
-						goz_godmode_toggle();
+						g_godmode = !g_godmode;
 						fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
-							goz_godmode_get() ? "ON" : "OFF",
-							goz_godmode_get() ? "always miss" : "live");
+							g_godmode ? "ON" : "OFF",
+							g_godmode ? "always miss" : "live");
 					}
 				} else if(ev.key.keysym.sym == SDLK_o) {
 					static const char *names[] = {
@@ -1818,8 +1816,9 @@ int main(int argc, char *argv[])
 	 * dump = dump_level06.bin"; cold = 0;
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
-	dump = "b:\\goz_last.bin"; cold = 0;
-	//dump = "b:\\dump_main_menu.bin"; cold=0;
+	//dump = "n:\\DEV\\GOZ\\dump_dock.bin"; cold = 0;
+	//dump="b:\gears_ending_dump.bin"; cold=0;
+	//dump = "b:\\gears_last_boss.bin"; cold=0;
 
 	if(argc >= 2) {
 		if(argv[1][0] == 0 ||
@@ -1856,7 +1855,7 @@ int main(int argc, char *argv[])
 		g_boot_dump ? g_boot_dump : "cold boot");
 	fprintf(stderr, "goz: boot=%s; godmode %s; overlay=%d; vol=%d/10\n",
 		cold ? "cold (seeds + menu)" : "dump",
-		goz_godmode_get() ? "ON" : "OFF",
+		g_godmode ? "ON" : "OFF",
 		g_draw_overlay,
 		g_audio_volume);
 	if(cold)
