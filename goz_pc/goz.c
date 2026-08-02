@@ -18,6 +18,7 @@ typedef void code(void);
 #define CARRY1(x, y) ((byte)(((ushort)(byte)(x) + (byte)(y)) >> 8))
 /* Guest 16-bit addr -> host pointer into g_ram (Phase 0 scaffolding). */
 byte g_ram[0x10000];
+#include "goz_aud.h"
 #define GUEST_PTR(addr) (&g_ram[(ushort)(addr)])
 /* Recover guest addr from a pointer into g_ram (not host pointer bits). */
 #define GUEST_ADDR(p) ((ushort)((byte *)(p) - g_ram))
@@ -484,12 +485,9 @@ char DAT_3688;
 char DAT_3689;
 #define DAT_3a56 (g_ram[0x3a56])
 #define DAT_3a57 (g_ram[0x3a57])
-#define DAT_fd19 (g_ram[0xfd19])
+#define DAT_fd19 (g_ram[0xfd19]) /* timer 6 -- not AUD channel */
 #define DAT_fd18 (g_ram[0xfd18])
-#define DAT_fd25 (g_ram[0xfd25]) /* AUDIN/VOL ch0; +8/+16/+24 = ch1..3 */
-#define DAT_fd2d (g_ram[0xfd2d])
-#define DAT_fd35 (g_ram[0xfd35])
-#define DAT_fd3d (g_ram[0xfd3d])
+/* AUD $FD20..$FD3F: use goz_aud_read/write (no DAT_fd2x/3x macros). */
 #define DAT_39b4 (g_ram[0x39b4])
 #define DAT_39b9 (g_ram[0x39b9]) /* voice priority[4] */
 #define DAT_3a52 (g_ram[0x3a52])
@@ -15660,6 +15658,38 @@ void FUN_368a(void)
 
 
 
+/*
+ * AUD $FD20..$FD3F accessors (write-through g_ram; see goz_aud.h).
+ * Soft must use these -- no DAT_fd2x macros / raw g_ram AUD stores.
+ */
+byte goz_aud_read(ushort addr)
+{
+	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
+		return 0xff;
+	return g_ram[addr];
+}
+
+void goz_aud_write(ushort addr, byte val)
+{
+	if(addr < GOZ_AUD_BASE || addr > GOZ_AUD_END)
+		return;
+	g_ram[addr] = val;
+}
+
+void goz_aud_write_block(ushort addr, const byte *src, int n)
+{
+	int i;
+
+	if(!src || n <= 0)
+		return;
+	for(i = 0; i < n; i++) {
+		ushort a = (ushort)(addr + i);
+		if(a < GOZ_AUD_BASE || a > GOZ_AUD_END)
+			continue;
+		g_ram[a] = src[i];
+	}
+}
+
 void FUN_36b5(void)
 
 {
@@ -15679,10 +15709,10 @@ void FUN_36b5(void)
 		(&DAT_3a52)[bVar1] = 0;
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
-	DAT_fd25 = 0;
-	DAT_fd2d = 0;
-	DAT_fd35 = 0;
-	DAT_fd3d = 0;
+	goz_aud_write(0xfd25, 0);
+	goz_aud_write(0xfd2d, 0);
+	goz_aud_write(0xfd35, 0);
+	goz_aud_write(0xfd3d, 0);
 	DAT_39b4 = 0;
 	return;
 }
@@ -15700,10 +15730,10 @@ void FUN_36c6(void)
 		(&DAT_3a52)[bVar1] = 0;
 		bVar1 = bVar1 - 1;
 	} while(-1 < (char)bVar1);
-	DAT_fd25 = 0;
-	DAT_fd2d = 0;
-	DAT_fd35 = 0;
-	DAT_fd3d = 0;
+	goz_aud_write(0xfd25, 0);
+	goz_aud_write(0xfd2d, 0);
+	goz_aud_write(0xfd35, 0);
+	goz_aud_write(0xfd3d, 0);
 	DAT_39b4 = 0;
 	return;
 }
@@ -15725,30 +15755,33 @@ static void goz_audio_flush_arm(void)
 		if((&DAT_39b9)[x] == 0)
 			continue;
 		y = (&DAT_39b5)[x];
-		g_ram[(ushort)(0xfd20 + y)] = (&DAT_39da)[x];
-		g_ram[(ushort)(0xfd24 + y)] = (&DAT_3a3a)[x];
-		g_ram[(ushort)(0xfd21 + y)] = (&DAT_3a3e)[x];
+		goz_aud_write((ushort)(0xfd20 + y), (&DAT_39da)[x]);
+		goz_aud_write((ushort)(0xfd24 + y), (&DAT_3a3a)[x]);
+		goz_aud_write((ushort)(0xfd21 + y), (&DAT_3a3e)[x]);
 		if(((&DAT_39fe)[x] & 4) == 0) {
 			byte v = (&DAT_3a2e)[x];
 			(&DAT_3a2e)[x] = (byte)(v << 1);
 			if((v & 0x80) == 0)
 				goto flush_ctl;
 		}
-		g_ram[(ushort)(0xfd27 + y)] =
-			(byte)((g_ram[(ushort)(0xfd27 + y)] & 0x0f) | (&DAT_3a42)[x]);
-		g_ram[(ushort)(0xfd23 + y)] = (&DAT_39c6)[x];
+		goz_aud_write((ushort)(0xfd27 + y),
+			(byte)((goz_aud_read((ushort)(0xfd27 + y)) & 0x0f) |
+				(&DAT_3a42)[x]));
+		goz_aud_write((ushort)(0xfd23 + y), (&DAT_39c6)[x]);
 	flush_ctl:
-		g_ram[(ushort)(0xfd25 + y)] =
-			(byte)((g_ram[(ushort)(0xfd25 + y)] & 0x58) | (&DAT_3a36)[x]);
+		goz_aud_write((ushort)(0xfd25 + y),
+			(byte)((goz_aud_read((ushort)(0xfd25 + y)) & 0x58) |
+				(&DAT_3a36)[x]));
 	}
 
 	for(x = 3; x >= 0; x--) {
 		if((&DAT_3a52)[x] == 0)
 			continue;
 		y = (&DAT_39b5)[x];
-		g_ram[(ushort)(0xfd26 + y)] = g_ram[(ushort)(0xfd24 + y)];
-		g_ram[(ushort)(0xfd25 + y)] =
-			(byte)(g_ram[(ushort)(0xfd25 + y)] | 0x18);
+		goz_aud_write((ushort)(0xfd26 + y),
+			goz_aud_read((ushort)(0xfd24 + y)));
+		goz_aud_write((ushort)(0xfd25 + y),
+			(byte)(goz_aud_read((ushort)(0xfd25 + y)) | 0x18));
 		(&DAT_3a52)[x] = 0;
 	}
 }
@@ -15854,7 +15887,8 @@ void FUN_371f(byte param_1)
 	do {
 		if(param_1 == (byte)(&DAT_39b9)[bVar1]) {
 			if(bVar1 < 4) {
-				(&DAT_fd25)[(byte)(&DAT_39b5)[bVar1]] = 0;
+				goz_aud_write(
+					(ushort)(0xfd25 + (&DAT_39b5)[bVar1]), 0);
 				(&DAT_39b9)[bVar1] = 0;
 			}
 			return;
@@ -15876,7 +15910,7 @@ static void FUN_372f(byte slot)
 	if(slot >= 4)
 		return;
 	y = (&DAT_39b5)[slot];
-	g_ram[(ushort)(0xfd25 + y)] = 0;
+	goz_aud_write((ushort)(0xfd25 + y), 0);
 	(&DAT_39b9)[slot] = 0;
 }
 
@@ -16163,8 +16197,8 @@ LAB_38ce:
 	if(((&DAT_39fe)[param_1] & 1) != 0) {
 		byte yi = (&DAT_39b5)[param_1];
 		(&DAT_39b9)[param_1] = 0;
-		g_ram[(ushort)(0xfd25 + yi)] =
-			(byte)(g_ram[(ushort)(0xfd25 + yi)] & 0xe7);
+		goz_aud_write((ushort)(0xfd25 + yi),
+			(byte)(goz_aud_read((ushort)(0xfd25 + yi)) & 0xe7));
 		/* mute RTS @$392C -- Y not consumed for end markers */
 		return;
 	}
@@ -16805,6 +16839,8 @@ int goz_load_dump(const char *path)
 		return -1;
 	}
 	goz_sync_from_ram();
+	/* Seed host MikeyCh from dump $FD20..$FD3F (g_ram already filled). */
+	goz_aud_load_channels_from_ram();
 	/* Mid-run dump: gameplay frames, not title/menu attract. */
 	s_attract_phase = GOZ_ATTRACT_OFF;
 	s_attract_timer = 0;

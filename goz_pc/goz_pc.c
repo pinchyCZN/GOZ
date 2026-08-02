@@ -6,6 +6,7 @@
 
 typedef unsigned char byte;
 typedef unsigned short ushort;
+#include "goz_aud.h"
 
 /* From goz.c */
 extern byte g_ram[0x10000];
@@ -641,6 +642,12 @@ static void goz_audio_reset_from_ram(void)
 	mikey_pull_from_ram();
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
+}
+
+/* Public: goz_load_dump / R-reload seed MikeyCh from g_ram $FD20.. */
+void goz_aud_load_channels_from_ram(void)
+{
+	goz_audio_reset_from_ram();
 }
 
 static int goz_audio_init(void)
