@@ -3978,7 +3978,16 @@ void update_objects(void)
 void FUN_165f(void)
 
 {
-	/* Guest JMP (DAT_002d) - map 6502 AI addr to C. */
+	/*
+	 * Guest JMP (DAT_002d) - map 6502 AI addr to C.
+	 * Song arm stubs (LDA #$0D / LDY #fd18 / JMP $3286) must win before
+	 * address cases: cart overlays reuse PCs (ANEX song @$7BC5 was
+	 * wrongly mapped to ai_queue_1750).
+	 */
+	if(goz_ai_is_song_arm_stub(DAT_002d)) {
+		ai_song_arm_stub();
+		return;
+	}
 	switch(DAT_002d) {
 	case 0x7402:
 		ai_player_7402();
@@ -4233,7 +4242,7 @@ void FUN_165f(void)
 	case 0x7AE9:
 		ai_shot_7e16(); /* t$45 BRAN station side-bolt */
 		break;
-	case 0x7BC5:
+	/* $7BC5: ANEX t$9B song stub (handled above); was false BG map. */
 	case 0x1750:
 	case 0x87C2:
 	case 0x7E54: /* BROT t$15 BG strip -- JMP $1750 */

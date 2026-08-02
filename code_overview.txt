@@ -2207,3 +2207,9 @@ KEY GLOBALS
   JMP $3286 (goz_music_arm). PC FUN_165f lacked $9316 (default no-op).
   Fix: ai_song_arm_stub + case $9316 + default stub detect; gate
   $931E wasp by t$3D (NEAR song data collides).
+2026-08 ANEX music silent (same tune family as NEAR):
+  Stub @$7BC5 (t$9B rec $7BBF, Y=$45); Gear $0D=1 $3FC6=$7BCC;
+  PC $0D=0. Object present on both. FUN_165f case $7BC5 was bundled
+  with ai_queue_1750 (BG cancel) so song arm never ran; default stub
+  detect unreachable. Fix: test song stub before switch; drop $7BC5
+  from BG case list.
