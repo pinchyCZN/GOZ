@@ -157,7 +157,7 @@ static unsigned goz_mikey_timer6_period_us(void)
 /*
  * Space guest music IRQs in wall time (not burst at present).
  * elapsed_us = time since last call; catch-up capped after Present stalls.
- * Pull synth regs after each IRQ so $FDxx updates are not 16ms-stepped.
+ * Soft STA via goz_aud_write; then frame_sync renders that IRQ's PCM.
  */
 static void goz_music_host_step(unsigned elapsed_us)
 {
@@ -195,9 +195,13 @@ static void goz_music_host_step(unsigned elapsed_us)
  * Compared to GearLynx (mikey_inline.h / audio.cpp):
  *   KEEP: AdvanceLFSR taps/parity/integrate, borrow reload, ultrasonic
  *   mute ((bak+1)*period >= 32), 44.1k point sample, one-pole LPF.
- *   Soft AUD I/O: goz_aud_read/write -> Gear ReadAudio/WriteAudio on
+ *   Soft AUD I/O: goz_aud_read/write -> Gear WriteAudio/ReadAudio on
  *   MikeyCh (L8/OTHER always RebuildLFSR; OTHER bit1 borrow; keep O
  *   on L8 STA). g_ram[$FD20..] mirror only; no poll pull.
+ *   CLOCK: music IRQ owns Mikey -- after soft tick, render N samples
+ *   (per-sample mikey_clock_ch) into a PCM ring. SDL callback only
+ *   drains the ring (no Mikey clock). Still per-sample LFSR (no rumble);
+ *   soft STA then immediately evolves for that IRQ's samples.
  *   SKIP: CPU-cycle bus coupling, channel link timers, stereo ATTEN
  *   (port is mono; portal logs show MPAN/MSTEREO=0 anyway).
  * Default LPF 3000 Hz (ear-tuned for this port). Override GOZ_AUDIO_LPF_HZ
@@ -217,8 +221,11 @@ static void goz_music_host_step(unsigned elapsed_us)
 #endif
 /* Gear GLYNX_AUDIO_CYCLES_PER_SAMPLE */
 #define GOZ_AUDIO_CYCLES_PER_SAMPLE 363u
+/* Power-of-two ring; ~186 ms at 44.1 kHz. */
+#define GOZ_PCM_RING_SIZE 8192u
+#define GOZ_PCM_RING_MASK (GOZ_PCM_RING_SIZE - 1u)
 
-/* Oneshot voice: linear S8 buffer mixed under Mikey in the SDL callback. */
+/* Oneshot voice: linear S8 mixed under Mikey in the render path. */
 static const signed char *s_pcm_src = NULL;
 static int s_pcm_len = 0;
 static int s_pcm_pos = 0;
@@ -227,6 +234,17 @@ static int s_pcm_gain = GOZ_PCM_GAIN;
 static int s_pcm_phase = 0;
 static signed char s_pcm_hold = 0;
 static int s_pcm_playing = 0;
+
+/* Pre-volume S16 PCM; music/render pushes, SDL drains. */
+static Sint16 s_pcm_ring[GOZ_PCM_RING_SIZE];
+static unsigned s_pcm_ring_r;
+static unsigned s_pcm_ring_w;
+static unsigned s_pcm_ring_count;
+static Sint16 s_pcm_ring_last;
+static unsigned s_pcm_underruns;
+static unsigned s_pcm_overruns;
+/* Fractional samples: accum += period_us * RATE; nsamp = accum / 1e6. */
+static unsigned s_audio_samp_us_accum;
 #ifndef GOZ_AUDIO_LPF_HZ
 #define GOZ_AUDIO_LPF_HZ 3000
 #endif
@@ -510,100 +528,154 @@ void goz_aud_write_block(ushort addr, const byte *src, int n)
 		goz_aud_write((ushort)(addr + i), src[i]);
 }
 
-static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
+/* Caller holds g_audio_mu. Drop oldest on full (bound latency). */
+static void pcm_ring_push(Sint16 s)
 {
-	Sint16 *out = (Sint16 *)stream;
-	int n = len / (int)sizeof(Sint16);
-	int i;
-	unsigned cyc = GOZ_AUDIO_CYCLES_PER_SAMPLE;
-	MikeyCh local[4];
-	unsigned gen0;
-	int lpf_y;
-	int pcm_on;
-	const signed char *pcm_src;
-	int pcm_len, pcm_pos, pcm_rate, pcm_gain, pcm_phase;
-	signed char pcm_hold;
+	if(s_pcm_ring_count >= GOZ_PCM_RING_SIZE) {
+		s_pcm_ring_r = (s_pcm_ring_r + 1u) & GOZ_PCM_RING_MASK;
+		s_pcm_ring_count--;
+		s_pcm_overruns++;
+	}
+	s_pcm_ring[s_pcm_ring_w] = s;
+	s_pcm_ring_w = (s_pcm_ring_w + 1u) & GOZ_PCM_RING_MASK;
+	s_pcm_ring_count++;
+	s_pcm_ring_last = s;
+}
 
-	(void)userdata;
+/* Caller holds g_audio_mu. Returns 0 on underrun. */
+static int pcm_ring_pop(Sint16 *out)
+{
+	if(s_pcm_ring_count == 0u)
+		return 0;
+	*out = s_pcm_ring[s_pcm_ring_r];
+	s_pcm_ring_r = (s_pcm_ring_r + 1u) & GOZ_PCM_RING_MASK;
+	s_pcm_ring_count--;
+	return 1;
+}
+
+static void pcm_ring_clear(void)
+{
+	s_pcm_ring_r = 0;
+	s_pcm_ring_w = 0;
+	s_pcm_ring_count = 0;
+	s_pcm_ring_last = 0;
+	s_audio_samp_us_accum = 0;
+}
+
+/*
+ * Render nsamp of Mikey (+ oneshot PCM) into the ring.
+ * Per-sample clock -- not a held OUTPUT. Caller may hold mutex; we lock.
+ */
+static void goz_audio_render_samples(unsigned nsamp)
+{
+	unsigned i;
+	unsigned cyc = GOZ_AUDIO_CYCLES_PER_SAMPLE;
+
+	if(!g_audio_dev || nsamp == 0)
+		return;
 	if(g_audio_mu)
 		SDL_LockMutex(g_audio_mu);
-	gen0 = s_mikey_wr_gen;
-	memcpy(local, s_mikey_ch, sizeof(local));
-	lpf_y = s_audio_lpf_y;
-	pcm_on = s_pcm_playing;
-	pcm_src = s_pcm_src;
-	pcm_len = s_pcm_len;
-	pcm_pos = s_pcm_pos;
-	pcm_rate = s_pcm_rate;
-	pcm_gain = s_pcm_gain;
-	pcm_phase = s_pcm_phase;
-	pcm_hold = s_pcm_hold;
-	if(g_audio_mu)
-		SDL_UnlockMutex(g_audio_mu);
-
-	for(i = 0; i < n; i++) {
+	if(!s_mikey_guest_init) {
+		if(g_audio_mu)
+			SDL_UnlockMutex(g_audio_mu);
+		return;
+	}
+	for(i = 0; i < nsamp; i++) {
 		int ch;
 		int mix = 0;
-		int vol;
 
 		for(ch = 0; ch < 4; ch++) {
-			mikey_clock_ch(&local[ch], cyc);
-			if(local[ch].mix)
-				mix += (int)local[ch].output;
+			mikey_clock_ch(&s_mikey_ch[ch], cyc);
+			if(s_mikey_ch[ch].mix)
+				mix += (int)s_mikey_ch[ch].output;
 		}
 #if GOZ_AUDIO_LPF_ALPHA_Q15 > 0
-		/* Gear: y += alpha_q15 * (x - y) >> 15; then *40. */
-		lpf_y += (GOZ_AUDIO_LPF_ALPHA_Q15 * (mix - lpf_y)) >> 15;
-		mix = lpf_y;
+		s_audio_lpf_y += (GOZ_AUDIO_LPF_ALPHA_Q15 * (mix - s_audio_lpf_y)) >> 15;
+		mix = s_audio_lpf_y;
 #endif
-		/* Oneshot PCM (brain laugh): add on top of Mikey. */
-		if(pcm_on && pcm_src && pcm_pos < pcm_len) {
-			pcm_phase += pcm_rate;
-			while(pcm_phase >= (int)GOZ_AUDIO_RATE) {
-				pcm_phase -= (int)GOZ_AUDIO_RATE;
-				if(pcm_pos < pcm_len)
-					pcm_hold = pcm_src[pcm_pos++];
-				if(pcm_pos >= pcm_len) {
-					pcm_on = 0;
+		if(s_pcm_playing && s_pcm_src && s_pcm_pos < s_pcm_len) {
+			s_pcm_phase += s_pcm_rate;
+			while(s_pcm_phase >= (int)GOZ_AUDIO_RATE) {
+				s_pcm_phase -= (int)GOZ_AUDIO_RATE;
+				if(s_pcm_pos < s_pcm_len)
+					s_pcm_hold = s_pcm_src[s_pcm_pos++];
+				if(s_pcm_pos >= s_pcm_len) {
+					s_pcm_playing = 0;
 					break;
 				}
 			}
-			mix += (int)pcm_hold * pcm_gain;
+			mix += (int)s_pcm_hold * s_pcm_gain;
 		}
-		/* Gear EndFrame uses *40 after LPF; was *48 unfiltered. */
 		mix *= 40;
-		vol = (g_audio_mute || g_host_paused) ? 0 : g_audio_volume;
-		if(vol < 0)
-			vol = 0;
-		if(vol > 10)
-			vol = 10;
-		mix = (mix * vol) / 10;
 		if(mix > 32767) mix = 32767;
 		if(mix < -32768) mix = -32768;
-		out[i] = (Sint16)mix;
-	}
-
-	if(g_audio_mu)
-		SDL_LockMutex(g_audio_mu);
-	if(s_mikey_wr_gen == gen0)
-		memcpy(s_mikey_ch, local, sizeof(local));
-	/* else: goz_aud_write won -- keep post-STA MikeyCh. */
-	s_audio_lpf_y = lpf_y;
-	/* Skip PCM writeback if stop/restart raced mid-callback. */
-	if(s_pcm_src == pcm_src) {
-		s_pcm_pos = pcm_pos;
-		s_pcm_phase = pcm_phase;
-		s_pcm_hold = pcm_hold;
-		s_pcm_playing = pcm_on;
+		pcm_ring_push((Sint16)mix);
 	}
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 }
 
+/* SDL: drain ring only. Volume/mute applied here (instant mute). */
+static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
+{
+	Sint16 *out = (Sint16 *)stream;
+	int n = len / (int)sizeof(Sint16);
+	int i;
+	int vol;
+	unsigned und0;
+
+	(void)userdata;
+	vol = (g_audio_mute || g_host_paused) ? 0 : g_audio_volume;
+	if(vol < 0)
+		vol = 0;
+	if(vol > 10)
+		vol = 10;
+
+	if(g_audio_mu)
+		SDL_LockMutex(g_audio_mu);
+	und0 = s_pcm_underruns;
+	for(i = 0; i < n; i++) {
+		Sint16 s;
+		int mix;
+
+		if(!pcm_ring_pop(&s)) {
+			s = 0;
+			s_pcm_underruns++;
+		}
+		mix = ((int)s * vol) / 10;
+		if(mix > 32767) mix = 32767;
+		if(mix < -32768) mix = -32768;
+		out[i] = (Sint16)mix;
+	}
+	if(g_audio_mu)
+		SDL_UnlockMutex(g_audio_mu);
+	if(s_pcm_underruns != und0 && (s_pcm_underruns % 64u) == 1u) {
+		fprintf(stderr, "audio: ring underrun x%u (overrun x%u)\n",
+			s_pcm_underruns, s_pcm_overruns);
+	}
+}
+
+/*
+ * After soft music IRQ: render one timer6 period of PCM (per-sample
+ * Mikey clocks) into the ring.
+ */
 static void goz_audio_frame_sync(void)
 {
-	/* Soft already applied via goz_aud_write; MikeyCh is live. */
-	(void)0;
+	unsigned period_us;
+	unsigned nsamp;
+
+	if(!g_audio_dev || g_host_paused)
+		return;
+	period_us = goz_mikey_timer6_period_us();
+	s_audio_samp_us_accum += period_us * (unsigned)GOZ_AUDIO_RATE;
+	nsamp = s_audio_samp_us_accum / 1000000u;
+	s_audio_samp_us_accum -= nsamp * 1000000u;
+	if(nsamp == 0)
+		return;
+	/* Cap 250 ms -- hitch / debugger. */
+	if(nsamp > (unsigned)GOZ_AUDIO_RATE / 4u)
+		nsamp = (unsigned)GOZ_AUDIO_RATE / 4u;
+	goz_audio_render_samples(nsamp);
 }
 
 /*
@@ -660,6 +732,7 @@ static void goz_audio_reset_from_ram(void)
 		SDL_LockMutex(g_audio_mu);
 	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
 	s_audio_lpf_y = 0;
+	pcm_ring_clear();
 	mikey_seed_all_from_ram();
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
@@ -678,6 +751,9 @@ static int goz_audio_init(void)
 	memset(s_mikey_ch, 0, sizeof(s_mikey_ch));
 	s_mikey_guest_init = 0;
 	s_audio_lpf_y = 0;
+	pcm_ring_clear();
+	s_pcm_underruns = 0;
+	s_pcm_overruns = 0;
 	g_audio_mu = SDL_CreateMutex();
 	SDL_zero(want);
 	want.freq = GOZ_AUDIO_RATE;
@@ -691,8 +767,8 @@ static int goz_audio_init(void)
 		return -1;
 	}
 	fprintf(stderr,
-		"audio: %d Hz mono S16, LPF %d Hz, device ok\n",
-		have.freq, (int)GOZ_AUDIO_LPF_HZ);
+		"audio: %d Hz mono S16, LPF %d Hz, PCM ring %u, device ok\n",
+		have.freq, (int)GOZ_AUDIO_LPF_HZ, (unsigned)GOZ_PCM_RING_SIZE);
 	SDL_PauseAudioDevice(g_audio_dev, 0);
 	return 0;
 }

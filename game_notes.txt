@@ -17,10 +17,33 @@ Audio PC:     step 4 -- goz_music_tick ($3B36) as C (goz_music_vm.inc from
               speed 1/5 (~12 Hz) for ~80ms Gear $0515 feel; [/] adjust.
               goz_audio_tick inside music IRQ.
               Host gain: g_audio_volume 0..10; U/I; M mute.
-Audio probe:  STRIPPED from PC (audio milestone). No goz_audio_probe.h,
-              no claim/reject stderr, no B:\goz_pc_audio_log.txt. Gear
-              goz_debug.cpp may still log if that build is kept. Re-add a
-              probe only if soft/Mikey compare is needed again.
+              Oneshot PCM: GOZ_PCM_RATE_HZ (default 3000), GOZ_PCM_GAIN.
+Audio probe:  portal SFX compare (TEMP). PC: goz_portal_sfx_probe.h
+              (GOZ_PSFX_* + host Mikey lines). Gear: goz_debug.cpp.
+              Gear: B:\goz_portal_sfx_log.txt
+              PC:   B:\goz_portal_sfx_pc.txt
+              WAV:  B:\goz_portal_{gear,pc}.wav + _ch0/_ch1 stems
+                    (mono S16 @44100; soft window: first $1CC2 ->
+                    first ch1 FUN_382c mute $77A0 + ~100ms; ch0=
+                    waterfall $775E@$FB, ch1=trail $7781@$F9).
+                    ch1 tick: B:\goz_portal_ch1_{gear,pc}.txt
+                    (soft|fd|live + SF_*/FL_* flags each music tick).
+                    Compare:
+                    python tools/compare_portal_wav.py --stem ch1
+                    python tools/compare_portal_ch1.py
+                    SF_*=guest flush; FL_*=PC pull/SDL (Gear fd=live).
+                    Fix in flight: flush tags g_mikey_aud_wr so L8/OTH
+                    STA reseeds even when value unchanged (ch1 trail).
+              Suit uses DAT_003d (logs zp desync). host* = s_mikey_ch
+              after $FD pull (compare host O/int to Gear FD O/CT bit5).
+              soft dur cur/tgt + [psfx] 382c_enter/leave (ch0 mute?).
+              Host: callback $FD pull; LPF default 3000 (GOZ_AUDIO_LPF_HZ).
+              Mono only -- no ATTEN/MPAN/MSTEREO path.
+              Strip: GOZ_PORTAL_SFX_PROBE 0; grep GOZ_PSFX markers in
+              goz.c + goz_pc.c (+ Gear audio.cpp GOZ_DEBUG_HOOK wav).
+Intro probe:  Menu->A/B->portal on BOTH; do NOT skip. Tags: psfx snap.
+              Diff soft dur + 382c_* (ch0 fe->01 before 1CAD); then
+              soft fb/ctl/a46 + host O/lfsr/int. Then WAVs + compare.
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
               goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
               "GOZ level select"). Fly-out loads selected index.

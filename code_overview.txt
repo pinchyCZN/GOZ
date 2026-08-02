@@ -1108,9 +1108,10 @@ Scenery spawn (L06 buildings + $6E column): script VM -> $181C -> $3420.
 
 2026-07 Phase 0 SDL -> $FCB0:
   Host apply_sdl_joystick after sync_from_ram: arrows/WASD ->
-  UP/DN/LT/RT; Z/J/LCtrl=A; X/K/LAlt=B. OPT1/OPT2 and $FCB1 forced 0
-  (pause/menu paths). Logs joy= in player line. Ship won't move until
-  FUN_165f player AI is wired (poll_input alone does not apply dpad).
+  UP/DN/LT/RT; Z/J=A; X/K=B (LCtrl/LAlt removed -- stole Ctrl-R).
+  OPT1=Tab/V; OPT2/$FCB1 forced 0 (pause/menu paths). Logs joy= in
+  player line. Ship won't move until FUN_165f player AI is wired
+  (poll_input alone does not apply dpad).
 
 2026-07 Phase 0 step 2 - player AI wired:
   FUN_165f case 0x7402 -> ai_player_7402: INC $65 (anti-cull), undo
@@ -2097,3 +2098,103 @@ KEY GLOBALS
   Host Mikey/SDL synth               MILESTONE -- WriteAudio-shaped pull
                                      (no per-IRQ LFSR reset). PC audio file
                                      probe + claim/reject stderr stripped.
+                                     Later: missing transition SFX / some
+                                     stage songs.
+
+2026-08 intro bridge (brain digi + dock elev missing on PC):
+  Guest FUN_0c4b: portal $01 -> brain $38 -> LAB_0cde elev/pilot -> field.
+  Digi laugh @$8DA7 (brain overlay). PC attract skips elev $17/$1A waits
+  and has no digi player. Gear probe: goz_debug.cpp -> B:\goz_intro_log.txt
+  (stage/intro/digi/dockcut/cart).
+  v1 capture: full path OK; elev $17=18 pilot $1A=32; digi leave @$8E40
+  without enter @$8DA7; cart len always $0001 (read hdr+$2 not +$6).
+  v2 probe: digi band first_pc + $8DC6; cart len @$415F; dockcut gated.
+  v2 result: first_pc=$8DA1 ret=$160C (FUN_15cc AI return); sample @$8DC6;
+  type $95 fill @$7A88 len $13BA (AI reloc $8D90); sample @$7A90 len $12D6
+  x3 passes. PC: ai_digi_8d90 bakes S8 x3 ROR into host buffer, goz_pcm_play
+  oneshot mixed under Mikey @ GOZ_PCM_RATE_HZ (default 3000; /D override).
+  goz_pcm_stop on joy abort / attract DOCK_SETUP. No g_digi_active / ring.
+  Eyes: scrub from goz_pcm_pos while playing; idle flicker after. Fade stuck
+  = digi idle poking $0320 vs FUN_0b7f; BRAIN_FADE skips objects + button->dock.
+  Dock: attract DOCK_SETUP/ELEV/PILOT/BOARD/FLY/FADE. Old epilogue forced
+  $85 via goz_host_finish_dock_exit_wait and skipped bay fly-out + SFX $0B
+  + fade. Elev SFX $09 pri $F7: FUN_371f was char so $F7!=247 and never
+  killed the voice; now byte. A=$17@$D66=$18 short / B=$40 long.
+  Post-digi idle short: freeze s_attract_timer while goz_pcm_playing
+  (guest digi blocked one FUN_0f9d; wait $96 stays for bubble idle).
+  Brain fade eyes: g_digi_eye_lit (set by digi STA $FDB7); blit/soft Suzy
+  pen7 from $FDx only then. Global $20 pen7 hack removed (dock window).
+  Portal shrink SFX: goz_1cc2 was Phase-0 stub; now audio_voice($F6/$F7,pri).
+  Suit t$7F: streams type+8/$FB + type+$2B/$F9; end jingle still 1cad($0B).
+  Gear portal SFX probe: goz_debug.cpp -> B:\goz_portal_sfx_log.txt
+  ($1CC2/$36E4/$FD soft snap; CTL bit5 integrate).
+  Gear portal capture: suit arms $775E@$FB then $7781@$F9 on ch0/ch1;
+  soft a46/ctl bit5 + FD CT=$38/$3A (integrate). Lead FB settles ~$6F
+  (not $01); 2nd FB~$06/07. Ch0 dies mid-shrink; ch1 to end; then
+  1cad($0B) stream $1E5D@$FB on ch0 (FB~$C1). Exit load_stage $2F=38.
+  PC portal SFX probe: goz_portal_sfx_probe.h -> B:\goz_portal_sfx_pc.txt
+  (GOZ_PSFX_* + host Mikey; suit DAT_003d; strip GOZ_PORTAL_SFX_PROBE 0).
+  Portal soft vs Gear: ch1 fe=$90 for ~8 IRQs is correct (next hdr
+  duration $09); at a46=20 20 fb=66 07 soft matches Gear. Ear gap was
+  host OUT kept across L8 reseed on reclaim (integrate from old voice).
+  Fix: mikey_pull zeros OUTPUT on guest L8 change; OT before L8 rebuild.
+  Also FUN_366b/368a sync g_ram $3D/$3E (probe suit_zp_desync).
+  Trail still clean: PC ch0 fe stays B0 / pri FB until 1CAD; Gear mutes
+  ch0 (fe=01 pri=00) mid-trail so solo ch1 integrate. Next probe: soft
+  dur cur/tgt + 382c_enter/leave on Gear+PC (why $777D never hits mute).
+  382c probe result: soft reload/mute MATCHES Gear (slot0 leave vol
+  sequence identical; 63x $777D a02=$40 loop rewind then mute=1 vol=02).
+  Skew is wall-clock vs suit +1F: PC ch0 mute ~+1F=2C / ch1 ~17; Gear
+  ch0 ~25 / ch1 ~06 -- PC $377E runs ahead of suit AI vs Gear IRQ.
+  [/] tempo 1/4..4/1 does not fix portal timbre (only pace) => soft/
+  schedule not the ear bug. Host O more rail-stuck than Gear FD in
+  soft-matched windows. Reverted mikey_pull OUTPUT=0 on L8 (Gear case 3
+  keeps O); OT-before-L8 kept.
+  Host: SDL callback pulls $FDxx each buffer; LPF stays 3000 Hz (1000
+  muffled all music/SFX -- revert). Stereo ATTEN skipped (mono port).
+  FUN_3947 rewritten from asm (AND #$3F on FB path). Soft FB closer to
+  Gear possible; portal ear win was insignificant vs host timbre gap.
+  Portal WAV capture (TEMP): first $1CC2 -> ch1 mute ($77A0) + stems
+  B:\goz_portal_{gear,pc}.wav / _ch0 / _ch1. Ear: waterfall (ch0) ok,
+  trail bleep = ch1 integrate ($7781@$F9). ch1 tick logs:
+  B:\goz_portal_ch1_{gear,pc}.txt -- soft|fd|live per music IRQ;
+  SF_*=soft vs FD (guest), FL_*=FD vs host (PC pull/synth only).
+  python tools/compare_portal_ch1.py
+  PC mikey_pull: Gear WriteAudio OTHER bit1 rising -> BorrowInChannel
+  was missing (ch1 LFSR phase). ch1 trail logs: soft path matches Gear
+  (SF_* rates identical); PC FL_L8/CN/OT ~99% -- host missed per-IRQ
+  L8/OTHER STA reseed when value unchanged (soft flushes L8=F6 every
+  tick). Fix: g_mikey_aud_wr[] tags from goz_audio_flush_arm; pull
+  RebuildLFSR on tagged L8/OTH writes (not on every SDL pull). PC WAV
+  miss: intro after $1CC2 cleared arm -- intro must not clear armed WAV.
+  After tag fix: ears still off; ch1 xcorr~0.09; PC integrate O biased
+  high vs Gear. Cause: SDL callback copy/unlock/synth/writeback raced
+  music-tick pull and clobbered L8 reseeds. Fix (goz_pc.c): s_mikey_gen
+  + mid-buffer refresh every GOZ_AUDIO_PULL_STRIDE (commit local, pull
+  tags onto live clocks, or adopt frame_sync gen); writeback skipped
+  when gen moved under the buffer.
+  Host MikeyCh OUT/L8/CNT/OTHER now pushed to g_ram $FDxx (mikey_push
+  after callback + frame_sync) so soft OTHER (fd&0x0F)|misc sees live
+  low bits like Gear ReadAudio. s_guest_* shadows updated on push so
+  pull does not reseed from hardware evolution.
+  Push fixed FL_*=0 but ch1 WAV still xcorr~0.09: LFSR froze between
+  SDL buffers while soft reseeds every ~4ms. Fix: mikey_catch_up()
+  wall-time clock before music pull + at SDL callback start; shared
+  s_mikey_last_perf so per-sample clocks are not double-counted.
+  AUD $FD20..$FD3F soft access now goz_aud_read/write/write_block
+  (goz_aud.h); DAT_fd25/2d/35/3d removed. Write-through g_ram so
+  mikey_pull unchanged (sound same). goz_aud_load_channels_from_ram
+  after goz_load_dump reseeds MikeyCh.
+  goz_aud_* moved to goz_pc.c: write=Gear WriteAudio on MikeyCh
+  (always RebuildLFSR on L8/OTHER; OTHER bit1 borrow); read=live
+  channel fields. Soft-path mikey_pull removed; g_ram is mirror.
+  Phase 3 batch clock RETRACTED: music-IRQ timer6 batch + SDL hold
+  OUTPUT (no per-sample clock) = quiet low rumble -- same class as
+  early SDL without LFSR sample clock. Restored callback per-sample
+  clock + gen writeback; frame_sync no-op again. Portal ch1 gap still
+  open (need clock between soft reseeds without removing sample clock).
+  PCM ring: after each music IRQ, goz_audio_frame_sync renders
+  period_us worth of 44.1k samples (per-sample mikey_clock_ch + LPF +
+  oneshot) into GOZ_PCM_RING_SIZE ring; SDL callback drains only and
+  applies volume/mute. Soft STA then immediate sample evolution for
+  that IRQ (portal trail). Underrun -> 0; overrun drops oldest.

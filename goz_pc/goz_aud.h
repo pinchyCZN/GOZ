@@ -3,7 +3,8 @@
  *
  * Soft code must not touch g_ram[$FDxx] for AUD directly. Implemented
  * in goz_pc.c: write = Gear WriteAudio on MikeyCh (+ g_ram mirror);
- * read = live channel fields (OUTPUT/L8/COUNT/OTHER evolve with clock).
+ * read = live channel fields. Clock: after each music IRQ, render
+ * per-sample PCM into a ring; SDL drains only (no Mikey clock there).
  *
  * Not for $FD18 timer, $FDA0 palette, or $FD8x I/O.
  */
