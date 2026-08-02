@@ -56,6 +56,7 @@ void goz_music_tick(void);
 ushort goz_find_player(void);
 /* Gear godmode: $2381 SEC($38)->CLC($18). PC: FUN_2349 always miss. */
 int goz_godmode_get(void);
+void goz_godmode_set(int enabled);
 void goz_godmode_toggle(void);
 /* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
 int goz_dock_stage_step(int dir);
@@ -1586,6 +1587,9 @@ void main_loop(void)
 	int speed_den = 3; //3 seems to be closest to retail
 	int skip_left = 0;
 	int video_phase = 0;
+	/* LSHIFT hold: force godmode off; restore prior on release. */
+	int godmode_shift_hold = 0;
+	int godmode_saved = 0;
 	SDL_Event ev;
 
 	if(g_perf_freq == 0)
@@ -1601,10 +1605,21 @@ void main_loop(void)
 		while(SDL_PollEvent(&ev)) {
 			if(ev.type == SDL_QUIT)
 				running = 0;
-			else if(ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+			else if(ev.type == SDL_KEYUP) {
+				if(ev.key.keysym.sym == SDLK_LSHIFT && godmode_shift_hold) {
+					godmode_shift_hold = 0;
+					goz_godmode_set(godmode_saved);
+				}
+			} else if(ev.type == SDL_KEYDOWN && !ev.key.repeat) {
 				if(ev.key.keysym.sym == SDLK_ESCAPE)
 					running = 0;
-				else if(ev.key.keysym.sym == SDLK_SPACE) {
+				else if(ev.key.keysym.sym == SDLK_LSHIFT) {
+					if(!godmode_shift_hold) {
+						godmode_saved = goz_godmode_get();
+						godmode_shift_hold = 1;
+						goz_godmode_set(0);
+					}
+				} else if(ev.key.keysym.sym == SDLK_SPACE) {
 					g_host_paused = !g_host_paused;
 					fprintf(stderr, "goz: %s\n",
 						g_host_paused ? "paused" : "resumed");
@@ -1628,10 +1643,15 @@ void main_loop(void)
 						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_g) {
 					/* Same idea as Gear $2381 SEC->CLC, but in C. */
-					goz_godmode_toggle();
-					fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
-						goz_godmode_get() ? "ON" : "OFF",
-						goz_godmode_get() ? "always miss" : "live");
+					if(godmode_shift_hold) {
+						/* Hold keeps OFF; G flips what release restores. */
+						godmode_saved = !godmode_saved;
+					} else {
+						goz_godmode_toggle();
+						fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
+							goz_godmode_get() ? "ON" : "OFF",
+							goz_godmode_get() ? "always miss" : "live");
+					}
 				} else if(ev.key.keysym.sym == SDLK_o) {
 					static const char *names[] = {
 						"none", "ID only", "ID+rect"
