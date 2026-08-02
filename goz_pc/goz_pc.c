@@ -799,12 +799,14 @@ static int g_draw_overlay = 0;
 static void goz_dump_last_bin(void)
 {
 	FILE *f;
-
+	int addr;
 	f = fopen(GOZ_LAST_BIN_PATH, "wb");
 	if(!f) {
 		fprintf(stderr, "goz: cannot write %s\n", GOZ_LAST_BIN_PATH);
 		return;
 	}
+	for(addr = 0xFD20; addr <= 0xFD3F; addr++)
+		g_ram[addr] = goz_aud_read((ushort)addr);
 	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000)
 		fprintf(stderr, "goz: short write %s\n", GOZ_LAST_BIN_PATH);
 	fclose(f);
@@ -1796,7 +1798,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_level06.bin"; cold = 0;
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
-	//dump = "n:\\DEV\\GOZ\\dump_base.bin"; cold = 0;
+	dump = "b:\\goz_last.bin"; cold = 0;
 	//dump = "b:\\dump_main_menu.bin"; cold=0;
 
 	if(argc >= 2) {
