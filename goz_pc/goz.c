@@ -7889,12 +7889,11 @@ void ai_eye_8439(void)
 }
 
 /*
- * ai_twin_6681 - guest t$0C @$6681 (STAR small eye).
- * $70==0: follow t$21 (FUN_23ba); on miss (eyeball dead) FUN_1a28 collect
- * then attach. While following: offset ($00,$EC), rare t$35 shot, bump.
- * Collected: stick to player (Y+$14 below), fire on shared $21AA ROF
- * (same gate as B-bombs), FUN_2f48(1,…) → t$05 with +$24=1 straight shot
- * (not bomb gravity; same type ID, different stage via +$24).
+ * ai_twin_6681 - guest t$0C @$6681 (STAR/STAB small eye weapon).
+ * $70==0: follow t$21 via $28F5(0,$EC); on miss FUN_1a28 claim.
+ * Claimed: $28ED(0,Y) spring home once/frame (Y=$14 / 0 / $EC) -- not
+ * instant place; that was the STAB "teleport attach" bug. Fire on $21AA
+ * ROF -> FUN_2f48(1,...) t$05 +$24=1 straight shot; JMP $2F84.
  */
 void ai_twin_6681(void)
 {
@@ -7907,10 +7906,10 @@ void ai_twin_6681(void)
 		return;
 	if(gate == 0) {
 		if(FUN_23ba(0x21) != 0) {
-			/* Eyeball gone — claim as weapon */
+			/* Eyeball gone -- claim as weapon */
 			FUN_1a28();
 		} else {
-			goz_place_rel_f6(0, 0xEC);
+			goz_28f5(0, 0xEC); /* guest $6691 */
 			if((DAT_0008 & 7) == 0)
 				(void)FUN_1b42(0x35, 0xE7, 1);
 			(void)FUN_1fff();
@@ -7919,7 +7918,7 @@ void ai_twin_6681(void)
 		}
 	}
 
-	/* Attached weapon path (guest $66AD+) */
+	/* Claimed / home path (guest $66AD+): spring, do not teleport */
 	if((byte)DAT_001d != 0) {
 		FUN_35f7();
 		return;
@@ -7936,19 +7935,7 @@ void ai_twin_6681(void)
 		yoff = 0;
 	if(DAT_0062 != 0)
 		yoff = 0xEC;
-	{
-		ushort pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
-		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END)
-			pl = goz_find_player();
-		if(pl != 0) {
-			DAT_00f6 = (byte)pl;
-			DAT_00f7 = (char)(pl >> 8);
-			_DAT_00f6 = GUEST_PTR(pl);
-			g_ram[0xf6] = DAT_00f6;
-			g_ram[0xf7] = (byte)DAT_00f7;
-			goz_place_rel_f6(0, yoff);
-		}
-	}
+	goz_28ed(0, yoff); /* guest $66E1 JSR $28ED once */
 	DAT_0065 = (char)(DAT_0065 + 1);
 	(void)FUN_2f84();
 }
