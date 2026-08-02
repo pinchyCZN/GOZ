@@ -816,7 +816,7 @@ void ai_ending_79(void); /* guest t$79 rising planet @$82A7 */
 void ai_ending_7b(void); /* guest t$7B lake sparkle @$8228 */
 void ai_ending_7e(void); /* guest t$7E fireworks (cart-loaded) */
 void ai_ending_80(void); /* guest t$80 portal color panel @$7DF5 / @$7543 */
-void ai_suit_77a4(void); /* guest t$7F portal spacesuit shrink @$77A4 */
+void ai_suit_77a4(void); /* guest t$7F portal spacesuit shrink @$77A4; ending overlays JMP $1750 */
 void ai_ending_81(void); /* guest t$81 sun quadrant @$83AF */
 void ai_ending_9d(void); /* guest t$9D ending ambient @$7A60 -> $3286 */
 static int goz_ai_is_song_arm_stub(ushort pc);
@@ -4171,7 +4171,21 @@ void FUN_165f(void)
 		ai_ending_80(); /* t$80 portal color panel */
 		break;
 	case 0x77A4:
-		ai_suit_77a4(); /* t$7F spacesuit shrink */
+		/*
+		 * Overlay collision: portal t$7F suit body @$77A4 vs ending
+		 * t$11 trampoline JMP $1750 at the same PC (dump: 4C 50 17).
+		 * Bare case -> suit armed $FB x4 during load_stage and blocked
+		 * ending BGM (~$DC). Peek guest bytes.
+		 */
+		{
+			byte *ai = GUEST_PTR(0x77A4);
+
+			if(ai[0] == 0x4c &&
+				(ushort)(ai[1] | ((ushort)ai[2] << 8)) == 0x1750)
+				ai_queue_1750();
+			else
+				ai_suit_77a4(); /* t$7F spacesuit shrink */
+		}
 		break;
 	case 0x83AF:
 		ai_ending_81(); /* t$81 sun quadrant */
