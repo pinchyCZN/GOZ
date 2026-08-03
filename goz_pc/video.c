@@ -28,6 +28,7 @@ int goz_video_get_overlay(void);
 int goz_video_cycle_overlay(void);
 void goz_video_reclaim_focus(void);
 int goz_video_async_escape(void);
+int goz_video_toggle_fullscreen(void);
 
 /* Lynx framebuffer size; window scaled up so 2-digit type IDs stay readable. */
 #define LYNX_W 160
@@ -45,6 +46,8 @@ int goz_video_async_escape(void);
 static SDL_Window *g_window = NULL;
 static SDL_Renderer *g_renderer = NULL;
 static int g_vsync = 0;
+static int g_fullscreen = 0;
+static int g_win_x = 0, g_win_y = 0, g_win_w = 0, g_win_h = 0;
 
 /*
  * Debug overlay (O cycles), Lynx logical pixels on top of soft-Suzy:
@@ -93,8 +96,16 @@ void save_window_positions(void)
 			rc.right - rc.left, rc.bottom - rc.top);
 	}
 	if(g_window) {
-		SDL_GetWindowPosition(g_window, &x, &y);
-		SDL_GetWindowSize(g_window, &w, &h);
+		/* Prefer last windowed geometry over desktop FS size. */
+		if(g_fullscreen && g_win_w > 0 && g_win_h > 0) {
+			x = g_win_x;
+			y = g_win_y;
+			w = g_win_w;
+			h = g_win_h;
+		} else {
+			SDL_GetWindowPosition(g_window, &x, &y);
+			SDL_GetWindowSize(g_window, &w, &h);
+		}
 		save_win_pos_ini(x, y, w, h);
 	}
 }
@@ -167,7 +178,7 @@ int goz_video_init(void)
 		SDL_WINDOWPOS_CENTERED,
 		LYNX_W * WIN_SCALE,
 		LYNX_H * WIN_SCALE,
-		0);
+		SDL_WINDOW_RESIZABLE);
 	if(!g_window) {
 		glog("SDL_CreateWindow: %s\n", SDL_GetError());
 		return -1;
@@ -187,7 +198,7 @@ int goz_video_init(void)
 		return -1;
 	}
 	SDL_RenderSetLogicalSize(g_renderer, LYNX_W, LYNX_H);
-	glog("video: %dx%d logical x%d, vsync=%s\n",
+	glog("video: %dx%d logical x%d, vsync=%s (resizable)\n",
 		LYNX_W, LYNX_H, WIN_SCALE, g_vsync ? "on" : "off");
 
 	{
@@ -199,12 +210,51 @@ int goz_video_init(void)
 		w=h=0;
 		get_win_pos_ini(&x, &y, &w, &h);
 		SDL_SetWindowPosition(g_window, x, y);
+		if(w > 0 && h > 0)
+			SDL_SetWindowSize(g_window, w, h);
+		g_win_x = x;
+		g_win_y = y;
+		SDL_GetWindowSize(g_window, &g_win_w, &g_win_h);
 		x=y=w=0;
 		h=800;
 		get_console_pos_ini(&x,&y,&w,&h);
 		move_console_window(x,y,w,h);
 	}
 	return 0;
+}
+
+/*
+ * F toggle: borderless desktop fullscreen (keeps desktop / other windows).
+ * Not exclusive SDL_WINDOW_FULLSCREEN.
+ */
+int goz_video_toggle_fullscreen(void)
+{
+	if(!g_window)
+		return 0;
+	if(!g_fullscreen) {
+		SDL_GetWindowPosition(g_window, &g_win_x, &g_win_y);
+		SDL_GetWindowSize(g_window, &g_win_w, &g_win_h);
+		if(SDL_SetWindowFullscreen(g_window,
+			SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) {
+			glog("video: fullscreen failed: %s\n", SDL_GetError());
+			return 0;
+		}
+		g_fullscreen = 1;
+		glog("video: fullscreen ON (desktop)\n");
+	} else {
+		if(SDL_SetWindowFullscreen(g_window, 0) != 0) {
+			glog("video: leave fullscreen failed: %s\n",
+				SDL_GetError());
+			return 1;
+		}
+		g_fullscreen = 0;
+		if(g_win_w > 0 && g_win_h > 0) {
+			SDL_SetWindowSize(g_window, g_win_w, g_win_h);
+			SDL_SetWindowPosition(g_window, g_win_x, g_win_y);
+		}
+		glog("video: fullscreen OFF\n");
+	}
+	return g_fullscreen;
 }
 
 void goz_video_shutdown(void)

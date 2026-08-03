@@ -68,6 +68,7 @@ int goz_video_get_overlay(void);
 int goz_video_cycle_overlay(void);
 void goz_video_reclaim_focus(void);
 int goz_video_async_escape(void);
+int goz_video_toggle_fullscreen(void);
 void save_window_positions();
 
 /* audio.c -- Mikey + SDL + digi PCM */
@@ -488,6 +489,9 @@ void main_loop(void)
 						(void)save_game_state(slot);
 					else
 						(void)load_game_state(slot);
+				} else if(!ev.key.repeat &&
+					ev.key.keysym.sym == SDLK_f) {
+					(void)goz_video_toggle_fullscreen();
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -604,7 +608,7 @@ int main(int argc, char *argv[])
 	glog(
 		"GOZ PC. Arrows move, Z/X=A/B, A/S=OPT1/2\n"
 		"Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
-		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
+		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute, F=fullscreen\n"
 		"Numpad +/- (or =/-) = dock stage\n"
 		"1-4 = load goz_saveN.bin; Ctrl+1-4 = save slot\n"
 		"R = reload %s (or cold boot); Ctrl+R = always cold boot\n",
