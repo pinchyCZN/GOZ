@@ -45,11 +45,10 @@ Reload dump:  R -- goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
               + goz_dock_reapply_stage_override (last +/- stage if any;
               else leave dump stage). g_boot_dump from main()/argv[1].
 Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
-              A/B leave menu; Tab/V = OPT1 (password); B = OPT2;
-              N = Lynx Pause ($FCB1; press again to resume); Space = host
-              freeze; any button skips. Numpad +/- (or =/-) steps stages
-              in dock OR while menu CODE entry is up (fills $74..$77).
-              portal/brain intros.
+              Arrows = dpad; Z/X = Lynx A/B; A/S = OPT1/OPT2 (password /
+              option). Space = host freeze; any button skips. Numpad +/-
+              (or =/-) steps stages in dock OR while menu CODE entry is
+              up (fills $74..$77). portal/brain intros.
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
 PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)

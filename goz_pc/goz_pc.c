@@ -845,28 +845,26 @@ static void apply_sdl_joystick(void)
 	byte joy = 0;
 
 	ks = SDL_GetKeyboardState(NULL);
-	/* PC Up/Down swapped vs FCB0: guest +Y is screen-down (Suzy/SDL).
-	 * Physical Up -> JOY_DOWN (Y--) = move toward top of screen. */
-	if(ks[SDL_SCANCODE_UP] || ks[SDL_SCANCODE_W])
+	/* Arrows only (no WASD). PC Up/Down swapped vs FCB0: guest +Y is
+	 * screen-down. Physical Up -> JOY_DOWN (Y--) = toward top of screen. */
+	if(ks[SDL_SCANCODE_UP])
 		joy |= JOY_DOWN;
-	if(ks[SDL_SCANCODE_DOWN] || ks[SDL_SCANCODE_S])
+	if(ks[SDL_SCANCODE_DOWN])
 		joy |= JOY_UP;
-	/* PC Left/Right swapped vs FCB0: guest Left=+X (Suzy rightward).
-	 * So physical Left key -> JOY_RIGHT (X--) = move left on screen. */
-	if(ks[SDL_SCANCODE_LEFT] || ks[SDL_SCANCODE_A])
+	/* PC Left/Right swapped vs FCB0: guest Left=+X (Suzy rightward). */
+	if(ks[SDL_SCANCODE_LEFT])
 		joy |= JOY_RIGHT;
-	if(ks[SDL_SCANCODE_RIGHT] || ks[SDL_SCANCODE_D])
+	if(ks[SDL_SCANCODE_RIGHT])
 		joy |= JOY_LEFT;
-	/* Lynx A/B: Z/X (or J/K). Not Ctrl/Alt -- breaks Ctrl-R reload. */
-	if(ks[SDL_SCANCODE_Z] || ks[SDL_SCANCODE_J])
+	/* Lynx A/B: Z/X  */
+	if(ks[SDL_SCANCODE_Z])
 		joy |= JOY_A;
-	if(ks[SDL_SCANCODE_X] || ks[SDL_SCANCODE_K])
+	if(ks[SDL_SCANCODE_X])
 		joy |= JOY_B;
-	/* Option (OPT1): menu -> password (FUN_1064). */
-	if(ks[SDL_SCANCODE_TAB] || ks[SDL_SCANCODE_V])
+	/* Option: A = OPT1 (menu password), S = OPT2. */
+	if(ks[SDL_SCANCODE_A])
 		joy |= JOY_OPT1;
-	/* OPT2 ($FCB0 bit2). Not Lynx B (that is JOY_B on X/K). */
-	if(ks[SDL_SCANCODE_B])
+	if(ks[SDL_SCANCODE_S])
 		joy |= JOY_OPT2;
 
 	DAT_fcb0 = joy;
@@ -1827,7 +1825,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
 	//dump = "n:\\DEV\\GOZ\\dump_dock.bin"; cold = 0;
-	//dump="b:\gears_ending_dump.bin"; cold=0;
+	//dump="b:\\portal_ready.bin"; cold=0;
 	//dump = "b:\\gears_last_boss.bin"; cold=0;
 
 	if(argc >= 2) {
@@ -1859,7 +1857,8 @@ int main(int argc, char *argv[])
 		return 1;
 
 	fprintf(stderr,
-		"GOZ PC. Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
+		"GOZ PC. Arrows move, Z/X=A/B, A/S=OPT1/2\n"
+		"Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
 		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
 		"Numpad +/- (or =/-) = dock stage, R = reload %s\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
