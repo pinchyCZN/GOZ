@@ -10,6 +10,7 @@
 #define WINDOW_SECTION_NAME "WINDOW"
 #define CONSOLE_SECTION_NAME "CONSOLE"
 #define GOZ_SECTION_NAME "GOZ"
+#pragma warning(disable:4996)
 
 typedef enum {
 	INI_TYPE_INT = 0,
