@@ -1331,7 +1331,7 @@ void main_loop_frame(void)
 	}
 }
 
-/* LAB_0501 — keep looping frames until lives < 0 (tools / non-SDL). */
+/* LAB_0501 -- keep looping frames until lives < 0 (tools / non-SDL). */
 void main_loop_tick(void)
 {
 	while(DAT_0082 >= 0)
@@ -1345,7 +1345,6 @@ void main_loop_tick(void)
  * runs menu/stage setup (FUN_0c4b, load_stage), then main_loop_tick.
  * When lives exhaust, hands off to FUN_0dc2 (title/restart).
  */
-// FUN_0400
 void boot_and_run(void)
 
 {
@@ -1435,13 +1434,6 @@ void boot_and_run(void)
 }
 
 
-
-// WARNING: Removing unreachable block (RAM,0x05f0)
-// WARNING: Removing unreachable block (RAM,0x05f7)
-// WARNING: Removing unreachable block (RAM,0x05fe)
-// WARNING: Removing unreachable block (RAM,0x0608)
-// WARNING: Removing unreachable block (RAM,0x0610)
-// WARNING: Removing unreachable block (RAM,0x0612)
 /*
  * suzy_wait_blit - Suzy blit / display handoff (NOT vblank).
  * Original: FUN_0576 ($0576).
@@ -1460,7 +1452,6 @@ void boot_and_run(void)
  *     then STZ $9C. Ghidra dropped this as "unreachable" -- it is live.
  * Soft Suzy / ship colors depend on that push; FUN_0b7f sets $9C after lerp.
  */
-// FUN_0576
 void suzy_wait_blit(void)
 
 {
@@ -1493,7 +1484,6 @@ void suzy_wait_blit(void)
 }
 
 
-
 /*
  * poll_input - joypad / option-button handling for the frame.
  *
@@ -1504,7 +1494,6 @@ void suzy_wait_blit(void)
  * option UI). Some paths inlined JMP LAB_0501 (now main_loop_tick).
  * Menus / option semantics still TBD - position mapping is enough for now.
  */
-// FUN_0619
 void poll_input(void)
 
 {
@@ -1615,7 +1604,6 @@ LAB_06a7:
 }
 
 
-
 /* Returns 6502 carry: SEC=1 (option toggled), CLC=0 (no action / other paths). */
 byte FUN_0699(void)
 
@@ -1672,7 +1660,6 @@ LAB_06a7:
 }
 
 
-
 byte FUN_06ff(void)
 
 {
@@ -1684,7 +1671,6 @@ byte FUN_06ff(void)
 }
 
 
-
 byte FUN_0715(void)
 
 {
@@ -1694,7 +1680,6 @@ byte FUN_0715(void)
 	DAT_00e1 = DAT_fcb1;
 	return bVar1 & DAT_fcb1;
 }
-
 
 
 undefined1 FUN_0765(void)
@@ -1743,7 +1728,6 @@ undefined1 FUN_0765(void)
 }
 
 
-
 void FUN_07bb(void)
 
 {
@@ -1758,9 +1742,6 @@ void FUN_07bb(void)
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * load_stage - reset world state and spawn/load the current stage.
  *
@@ -1768,7 +1749,6 @@ void FUN_07bb(void)
  * object pool (FUN_33d8), runs Suzy math setup (FUN_4161), and spawns
  * objects via FUN_3420. DAT_002f selects stage/mode.
  */
-// FUN_07c3
 void load_stage(void)
 
 {
@@ -1981,7 +1961,6 @@ void load_stage(void)
 }
 
 
-
 void FUN_0906(char param_1)
 
 {
@@ -2005,7 +1984,6 @@ void FUN_0906(char param_1)
 }
 
 
-
 /*
  * FUN_0926 - clear HUD color banks and push palette to Mikey.
  * Guest $0926. Zeros $300..$31F and $320..$33F, TRB #$20 @$36B4, then spins
@@ -2013,7 +1991,6 @@ void FUN_0906(char param_1)
  * wait into `while(true)` and dropped the $0320->$FDA0 copy. PC: skip the
  * hardware wait (same pattern as suzy_wait_blit), keep the copy + $9C=1.
  */
-// FUN_0926
 void FUN_0926(void)
 
 {
@@ -2038,7 +2015,6 @@ void FUN_0926(void)
 }
 
 
-
 /*
  * FUN_0954 - guest $0954. Fade / settle colors to template 0 (black @$099F).
  * Sets $07=0, $20=1, FUN_0968(0), then FUN_0f9d until $9B==0 (nibble lerp
@@ -2046,7 +2022,6 @@ void FUN_0926(void)
  * (goz_dock_exit_to_stage) so SDL can Present the fade; nested callers
  * (portal $13 / $10 coda) still use this blocking form.
  */
-// FUN_0954
 void FUN_0954(void)
 
 {
@@ -2061,7 +2036,6 @@ void FUN_0954(void)
 }
 
 
-
 /*
  * FUN_0968 - guest $0968. Load 32-byte color target bank into $0300..$033F
  * from template table @$0981 (word ptrs). Index 0 = black fade ($099F);
@@ -2072,7 +2046,6 @@ void FUN_0954(void)
  * this copied g_ram[0..] and never applied real templates (ship went black
  * after dock exit). Read the table from g_ram.
  */
-// FUN_0968
 void FUN_0968(char param_1)
 
 {
@@ -2097,13 +2070,11 @@ void FUN_0968(char param_1)
 }
 
 
-
 /*
  * FUN_0b7f - guest $0B7F. Nibble-lerp $0320/$0330 toward $0300/$0310.
  * If $07 < 0, only run when ($08 & 7) == 0 (throttle). When $9B busy:
  * one step via FUN_0BDB, set $9C so suzy_wait_blit pushes to $FDA0.
  */
-// FUN_0b7f
 void FUN_0b7f(void)
 
 {
@@ -2140,7 +2111,6 @@ void FUN_0b7f(void)
 }
 
 
-
 byte FUN_0bdb(byte param_1, undefined1 param_2)
 
 {
@@ -2156,9 +2126,6 @@ byte FUN_0bdb(byte param_1, undefined1 param_2)
 	return param_1;
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
  * Host attract / cold boot (SDL-safe).
@@ -2734,7 +2701,6 @@ static int goz_load_cart_resident(void)
  * PC: zero RAM, load cart @$0B67 -> @$0400, page clears, FUN_0765 + menu.
  * Returns 1 on success, 0 on failure.
  */
-// FUN_0400 (host entry; see also boot_and_run)
 int goz_cold_boot(void)
 {
 	byte bVar1;
@@ -2953,7 +2919,6 @@ LAB_0cde:
 }
 
 
-
 /* FUN_0d6c - set dock tube clamps: Ymax=$89=$E6, Ymin=$8A=$D4, Xmin=$8B=$39 */
 void FUN_0d6c(void)
 
@@ -3067,7 +3032,6 @@ static void goz_host_enter_dock_from_portal(void)
 }
 
 
-
 /* FUN_0d79 - enter dock: $87<-$2F, $2F=0, $62=1, clamps C0/75/1C,
  * load_stage($00). Also FUN_0968($dba[$87&7]), FUN_103c($87) password
  * unpack into $78..$7B, copy -> $74..$77. */
@@ -3095,7 +3059,6 @@ void FUN_0d79(void)
 	} while(-1 < cVar1);
 	return;
 }
-
 
 
 void FUN_0dc2(void)
@@ -3137,9 +3100,6 @@ LAB_0dc2:
 	goto LAB_0dc2;
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 void FUN_0de7(void)
 
@@ -3285,7 +3245,6 @@ LAB_0f37:
 }
 
 
-
 /*
  * FUN_0f53 - enter dock after $10 coda (death / script $FF).
  *
@@ -3408,7 +3367,6 @@ void FUN_0f53(void)
 }
 
 
-
 void FUN_0f92(void)
 
 {
@@ -3421,7 +3379,6 @@ void FUN_0f92(void)
 	} while(cStack0000 != 0);
 	return;
 }
-
 
 
 void FUN_0f94(char param_1)
@@ -3438,7 +3395,6 @@ void FUN_0f94(char param_1)
 }
 
 
-
 void FUN_0f9d(void)
 
 {
@@ -3450,7 +3406,6 @@ void FUN_0f9d(void)
 	poll_input();
 	return;
 }
-
 
 
 void FUN_0fae(void)
@@ -3465,7 +3420,6 @@ void FUN_0fae(void)
 	FUN_190e();
 	return;
 }
-
 
 
 /*
@@ -3483,7 +3437,6 @@ void FUN_0fae(void)
  * 2) Ghidra kept Y=3 for the second byte, overwriting $7B/$7A instead of
  *    DEY#2 -> $79/$78. Even with g_ram, only two slots were written.
  */
-// FUN_103c
 void FUN_103c(char param_1)
 
 {
@@ -3498,12 +3451,10 @@ void FUN_103c(char param_1)
 }
 
 
-
 /*
  * FUN_1044 - unpack one password table byte into $78+Y / $78+Y-1.
  * Guest: LDA $0FC6,X / LSR*4 -> ($78),Y / AND #$0F -> ($78),Y-1.
  */
-// FUN_1044
 void FUN_1044(byte param_1, byte param_2)
 
 {
@@ -3516,7 +3467,6 @@ void FUN_1044(byte param_1, byte param_2)
 }
 
 
-
 void FUN_1058(void)
 
 {
@@ -3525,7 +3475,6 @@ void FUN_1058(void)
 	FUN_1cad(3);
 	return;
 }
-
 
 
 /*
@@ -3663,7 +3612,6 @@ LAB_10e7:
 }
 
 
-
 byte FUN_1156(void)
 
 {
@@ -3680,7 +3628,6 @@ byte FUN_1156(void)
  * Returns 1=SEC if |dY| < 6 (hi==0 && lo<6, or hi==$FF && lo>=$FA),
  * else 0=CLC. Used by t$59 to bounce off peer/path markers.
  */
-// FUN_117f
 byte FUN_117f(void)
 {
 	byte *cur = GUEST_PTR(DAT_003d);
@@ -3709,7 +3656,6 @@ byte FUN_117f(void)
  * screen space (sets DAT_00ec if off-screen). Guest $11A3.
  * Y' = Y - $9D (16-bit); X absolute. Flip extents via SPRCTL0 $10/$20.
  */
-// FUN_11a3
 void FUN_11a3(void)
 {
 	byte *obj;
@@ -3808,7 +3754,6 @@ void FUN_11a3(void)
 }
 
 
-
 /*
  * FUN_1265 - bind score BCD $32..$35 -> digit glyphs @$14F2.
  * Display order: $35,$34,$33,$32 (MSB->LSB), each byte two BCD digits via
@@ -3841,7 +3786,6 @@ void FUN_1265(void)
 }
 
 
-
 void FUN_1281(void)
 
 {
@@ -3856,7 +3800,6 @@ void FUN_1281(void)
 }
 
 
-
 void FUN_128c(byte param_1)
 
 {
@@ -3865,7 +3808,6 @@ void FUN_128c(byte param_1)
 	FUN_129d(param_1 & 0xf);
 	return;
 }
-
 
 
 void FUN_129d(byte param_1)
@@ -3886,7 +3828,6 @@ void FUN_129d(byte param_1)
 }
 
 
-
 void FUN_12a7(void)
 
 {
@@ -3897,7 +3838,6 @@ void FUN_12a7(void)
 	                    ((ushort)g_ram[(ushort)(DAT_0039 + 4)] << 8));
 	return;
 }
-
 
 
 /*
@@ -3922,7 +3862,6 @@ void FUN_12cb(void)
 }
 
 
-
 /*
  * FUN_15b5 - type id -> template table slot ptr in $4C/$4D (guest $15B5).
  * slot = type*2 + $4314. Sets _DAT_004c into g_ram.
@@ -3942,9 +3881,6 @@ void FUN_15b5(char param_1)
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * update_objects - walk the active object list for one frame.
  *
@@ -3955,7 +3891,6 @@ void FUN_15b5(char param_1)
  * Record layout: see GoObj / GOZ_OBJ_SIZE. List ends when type (+2) == $FF.
  * After a full walk DAT_003d may leave the pool (e.g. $1573) - ignore that.
  */
-// FUN_15cc
 void update_objects(void)
 
 {
@@ -4039,7 +3974,6 @@ void update_objects(void)
 		}
 	} while(true);
 }
-
 
 
 void FUN_165f(void)
@@ -4852,7 +4786,6 @@ void FUN_165f(void)
 }
 
 
-
 /*
  * FUN_1662 - on-screen test (guest $1662). Returns 6502 C: 1=SEC cull,
  * 0=CLC keep. Call site $1617 BCC keep / BCS -> FUN_362a.
@@ -4868,7 +4801,6 @@ void FUN_165f(void)
  * Prior host body was Ghidra flag soup and returned leftover SBC bytes
  * instead of C — high-X shots ($0Bxx+) stayed live forever (pool starve).
  */
-// FUN_1662
 byte FUN_1662(void)
 
 {
@@ -4939,7 +4871,6 @@ byte FUN_1662(void)
 }
 
 
-
 void FUN_1729(void)
 
 {
@@ -4952,7 +4883,6 @@ void FUN_1729(void)
 	}
 	return;
 }
-
 
 
 void FUN_1766(void)
@@ -4972,7 +4902,6 @@ void FUN_1766(void)
 	} while(-1 < DAT_0064);
 	return;
 }
-
 
 
 /*
@@ -5002,7 +4931,6 @@ static void goz_script_fe_cull_10_1d(void)
 	}
 }
 
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
  * cart_script_vm - cart/script bytecode interpreter (shared LAB_1794 body).
@@ -5017,7 +4945,6 @@ static void goz_script_fe_cull_10_1d(void)
  * Opcode $FE (guest $17A5->$18CE): cull $10..$1D, then $8D=5 / 5x FUN_191c.
  * Guest BCS after $366B (next hi==0 / DAT_3689) aborts to LAB_1794.
  */
-// FUN_1784
 void cart_script_vm(void)
 
 {
@@ -5214,7 +5141,6 @@ LAB_1821:
 }
 
 
-
 /*
  * FUN_190e - periodic queue spawn (guest $190E).
  *   if ($0A&4) RTS
@@ -5300,7 +5226,6 @@ void FUN_1935(void)
 }
 
 
-
 undefined1 FUN_19a5(void)
 
 {
@@ -5319,14 +5244,10 @@ undefined1 FUN_19a5(void)
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * cart_script_vm_19c2 - script VM entry: read flag byte, FUN_0968, then LAB_1794.
  * Guest: FUN_19c2 ($19c2). Same bytecode loop as cart_script_vm.
  */
-// FUN_19c2
 void cart_script_vm_19c2(void)
 
 {
@@ -5521,14 +5442,10 @@ LAB_1821:
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * cart_script_vm_19d1 - script VM entry: init a timer/slot from param, then LAB_1794.
  * Guest: FUN_19d1 ($19d1). Same bytecode loop as cart_script_vm.
  */
-// FUN_19d1
 void cart_script_vm_19d1(char param_1)
 
 {
@@ -5725,14 +5642,10 @@ LAB_1821:
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * cart_script_vm_19e5 - script VM entry: copy a byte block to $0200 page, then LAB_1794.
  * Guest: FUN_19e5 ($19e5). Same bytecode loop as cart_script_vm.
  */
-// FUN_19e5
 void cart_script_vm_19e5(void)
 
 {
@@ -5934,14 +5847,10 @@ LAB_1821:
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * cart_script_vm_1a04 - script VM entry: store one byte to slot+0x94, then LAB_1794.
  * Guest: FUN_1a04 ($1a04). Same bytecode loop as cart_script_vm.
  */
-// FUN_1a04
 void cart_script_vm_1a04(void)
 
 {
@@ -6134,7 +6043,6 @@ LAB_1821:
 }
 
 
-
 /*
  * FUN_1a45 - force-load type template from cart (guest $1A45).
  * STA $E2 / JSR $15B5 / BRA $1A58 (no "already loaded" check).
@@ -6147,7 +6055,6 @@ void FUN_1a45(undefined1 param_1)
 	FUN_1a58();
 	return;
 }
-
 
 
 /*
@@ -6166,7 +6073,6 @@ void FUN_1a4c(char param_1)
 	FUN_1a58();
 	return;
 }
-
 
 
 /*
@@ -6222,7 +6128,6 @@ void FUN_1a58(void)
 }
 
 
-
 /*
  * FUN_1aaa - add $F6/$F7 to word at ($F6),Y then DEC hi (guest $1AAA).
  * Relocates a pointer stored relative to the load base. Y = 0 or 2.
@@ -6249,7 +6154,6 @@ void FUN_1aaa(byte param_1)
 }
 
 
-
 /*
  * FUN_1afe - add signed 8-bit delta to GoObj Y word (+9/+10).
  *
@@ -6257,7 +6161,6 @@ void FUN_1aaa(byte param_1)
  * ($1B02: LDY #7 then same ADC ($3D),Y word). Ghidra often shows these
  * as separate full copies; one leaf, Y selects axis.
  */
-// FUN_1afe
 void FUN_1afe(byte param_1)
 
 {
@@ -6283,7 +6186,6 @@ void FUN_1afe(byte param_1)
  * for +9/+10 (Y). Not a switch. Twin reverse at $1BBE/$1BC5 ($F6->$3D).
  * Same BRA-skip pattern as $1AFE/$1B02 (Y=#9 BRA / Y=#7 shared body).
  */
-// FUN_1bad
 void FUN_1bad(void)
 {
 	byte *src = GUEST_PTR(DAT_003d);
@@ -6299,7 +6201,6 @@ void FUN_1bad(void)
 /*
  * FUN_1b19 - add signed 8-bit delta to child Y ($F6+9). Guest $1B19.
  */
-// FUN_1b19
 void FUN_1b19(byte delta)
 {
 	byte *dst = _DAT_00f6;
@@ -6316,7 +6217,6 @@ void FUN_1b19(byte delta)
 /*
  * FUN_1b1d - add signed 8-bit delta to child X ($F6+7). Guest $1B1D.
  */
-// FUN_1b1d
 void FUN_1b1d(byte delta)
 {
 	byte *dst = _DAT_00f6;
@@ -6331,13 +6231,11 @@ void FUN_1b1d(byte delta)
 }
 
 
-
 /*
  * FUN_2f48 - spawn typed child near parent. Guest $2F48.
  * B-fire path: A=0 X=$0E Y=$06/$08 -> alloc t$05, place, +$24=A (0).
  * Returns 1 if SEC (fail), 0 if CLC (ok).
  */
-// FUN_2f48
 byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
 {
 	DAT_00c7 = a_flag;
@@ -6372,7 +6270,6 @@ byte FUN_2f48(byte a_flag, byte x_off, byte y_off)
  * (ADC lo/hi then DEC A on hi). X=1,Y=$E3 => type_rec+$E3 SPRIMAGE.
  * Sister $2784 writes ($F6) instead (t$69 tentacle pen).
  */
-// FUN_276e
 void FUN_276e(byte y_lo, byte x_hi)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6388,7 +6285,6 @@ void FUN_276e(byte y_lo, byte x_hi)
  * FUN_2772 - guest $2772. Same as $276E but addend already in $48/$49.
  * t$56 crystals use this after loading upright/diagonal pen offsets.
  */
-// FUN_2772
 void FUN_2772(void)
 {
 	FUN_276e(g_ram[0x48], g_ram[0x49]);
@@ -6398,7 +6294,6 @@ void FUN_2772(void)
  * FUN_2784 - guest $2784. Like $276E but SPRIMAGE lands on child ($F6).
  * t$69: LDX#1 LDY#$C0 after spawn → type_rec+$01C0-$100 on tentacles.
  */
-// FUN_2784
 void FUN_2784(byte y_lo, byte x_hi)
 {
 	byte *child = GUEST_PTR(CONCAT11((byte)DAT_00f7, DAT_00f6));
@@ -6440,7 +6335,6 @@ static byte goz_hitlist_register(byte x)
  * FUN_2f84 - guest $2F84. Same register as $2F88 but skips $61>=$1F
  * free/abort (BRA into INC). Used by t$03 exhaust and active t$04 shield.
  */
-// FUN_2f84
 byte FUN_2f84(void)
 {
 	return goz_hitlist_register((byte)DAT_0061);
@@ -6451,7 +6345,6 @@ byte FUN_2f84(void)
  *   if $61>=$1F: FUN_35f7 + strip AI return (host: return 1, caller RTS)
  *   else shared register body.
  */
-// FUN_2f88
 byte FUN_2f88(void)
 {
 	byte x = (byte)DAT_0061;
@@ -6468,7 +6361,6 @@ byte FUN_2f88(void)
  * Y/Y+1 (usually +$20), then add (delta_hi - old_hi_nibble)/16 into
  * position word at X (9=Y, 7=X). Used by bomb gravity $2878.
  */
-// FUN_1aba
 void FUN_1aba(byte pos_off, byte frac_off)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6511,7 +6403,6 @@ void FUN_1aba(byte pos_off, byte frac_off)
  * FUN_2878 - guest $2878. Bomb gravity for t$05 AI:
  *   word +$22/+23 += $0200; then FUN_1aba(pos=Y+9, frac=+$20).
  */
-// FUN_2878
 void FUN_2878(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6590,7 +6481,6 @@ void ai_shot_7053(void)
  * FUN_3018 - guest $3018. XOR child ($F6) SPRCTL0 with (rng<<2)&$30 —
  * random HFLIP/VFLIP bits on new explosion sparks.
  */
-// FUN_3018
 void FUN_3018(void)
 {
 	byte *child = _DAT_00f6;
@@ -6606,7 +6496,6 @@ void FUN_3018(void)
  * Same midpoint as goz_24a8. Fixes t$36 frog death sparks (and other
  * large-body $3058/$3031 callers) that Phase 0 put at origin+(10,-6).
  */
-// FUN_1b59
 void FUN_1b59(void)
 {
 	byte *child = _DAT_00f6;
@@ -6639,7 +6528,6 @@ void FUN_1b59(void)
  * bodies (t$36 frog: guest center is ~+28X/+23Y vs that stub; blasts sat
  * high/left of the body).
  */
-// FUN_3058
 byte FUN_3058(void)
 {
 	byte saved = DAT_35f6;
@@ -6663,7 +6551,6 @@ byte FUN_3058(void)
  * FUN_3031 - guest $3031. Sister of $3058 for FUN_1FC1 ($BC!=0):
  * SFX $02, FUN_3420(7), child +$20=2, FUN_1B59 then FUN_3018.
  */
-// FUN_3031
 byte FUN_3031(void)
 {
 	byte saved = DAT_35f6;
@@ -6688,7 +6575,6 @@ byte FUN_3031(void)
  * Leaves $F6 on the bomb so caller FUN_362a frees the bomb (not the FX).
  * Was wrongly approximated by FUN_3031 (left $F6 on FX; bomb survived).
  */
-// FUN_3080
 byte FUN_3080(void)
 {
 	byte saved = DAT_35f6;
@@ -6733,7 +6619,6 @@ byte FUN_3080(void)
  * $3018. No SFX here ($2294 plays #$0E x3 after $36C6). Kind +$20=2 drives
  * ai_scale_6cc8 LUT pulse (IMG $6D1D on stages where t$07 tmpl AI=$6CC8).
  */
-// FUN_3026
 byte FUN_3026(void)
 {
 	byte saved = DAT_35f6;
@@ -6755,7 +6640,6 @@ byte FUN_3026(void)
  * FUN_31fc - guest $31FC. Y = phase field; INC & $0F → phase; HSIZ/VSIZ lo
  * from $3213/$321B (16-entry breathe tables). Blobs use +$1F; t$62 chase +$22.
  */
-// FUN_31fc
 void FUN_31fc(byte phase_off)
 {
 	static const byte s_hsiz_lo[16] = {
@@ -6801,7 +6685,6 @@ static void FUN_3170(byte lo, byte hi)
  *   else if +$1F!=0 -> return 1 (alt path).
  *   else FUN_35f7 + return 2 (freed; guest also PLA PLA to skip AI RTS).
  */
-// FUN_1a0e
 byte FUN_1a0e(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6821,7 +6704,6 @@ byte FUN_1a0e(void)
  * Else set $70,X=1 and +$1F=1 for type-12 slot (X = type-$0C).
  * t$0E → $72 (also freezes SEBB t$1F emitters once claimed).
  */
-// FUN_1a28
 void FUN_1a28(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6896,7 +6778,6 @@ void ai_vlaser_653f(void)
  * DEC +$1F; while >=0 write HSIZ/VSIZ lo from LUTs $2FFD/$3003/$3006+$300F
  * by +$20; $FF..$FD clear a pen; else FUN_35f7. Scale pulse only.
  */
-// FUN_6cc8 (AI vector; not a Ghidra FUN_ name in dump)
 void ai_scale_6cc8(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -6944,7 +6825,6 @@ void ai_scale_6cc8(void)
  * Guest $1B02. Sign-extends param into $A8, ADC into obj at ($3D)+7/+8.
  * Called from apply_joy_step ($2FC5) with delta = $2FD4[index].
  */
-// FUN_1b02
 void FUN_1b02(byte param_1)
 
 {
@@ -6961,13 +6841,11 @@ void FUN_1b02(byte param_1)
 }
 
 
-
 /*
  * FUN_1b34 - typed spawn API (guest $1B34).
  * A=type, X/Y = place deltas. JSR $3420; on CC: FUN_1bad + FUN_1b19(Y) +
  * FUN_1b1d(X). Returns 1=SEC fail, 0=CLC ok. Spawner passes X=Y=0.
  */
-// FUN_1b34
 byte FUN_1b34(byte type, byte x_off, byte y_off)
 {
 	FUN_3420(type);
@@ -6982,7 +6860,6 @@ byte FUN_1b34(byte type, byte x_off, byte y_off)
 /*
  * FUN_1fa0 - guest $1FA0 PRNG. LDA $1FA0,Y / EOR $15CC,Y / EOR $09 / INC $09.
  */
-// FUN_1fa0
 byte FUN_1fa0(void)
 {
 	byte y = g_ram[0x09];
@@ -6995,7 +6872,6 @@ byte FUN_1fa0(void)
  * FUN_1faf - guest $1FAF PRNG (ANEX tentacle jitter).
  * INC $5F; on wrap INC $60&$7F; A = ($5F) EOR $5F EOR $60.
  */
-// FUN_1faf
 byte FUN_1faf(void)
 {
 	ushort p;
@@ -7012,7 +6888,6 @@ byte FUN_1faf(void)
  * xy via FUN_347d + FUN_1bad. Used by t$3B to birth t$3C tentacles.
  * Returns 1=SEC (stopped on alloc fail), 0=CLC all spawned.
  */
-// FUN_1be0
 byte FUN_1be0(byte count, byte type)
 {
 	while(count != 0) {
@@ -7148,7 +7023,6 @@ void ai_arm_778d(void)
  * FUN_1b42 - guest $1B42. Like $1B34 but FUN_347d (insert before) + place.
  * Dragon head spawns t$30 segments with X/Y deltas (usually 0,0).
  */
-// FUN_1b42
 byte FUN_1b42(byte type, byte x_off, byte y_off)
 {
 	FUN_347d(type);
@@ -7511,7 +7385,6 @@ static void path_vm_run(void)
  * $F9/$101/$119 (= hold Y + n*4). Freeze VPOS across the path run so
  * FUN_1b34(t$29) strips stay flat; still allow X-hold.
  */
-// FUN_261f
 void FUN_261f(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -7551,7 +7424,6 @@ void FUN_261f(void)
  * FUN_262f - guest $262F. Path VM at (type_record $4A) + A.
  * t$2D: LDA #$10 / JSR $262F -> script at tmpl+$10.
  */
-// FUN_262f
 void FUN_262f(byte a_off)
 {
 	FUN_262b(a_off, 0);
@@ -7560,7 +7432,6 @@ void FUN_262f(byte a_off)
 /*
  * FUN_262b - guest $262B. Like $262F but STX $B7 first (dragon path pick).
  */
-// FUN_262b
 void FUN_262b(byte a_off, byte b7)
 {
 	ushort base = (ushort)((ushort)DAT_004a + a_off);
@@ -7579,7 +7450,6 @@ void FUN_262b(byte a_off, byte b7)
  * on floor (staggered +$21/+23 phases). +$24=1..5: path VM only (no bounce).
  * Always bump + FUN_1fc9 #$99. Do not map AI to $761F (BASE t$5F).
  */
-// FUN_75f5
 void ai_face_75f5(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -9061,7 +8931,6 @@ void ai_shot_7e16(void)
 /*
  * FUN_2762 - guest $2762. $F6/$F7 = type record ($4A) + A.
  */
-// FUN_2762
 void FUN_2762(byte a_off)
 {
 	ushort p = (ushort)((ushort)DAT_004a + a_off);
@@ -9092,7 +8961,6 @@ static void goz_hit_kill_1fcd(void)
 /*
  * FUN_1fc9 - guest $1FC9. A = score. $BC=0 -> FUN_3058 on hit.
  */
-// FUN_1fc9
 void FUN_1fc9(byte score)
 {
 	DAT_00bb = score;
@@ -9106,7 +8974,6 @@ void FUN_1fc9(byte score)
  * FUN_1fc1 - guest $1FC1. A = score. $BC=1 -> FUN_3031 on hit.
  * t$31 blobs JSR with #$99.
  */
-// FUN_1fc1
 void FUN_1fc1(byte score)
 {
 	DAT_00bb = score;
@@ -9610,7 +9477,6 @@ static byte cry_tab8(ushort base, byte i, const byte *fallback)
  * spawn t$56 via $1B34($322B/$3233,X); child +$20 = (orient+delta)&7.
  * Returns 1=SEC fail, 0=CLC ok. Crystal calls with delta $01 then $FF.
  */
-// FUN_325d
 byte FUN_325d(byte delta)
 {
 	byte orient;
@@ -10349,7 +10215,6 @@ static void digi_eyes_from_samp(byte samp)
  * Host: fire-and-forget goz_pcm_play (rate GOZ_PCM_RATE_HZ, default 3000);
  * eye scrub from goz_pcm_pos while playing; goz_pcm_stop on joy / dock skip.
  */
-// FUN_8d90
 void ai_digi_8d90(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10659,7 +10524,6 @@ void ai_gate_7a77(void)
  *            on hit STA $88 (dock electrocute — host land tick).
  * Rising edge of low nibble==0: FUN_1cad(5) zap SFX.
  */
-// FUN_81d1 / tmpl AI $81D1
 void ai_electric_81d1(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10700,7 +10564,6 @@ void ai_electric_81d1(void)
  *   X outside [$37,$4B): STA $88 (zap). On exact park: $15=$1B=1,
  *   player +$1F=1 (locks ship; electric gates off via $15).
  */
-// FUN_753c / tmpl AI $753C
 void ai_park_753c(void)
 {
 	byte *player;
@@ -10781,7 +10644,6 @@ void ai_park_753c(void)
  * While $1A!=0: DEC $1A, X += $19, CTL0 = (($19>>2)&$20)^$20 | $45.
  * CTL1: $1A==0 -> SKIP; else clear SKIP.
  */
-// FUN_8171 / tmpl AI $8171
 void ai_pilot_8171(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10810,7 +10672,6 @@ void ai_pilot_8171(void)
  * While $17!=0: DEC $17 and Y += $16 (up to twice/frame). When the
  * second DEC hits 0: FUN_371f($F7) (audio voice clear).
  */
-// FUN_8100 / tmpl AI $8100
 void ai_elevator_8100(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10843,7 +10704,6 @@ void ai_elevator_8100(void)
  * FUN_1c55(1,3). Boot sets $AF=1; first dock enter copies to $B0 so the
  * sign shows once; later deaths with $B0=0 free it immediately.
  */
-// FUN_863b / tmpl AI $863B
 void ai_warn_863b(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10877,7 +10737,6 @@ void ai_warn_863b(void)
  * Menu/stage stream uses AI $9E7F (ai_menu_digit_9e7f): same body after
  * FUN_1b02(+$20) scroll cancel. Dock stays on $7FB2 (no world scroll).
  */
-// FUN_7fb2 / tmpl AI $7FB2
 void ai_dock_hud_7fb2(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -10964,7 +10823,6 @@ void ai_dock_hud_7fb2(void)
  * LDY #$20 / LDA ($3D),Y / JSR $1B02 then same body as $7FB2.
  * +$20 is usually 1 -- cancels listwalk X-1 so letters stay put.
  */
-// FUN_9e7f
 void ai_menu_digit_9e7f(void)
 {
 	FUN_1b02(GUEST_PTR(DAT_003d)[0x20]);
@@ -10975,7 +10833,6 @@ void ai_menu_digit_9e7f(void)
  * ai_menu_pin_74fd - guest menu t$4C @$74FD.
  * Each frame STA Xlo=$1C / Ylo=$AB (title / menu art pin after listwalk).
  */
-// FUN_74fd
 void ai_menu_pin_74fd(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11111,7 +10968,6 @@ static void goz_1fff_kill_addon(byte hit_x)
 	g_ram[0x3e] = (byte)(saved >> 8);
 }
 
-// FUN_1fff
 byte FUN_1fff(void)
 {
 	ushort player;
@@ -11300,7 +11156,6 @@ static byte goz_player_bump_2294(void)
  * effects bounce/kill t$0C..$0E even under godmode) then JMP $2294 player bump.
  * Used by ZORT ground/pipes/wrecks and BROT t$58 crystal barriers.
  */
-// FUN_1fe9
 void FUN_1fe9(void)
 {
 	(void)FUN_1fff();
@@ -11315,7 +11170,6 @@ void FUN_1fe9(void)
  *   on hit: SFX #$00, FUN_217c x2 soft shove (lighter than $2294 damage)
  * Stagger is spawn X/Y only; all live tiles CTL0=$85 (no H/VFLIP mix).
  */
-// FUN_2311
 void ai_seafloor_2311(void)
 {
 	(void)FUN_1fff();
@@ -11542,7 +11396,6 @@ void ai_bar_7c92(void)
  * HV=$0200 and doubled hitbox; without this, +$1F stays live and the
  * flicker branch in $7B72 HFLIP-jitters every frame.
  */
-// FUN_27e2
 static void FUN_27e2(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11575,7 +11428,6 @@ static void FUN_27e2(void)
  * If +$1F!=0: random HFLIP via FUN_1fa0 (one frame before scale latch).
  * FUN_27E2 latches scale from +$1F; JMP $1750 scroll-cancel like t$11.
  */
-// FUN_7b72
 void ai_scenery_7b72(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11616,7 +11468,6 @@ void ai_break_7c71(void)
  * wreck (gears_t70 keeps t$6F img $8110; pc_t70 had no t$6F left).
  * Dead $800A JMP $35F7 is unreachable from this AI.
  */
-// FUN_7fec
 void ai_break_7fec(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11643,7 +11494,6 @@ void ai_break_7fec(void)
  * (type_rec+$01B1 = $839F), keep testing $1FFF. Do NOT FUN_35f7 -- that
  * deleted the dome top on PC (gears_t71 keeps t$71 img $839F).
  */
-// FUN_81f7
 void ai_break_81f7(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11765,7 +11615,6 @@ void ai_column_7f96(void)
  * PC had no $8BD0 case: VSIZ stayed $0100, +$20 never advanced
  * (gears VSIZ~$0250 +$20~$62 vs pc $0100 +$20=$00).
  */
-// FUN_8bd0 / tmpl AI $8BD0
 void ai_flame_8bd0(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11812,7 +11661,6 @@ void ai_pipe_1fe9(void)
 /*
  * FUN_2289 - guest $2289. RNG gate when $63==0, then $2294 bump.
  */
-// FUN_2289
 byte FUN_2289(void)
 {
 	if(DAT_0063 == 0) {
@@ -11826,7 +11674,6 @@ byte FUN_2289(void)
  * FUN_1f93 - arm hostile death FX (exhaust AI JMP / laser JSR @$1FE0).
  * Guest $1F93: STA #3 to +$1F, STA #$0B to type.
  */
-// FUN_1f93
 void FUN_1f93(void)
 
 {
@@ -11849,7 +11696,6 @@ void FUN_1f93(void)
  * Dump chain stores per-enemy +$22 phases ($3E00..$0200) — that IS the
  * sine offset. Do not wipe vel or the rainbow freezes into a rigid slide.
  */
-// FUN_288f
 byte FUN_288f(byte a_base)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -11952,7 +11798,6 @@ post_emit:
 }
 
 
-
 void FUN_1c55(byte param_1, byte param_2)
 
 {
@@ -11992,7 +11837,6 @@ void FUN_1c55(byte param_1, byte param_2)
  * FUN_1c37 - guest $1C37. Same pen range as $1C55 but shifts ascending
  * (Y from X toward AB). Tank t$4F uses this when +$20>=0 (driving right).
  */
-// FUN_1c37
 void FUN_1c37(byte param_1, byte param_2)
 {
 	byte bVar1;
@@ -12037,7 +11881,6 @@ void FUN_1c6f(byte param_1, byte param_2)
 }
 
 
-
 byte FUN_1c98(byte param_1)
 
 {
@@ -12049,7 +11892,6 @@ byte FUN_1c98(byte param_1)
 	}
 	return bVar1 & 0xf;
 }
-
 
 
 /*
@@ -12076,7 +11918,6 @@ byte FUN_1cad(byte param_1)
 	/* Guest leaves A from audio_voice; callers that DEC A expect the index */
 	return param_1;
 }
-
 
 
 /*
@@ -12146,7 +11987,6 @@ void FUN_2203(void)
 }
 
 
-
 /*
  * FUN_225e - stage/bonus BCD add (guest $225E).
  * BIT $6F / BMI RTS; SED; CLC; ADC $33; BRA share-carry -> $34/$35; CLD;
@@ -12203,9 +12043,6 @@ void FUN_2269(byte param_1)
 	FUN_1265();
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
  * FUN_2326 - guest $2326. Lock player: $1B=1, player +$1F=1, SKIP on
@@ -12350,7 +12187,6 @@ void goz_dock_reapply_stage_override(void)
  * Godmode: always CLC — blocks FUN_2289 damage and other $2349 callers
  * (portal sign touch also misses; turn godmode off to enter portals).
  */
-// FUN_2349
 byte FUN_2349(void)
 
 {
@@ -12370,7 +12206,6 @@ byte FUN_2349(void)
 }
 
 
-
 void FUN_2385(void)
 
 {
@@ -12380,12 +12215,10 @@ void FUN_2385(void)
 }
 
 
-
 /*
  * FUN_23a1 - follow next-object link ($F6)+3/+4 -> $F6/$F7.
  * Guest: ORA next; BEQ SEC / else CLC. Return 1=SEC (null), 0=CLC.
  */
-// FUN_23a1
 byte FUN_23a1(void)
 {
 	ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
@@ -12403,7 +12236,6 @@ byte FUN_23a1(void)
 /*
  * FUN_239d - guest $239D. Like $23A1 but follows back link +$17/+18.
  */
-// FUN_239d
 byte FUN_239d(void)
 {
 	ushort cur = (ushort)CONCAT11((byte)DAT_00f7, DAT_00f6);
@@ -12422,7 +12254,6 @@ byte FUN_239d(void)
  * FUN_1bbe - guest $1BBE. Copy HPOS/VPOS from ($F6) onto ($3D).
  * Dragon segments use this to trail the next $2F/$30 in the chain.
  */
-// FUN_1bbe
 void FUN_1bbe(void)
 {
 	byte *src = _DAT_00f6;
@@ -12435,14 +12266,12 @@ void FUN_1bbe(void)
 }
 
 
-
 /*
  * FUN_23b6 - walk $F6 list until type==A (or end).
  * Guest: CMP type / BEQ RTS; JSR $23A1 / BCS RTS; loop.
  * Prior host used `while(!(A<=type))` which exited on the first type>A
  * (dock: $A9) — never reached t$01, then FUN_0f53 freed the player.
  */
-// FUN_23b6
 void FUN_23b6(byte param_1)
 
 {
@@ -12461,14 +12290,10 @@ void FUN_23b6(byte param_1)
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * FUN_23ba - guest $23BA. Walk forward from ($3D) next until type==A.
  * Returns 0=CLC found ($F6 on match), 1=SEC not found / empty.
  */
-// FUN_23ba
 byte FUN_23ba(byte param_1)
 {
 	ushort cur;
@@ -12493,7 +12318,6 @@ byte FUN_23ba(byte param_1)
  * $2391 then loop: match → CLC; type $07 → $239D continue; else SEC.
  * Returns 0=CLC found ($F6 on match), 1=SEC miss. Used by t$5E → head.
  */
-// FUN_23ee
 byte FUN_23ee(byte param_1)
 {
 	ushort cur;
@@ -12525,7 +12349,6 @@ byte FUN_23ee(byte param_1)
  * type A matches (does not abort on non-$07). t$36 body - mouth.
  * Returns 0=CLC found, 1=SEC miss.
  */
-// FUN_23d4
 byte FUN_23d4(byte param_1)
 {
 	ushort cur;
@@ -12563,7 +12386,6 @@ static void FUN_1bf5(void)
  * If HP==0: SEC (already dead). Else DEC HP, score, optional $3058 sparks.
  * Returns 1=SEC (kill), 0=CLC (still alive / skipped).
  */
-// FUN_1bfe
 byte FUN_1bfe(byte score, byte hp_off)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -13220,7 +13042,6 @@ static byte goz_32d4(byte factor)
  * goz_1cc2 - guest $1CC2: LDX $F7 / LDA $F6 / JSR $36E4 (Y = pri).
  * Cart stream at $F6/$F7 (often FUN_2762 type+off); not FUN_1cad table.
  */
-// FUN_1cc2
 static void goz_1cc2(byte pri)
 {
 	(void)audio_voice(DAT_00f6, (byte)DAT_00f7, pri);
@@ -14115,7 +13936,6 @@ void ai_ending_80(void)
  * Every tick: FUN_1c55; DEC +$1F; goz_3128(+$1F) shrink; at 0 free.
  * Spawn +$1F large (~$3C); HSIZ/VSIZ = +$1F<<4.
  */
-// FUN_77a4
 void ai_suit_77a4(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -14209,7 +14029,6 @@ static int goz_ai_is_song_arm_stub(ushort pc)
 		g_ram[(ushort)(pc + 6)] == 0x32;
 }
 
-// FUN_9316 (and other cart song stubs)
 static void ai_song_arm_stub(void)
 {
 	byte fd18 = g_ram[(ushort)(DAT_002d + 3)];
@@ -14237,7 +14056,6 @@ void ai_ending_9d(void)
  * JMP $1FC9 #$34 killable. ZEBA shares PC $7824 with BOTZ t$92 -- see
  * FUN_165f case $7824 type dispatch.
  */
-// FUN_7fc6 / ZEBA AI $7824
 void ai_coil_7fc6(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -14571,7 +14389,6 @@ void ai_brain_7633(void)
 }
 
 
-
 /*
  * FUN_2dc1 - player tilt / joy apply (guest $2DC1..~$2E68 X clamps).
  * Reads $FCB0 (unless $14!=0), indexes $2FE4->$CD, sets tilt row $B1,
@@ -14742,7 +14559,6 @@ void ai_part_7376(void)
  * INC $65 anti-cull; FUN_1c55(8,$0F) animates tip pens. Position / SKIP
  * come from FUN_2203 ($6B hit X from FUN_1fff).
  */
-// FUN_6f3d
 void ai_part_6f3d(void)
 {
 	DAT_0065 = (char)(DAT_0065 + 1);
@@ -14756,7 +14572,6 @@ void ai_part_6f3d(void)
  * FUN_1c37(1,5) pen churn every active tick. A-only ($68==2) drains $AE;
  * edge ($B4==2) also -$14. Abort -> $719A. $67!=0 after size -> $71A4.
  */
-// FUN_71b3
 void ai_shield_71b3(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -14843,7 +14658,6 @@ void ai_shield_71b3(void)
  * FUN_1fa0: (+$0F & $F0) | ((rand&3)+4) -- guest @$73B3..$73C5.
  * Beam length is HSIZ hi (+$0C) from FUN_2203; tip is t$06.
  */
-// FUN_738a
 void ai_weapon_738a(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
@@ -15232,7 +15046,6 @@ static void player_refresh_hitbox_2f20(void)
  * $2FDC dy = -1,-1,0,1,1,1,0,-1 (also tilt INC signs).
  * D=0 U=4 L=2 R=6.
  */
-// FUN_2fc5
 void FUN_2fc5(byte index)
 
 {
@@ -15246,14 +15059,12 @@ void FUN_2fc5(byte index)
 }
 
 
-
 void FUN_2ff4(void)
 
 {
 	DAT_003d = 0x4450; /* LDX #$50 / LDY #$44 */
 	return;
 }
-
 
 
 /*
@@ -15263,7 +15074,6 @@ void FUN_2ff4(void)
  * points DAT_003d / DAT_0037 / $F6 at GOZ_POOL_BASE ($4450), stride $27.
  * Confirmed in Gearlynx: post_pool_init logs show $3D=$4450 (pool).
  */
-// FUN_33d8
 void FUN_33d8(void)
 
 {
@@ -15376,9 +15186,6 @@ LAB_3572:
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * FUN_3420 - alloc type Y and insert AFTER current $3D (guest $3420).
  *   JSR $345D / $34B1; BCS fail
@@ -15423,15 +15230,11 @@ void FUN_3420(undefined1 param_1)
 }
 
 
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
-
 /*
  * FUN_345d - resolve type Y template ptr into $F6/$F7 (guest $345D).
  * STY $35C9 / JSR $15B5 / LDA ($4C) -> $F6/$F7. If hi==0: JSR $1A45
  * (force cart load) / LDY $35C9 / BRA retry. Callers treat $F7==0 as fail.
  */
-// FUN_345d
 void FUN_345d(undefined1 param_1)
 
 {
@@ -15469,9 +15272,6 @@ void FUN_345d(undefined1 param_1)
 	}
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
  * FUN_347d - alloc type Y and insert BEFORE current $3D (guest $347D).
@@ -15511,7 +15311,6 @@ void FUN_347d(undefined1 param_1)
 	GUEST_PTR(old_back)[4] = DAT_00f7;
 	return;
 }
-
 
 
 /*
@@ -15699,7 +15498,6 @@ byte FUN_34b1(void)
 }
 
 
-
 /*
  * FUN_35f7 - free current object at $3D (guest $35F7).
  * If $3D == $21/$22, clear that pair and $6B=$C8.
@@ -15728,9 +15526,6 @@ void FUN_35f7(void)
 	return;
 }
 
-
-
-// WARNING: Globals starting with '_' overlap smaller symbols at the same address
 
 /*
  * FUN_362a - unlink object at ($F6) (guest $362A).
@@ -15774,7 +15569,6 @@ void FUN_362a(void)
 	DAT_00f7 = (byte)(back >> 8);
 	return;
 }
-
 
 
 /*
@@ -15854,7 +15648,6 @@ void FUN_366b(void)
 }
 
 
-
 /*
  * FUN_368a - advance $3D to back (guest $368A).
  *   back=(+$17/+18); if back==0: SEC RTS; else $3D=back, CLC RTS.
@@ -15874,7 +15667,6 @@ void FUN_368a(void)
 	g_ram[0x3e] = (byte)(DAT_003d >> 8);
 	return;
 }
-
 
 
 /* goz_aud_read/write/write_block: audio.c (MikeyCh WriteAudio/ReadAudio). */
@@ -15907,7 +15699,6 @@ void FUN_36b5(void)
 }
 
 
-
 void FUN_36c6(void)
 
 {
@@ -15926,7 +15717,6 @@ void FUN_36c6(void)
 	DAT_39b4 = 0;
 	return;
 }
-
 
 
 /*
@@ -15975,7 +15765,10 @@ static void goz_audio_flush_arm(void)
 	}
 }
 
-// FUN_377e
+/*
+ * goz_audio_tick - soft voice flush/arm + SFX slide / stream reload.
+ * Guest: FUN_377e ($377E).
+ */
 void goz_audio_tick(void)
 {
 	int x;
@@ -16024,7 +15817,6 @@ void goz_audio_tick(void)
  * Guest does not flush here -- only STA $3A52 #$80; $377E flush arms Mikey.
  * Host: SDL Mikey synth in goz_pc.c.
  */
-// FUN_36e4
 byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 
 {
@@ -16060,13 +15852,11 @@ byte audio_voice(undefined1 param_1, byte param_2, undefined1 param_3)
 }
 
 
-
 /*
  * FUN_371f - kill voice by priority (guest $371F).
  * Guest CMP is 8-bit ($F7==$F7). Host must take byte -- char 0xF7 is -9
  * and never matches pri $F7 (elev SFX $09), so the hum never stopped.
  */
-// FUN_371f
 void FUN_371f(byte param_1)
 
 {
@@ -16091,7 +15881,6 @@ void FUN_371f(byte param_1)
  * FUN_372f - clear soft pri + Mikey CTL for slot X.
  * Guest: FUN_372f ($372f). Used by music tick when reclaiming voices.
  */
-// FUN_372f
 static void FUN_372f(byte slot)
 {
 	byte y;
@@ -16131,7 +15920,6 @@ static void goz_music_voice_arm(byte x)
  * goz_music_song_load - guest $3A71 / $3AA6.
  * A/X = song descriptor ptr. Seeds $3F6D/$3F71 pattern banks and $3F34 busy.
  */
-// FUN_3a71
 static void goz_music_song_load(byte alo, byte ahi)
 {
 	ushort song;
@@ -16199,7 +15987,6 @@ static void goz_music_song_load(byte alo, byte ahi)
  * One-shot: FUN_2762(song_off) + $3A71, then $FD18 = fd18.
  * If $DE!=0: optional FUN_3b16 stop when $0D was set.
  */
-// FUN_3286
 void goz_music_arm(byte song_off, byte fd18)
 {
 	g_ram[0xd1] = fd18;
@@ -16228,7 +16015,6 @@ void goz_music_arm(byte song_off, byte fd18)
 #include "goz_music_vm.h"
 
 
-
 undefined1 FUN_3763(undefined1 param_1)
 
 {
@@ -16249,7 +16035,6 @@ undefined1 FUN_3763(undefined1 param_1)
 }
 
 
-
 /*
  * FUN_382c - stream segment reload / column write. Guest $382C.
  * Rewritten from level1_memory.asm (not Ghidra C).
@@ -16261,7 +16046,6 @@ undefined1 FUN_3763(undefined1 param_1)
  * so ~8 IRQs then fe=$B8 / a46 bit5. Not a PC bug -- Gear frame snaps
  * simply miss that short window.
  */
-// FUN_382c
 void FUN_382c(byte param_1)
 {
 	ushort fp;
@@ -16403,13 +16187,11 @@ LAB_38ce:
 }
 
 
-
 /*
  * FUN_3947 - derive soft BAK/FB/CTL from stream columns. Guest $3947.
  * Rewritten from level1_memory.asm (Ghidra FB path missed AND #$3F after
  * the 39CE/39D2 rotate, so soft FB/CTL taps drifted vs Gear).
  */
-// FUN_3947
 void FUN_3947(byte param_1)
 {
 	byte y;
@@ -16468,7 +16250,6 @@ void FUN_3947(byte param_1)
 }
 
 
-
 void FUN_3a58(void)
 
 {
@@ -16484,7 +16265,6 @@ void FUN_3a58(void)
 	} while(-1 < (char)bVar1);
 	return;
 }
-
 
 
 void FUN_3b16(void)
@@ -16505,7 +16285,6 @@ void FUN_3b16(void)
 }
 
 
-
 void FUN_3b29(byte param_1)
 
 {
@@ -16513,7 +16292,6 @@ void FUN_3b29(byte param_1)
 	FUN_371f((&DAT_3fd3)[(byte)(&DAT_40ab)[param_1]]);
 	return;
 }
-
 
 
 void FUN_40ca(byte param_1)
@@ -16533,7 +16311,6 @@ void FUN_40ca(byte param_1)
 }
 
 
-
 void FUN_40ce(void)
 
 {
@@ -16543,7 +16320,6 @@ void FUN_40ce(void)
 	DAT_0377 = 0x40;
 	return;
 }
-
 
 
 /*
@@ -16569,7 +16345,6 @@ void FUN_4161(byte param_1, undefined1 param_2, byte param_3)
 	/* fall into $4182: X=page A=seeklo Y=seekhi from header */
 	FUN_4182(DAT_415a, DAT_4159, DAT_415b);
 }
-
 
 
 /*
@@ -16609,7 +16384,6 @@ void FUN_4182(byte param_1, undefined1 param_2, byte param_3)
 }
 
 
-
 /*
  * FUN_41d3 - fill dest from cart using length in hdr@$4159+6 (guest $41D3).
  * A!=0: dest = X/Y. A==0: dest = hdr[+4/+5]. Falls into FUN_41fe.
@@ -16636,7 +16410,6 @@ void FUN_41d3(char param_1, undefined1 param_2, undefined1 param_3)
 	FUN_41fe();
 	return;
 }
-
 
 
 /*
@@ -16710,7 +16483,6 @@ void FUN_41fe(void)
 }
 
 
-
 /*
  * FUN_428d - select cart page via Mikey AUDIN bit-bang (guest $428D).
  *
@@ -16752,7 +16524,6 @@ void FUN_428d(byte param_1)
 	g_ram[0x42c8] = DAT_42c8;
 	return;
 }
-
 
 
 /*
@@ -17254,4 +17025,3 @@ ushort goz_find_player(void)
 	}
 	return 0;
 }
-
