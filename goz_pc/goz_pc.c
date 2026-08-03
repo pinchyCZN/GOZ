@@ -170,22 +170,24 @@ static void goz_music_host_step(unsigned elapsed_us)
 	}
 }
 
-#define GOZ_LAST_BIN_PATH  "b:\\goz_last.bin"
 
 /* Full 64K RAM image for post-mortem (call after goz_sync_to_ram). */
 static void goz_dump_last_bin(void)
 {
 	FILE *f;
 	int addr;
-	f = fopen(GOZ_LAST_BIN_PATH, "wb");
+	const char *path=0;
+	const char *get_save_state_path();
+	path=get_save_state_path();
+	f = fopen(path, "wb");
 	if(!f) {
-		fprintf(stderr, "goz: cannot write %s\n", GOZ_LAST_BIN_PATH);
+		fprintf(stderr, "goz: cannot write %s\n", path);
 		return;
 	}
 	for(addr = 0xFD20; addr <= 0xFD3F; addr++)
 		g_ram[addr] = goz_aud_read((ushort)addr);
 	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000)
-		fprintf(stderr, "goz: short write %s\n", GOZ_LAST_BIN_PATH);
+		fprintf(stderr, "goz: short write %s\n", path);
 	fclose(f);
 }
 
@@ -470,7 +472,10 @@ void main_loop(void)
 	}
 	save_window_positions();
 	goz_sync_to_ram();
-	goz_dump_last_bin();
+	int ini_save_state_exit();
+	if(ini_save_state_exit()){
+		goz_dump_last_bin();
+	}
 
 	goz_audio_shutdown();
 	goz_video_shutdown();
