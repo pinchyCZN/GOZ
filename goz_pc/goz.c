@@ -1794,6 +1794,7 @@ void load_stage(void)
 	DAT_0022 = 0;
 	DAT_0023 = 0;
 	DAT_0028 = 0;
+	DAT_0029 = 0;
 	g_ram[0x08] = 0;
 	g_ram[0x0a] = 0;
 	g_ram[0x0b] = 0;

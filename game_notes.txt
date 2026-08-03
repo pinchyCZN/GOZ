@@ -5,7 +5,9 @@ and code_overview.txt — not here.
 
 Gear defaults: Z=A, X=B, arrows=dpad (config.cpp KeyA/KeyB).
 Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
-Godmode PC:   goz_pc G key / goz_godmode_* -- FUN_2349 always returns miss.
+Godmode PC:   goz_pc G key / g_godmode -- nonzero = FUN_2349 always miss.
+              Hold Left Shift: force g_godmode=0 (silent); restore on release.
+Damage PC:    goz_pc H key / g_damage_enable -- nonzero = $67 hit staging.
 Overlay PC:   O cycles none / ID only / ID+rect (Lynx logical; partly
               visible SCBs only; ID prefers above+centered, else clamp in FB).
 Audio PC:     step 4 -- goz_music_tick ($3B36) as C (goz_music_vm.inc from
@@ -18,30 +20,15 @@ Audio PC:     step 4 -- goz_music_tick ($3B36) as C (goz_music_vm.inc from
               goz_audio_tick inside music IRQ.
               Host gain: g_audio_volume 0..10; U/I; M mute.
               Oneshot PCM: GOZ_PCM_RATE_HZ (default 3000), GOZ_PCM_GAIN.
-Audio probe:  portal SFX compare (TEMP). PC: goz_portal_sfx_probe.h
-              (GOZ_PSFX_* + host Mikey lines). Gear: goz_debug.cpp.
-              Gear: B:\goz_portal_sfx_log.txt
-              PC:   B:\goz_portal_sfx_pc.txt
-              WAV:  B:\goz_portal_{gear,pc}.wav + _ch0/_ch1 stems
-                    (mono S16 @44100; soft window: first $1CC2 ->
-                    first ch1 FUN_382c mute $77A0 + ~100ms; ch0=
-                    waterfall $775E@$FB, ch1=trail $7781@$F9).
-                    ch1 tick: B:\goz_portal_ch1_{gear,pc}.txt
-                    (soft|fd|live + SF_*/FL_* flags each music tick).
-                    Compare:
-                    python tools/compare_portal_wav.py --stem ch1
-                    python tools/compare_portal_ch1.py
-                    SF_*=guest flush; FL_*=PC pull/SDL (Gear fd=live).
-                    Fix in flight: flush tags g_mikey_aud_wr so L8/OTH
-                    STA reseeds even when value unchanged (ch1 trail).
-              Suit uses DAT_003d (logs zp desync). host* = s_mikey_ch
-              after $FD pull (compare host O/int to Gear FD O/CT bit5).
-              soft dur cur/tgt + [psfx] 382c_enter/leave (ch0 mute?).
-              Host: callback $FD pull; LPF default 3000 (GOZ_AUDIO_LPF_HZ).
-              Mono only -- no ATTEN/MPAN/MSTEREO path.
-              Strip: GOZ_PORTAL_SFX_PROBE 0; grep GOZ_PSFX markers in
-              goz.c + goz_pc.c (+ Gear audio.cpp GOZ_DEBUG_HOOK wav).
-Intro probe:  Menu->A/B->portal on BOTH; do NOT skip. Tags: psfx snap.
+Audio probe:  voice/music ending BGM (TEMP). PC: goz_audio_dbg.h
+              (GOZ_ADBG_*). Gear: goz_debug.cpp (same tags).
+              PC:   B:\goz_audio_dbg_pc.txt
+              Gear: B:\goz_audio_dbg_gear.txt
+              Tags: voice 1cc2 sfx mute arm tick stage suit snap
+              Watch [voice] pri=FB WIN during load_stage/suit vs
+              [arm]/[tick] pri4= (music max ~DC loses to FB).
+              Strip: GOZ_AUDIO_DBG 0; grep GOZ_ADBG / goz_audio_dbg.
+Intro probe:  Menu->A/B->portal on BOTH; do NOT skip.
               Diff soft dur + 382c_* (ch0 fe->01 before 1CAD); then
               soft fb/ctl/a46 + host O/lfsr/int. Then WAVs + compare.
 Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
@@ -58,7 +45,10 @@ Reload dump:  R -- goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
               + goz_dock_reapply_stage_override (last +/- stage if any;
               else leave dump stage). g_boot_dump from main()/argv[1].
 Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
-              A/B leave menu; Tab/V = Option (password); any button skips
+              A/B leave menu; Tab/V = OPT1 (password); B = OPT2;
+              N = Lynx Pause ($FCB1; press again to resume); Space = host
+              freeze; any button skips. Numpad +/- (or =/-) steps stages
+              in dock OR while menu CODE entry is up (fills $74..$77).
               portal/brain intros.
 Log probes: B:\goz_debug_log.txt
 BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
@@ -72,15 +62,16 @@ Goal: same dump, same tags, diff soft voice @$39xx + Mikey @$FD20..
 CAPTURE a dump + Gear savestate (menu music, PC-safe)
   Same stop for both -- dump for PC load, savestate for clean Gear logs.
 
-  A. Cold boot gates.lnx in Gear (debug build with GOZ_DUMP_BUS_IO=1).
+  A. Cold boot gates.lnx in Gear (debug build; GOZ_DUMP_BUS_IO default 1).
   B. Break on ZP write $0D when value becomes 1 (song arm latch from
      $3286). Continue until that hits (title / menu song arm).
   C. Clear that BP. Set execute BP on $0576 (safe mid-frame point for
      dump; after arm path settles). Run until hit once. STOP here.
   D. At this $0576 stop (do not step away):
        1) Savestate  -> e.g. menu_audio.state  (Gear restart / clean log)
-       2) Memory Editor -> Save Memory As Binary -> dump_menu_audio.bin
-          (64KB; bus I/O overlay writes live $FC/$FD into the file)
+       2) Memory Editor RAM tab -> Save Memory As Binary
+          (64KB; overlays live Mikey audio $FD20..$FD3F + atten/pan/
+          MSTEREO -- not raw ram[] shadow at those addrs)
   E. Optional: delete B:\goz_audio_log.txt before the Gear run below so
      the file is fresh (probe also truncates on first open).
 
@@ -291,7 +282,7 @@ Index  Password  Table bytes   Notes
  52    NEAR      32 05         
  53    BOTZ      14 7A
  54    STOB      67 41
- 55    ????      BB BB         unset
+ 55    ????      BB BB         TRYX secret dock (blank CODE); +/- ok
  56    ????      BB BB
  57    ????      BB BB
  58    SSSS      66 66
@@ -320,10 +311,16 @@ Shared (every stage — not level-unique)
   t$00  scale pulse      AI $6CC8
   t$08  spawner          AI $6C3F
   t$0B  death FX         AI $6744
-  t$0E  vertical laser   AI $653F (pickup; claim → $72; fires t$05 +$24=3)
-  t$11  queue ship       AI $7BC5→$1750
+  t$0E  vertical laser   AI $653F (pickup; claim -> $72; fires t$05 +$24=3)
+  t$11  queue ship       AI $7BC5->$1750
 
-BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet — used early
+????  idx 55 (TRYX secret; blank CODE)  gears_secret_level.bin
+  t$97  developer faces  AI $75F5 (SPRIMAGE $761F shared). +$24==0 bounce
+                         FUN_288f; +$24=1..5 path table at type_rec+$10.
+                         t$08 spawns them; phases in +$21/+23 look like
+                         different faces moving differently.
+
+BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet -- used early
               dumps / dump_level1-style probes)
   t$2D  sine-chain hostile   AI $7906 + path VM $262F
   t$5F  stream hostile       AI $761F

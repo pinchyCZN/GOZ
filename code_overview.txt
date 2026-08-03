@@ -1346,9 +1346,9 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   callback synth unchanged. Catch-up via wall elapsed after Present.
 
 2026-07 Gear RAM binary dump bus I/O:
-  gui_debug_memory_save_dump: GOZ_DUMP_BUS_IO overlays $FC00-$FFFF via
-  Memory::Read into the 64KB file (Mikey $FD live, not RAM shadow).
-  Disable with GOZ_DUMP_BUS_IO 0.
+  gui_debug_memory_save_dump: GOZ_DUMP_BUS_IO overlays live Mikey audio
+  into the 64KB file (not RAM shadow): $FD20..$FD3F, $FD40..$FD44, $FD50.
+  (Audio only -- no Suzy $FC.) Disable with GOZ_DUMP_BUS_IO 0.
 
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
@@ -2213,3 +2213,54 @@ KEY GLOBALS
   with ai_queue_1750 (BG cancel) so song arm never ran; default stub
   detect unreachable. Fix: test song stub before switch; drop $7BC5
   from BG case list.
+2026-08 ending music silent probe:
+  Song arms ($7A67 / $0D=1) but PC slots pri=$FB x4; music ~$DC loses.
+  Suit t$7F @$77A4 goz_1cc2($FB) during load_stage FUN_0906 ($9A skips
+  1cad only). TEMP goz_audio_dbg.h + Gear goz_debug.cpp -> 
+  B:\goz_audio_dbg_{pc,gear}.txt (GOZ_ADBG_* / strip later).
+2026-08 ending music silent (fixed):
+  Ending @$77A4 is JMP $1750 (t$11 BG), not suit. PC always ran
+  ai_suit_77a4 -> $FB lockout. Gear never claimed $FB. Fix: peek
+  guest bytes at case $77A4 (same pattern as $7909 / $7A7C).
+2026-08 Gear Save Memory As Binary audio overlay restored:
+  gui_debug_memory_save_dump (RAM tab): GOZ_DUMP_BUS_IO overlays live
+  Mikey audio via Mikey::Read into 64KB file. gears_last_boss.bin had
+  junk at $FD20 (no overlay). Rebuild Gear before re-dumping.
+2026-08 B-bomb immortal vs BREX dome (fixed):
+  Guest $1FFF typ==$05 -> $3080 tiny FX then $362A free bomb. PC used
+  FUN_3031 which left $F6 on the new t$07 so FUN_362a freed FX; bomb
+  survived, fell through t$6A, kept killing. No bomb HP -- one hit consume.
+  Fix: FUN_3080 (+$20=1 +$1F=3 at bomb XY, $F6 stays on bomb).
+2026-08 STAB t$0C eye teleport-attach (fixed):
+  Guest $6681 springs home via $28ED/$28F5 ($2913 step). PC used
+  goz_place_rel_f6 (instant XY). Gear mid-travel dxy=(+24,-28); PC dump
+  already docked (0,+14). Fix: goz_28f5 follow + goz_28ed claim (x1).
+2026-08 secret t$97 faces (wired):
+  AI $75F5 (type_rec $75A2; SPRIMAGE $761F shared). +$24==0 bounce
+  FUN_288f(+$25); else path table +$10[sel-1] -> FUN_262f. Score $99.
+  Unwired = stacked Y, looked like one face. case $75F5 + type $97.
+2026-08 NEAR instant invisible damage (fixed):
+  t$12 BG AI @$8E64 is JMP $1750; PC ran ai_blast_8b3b (XTNT t$63).
+  Strip walked onto ship + FUN_2289 ($67=1). Orphan t$2D counts were
+  free-pool junk. Fix: peek JMP $1750 at case $8E64 (like $77A4).
+2026-08 NEAR t$67 sucker no tractor pull (fixed):
+  Mouth path calls $2193 x3 -> $24A8 + ADC $21D8/$21D6 into $1E/$1F.
+  PC FUN_2193/217c were Phase-0 Y-4 stubs; bake octant+knock LUTs
+  (cart-resident +$40 vs dump addrs). pc_near_last.bin pre-bite: ship
+  in $12 grow (ext L=60) with HSIZ=120 but NOT in guest $1A mouth
+  (L=3,R=20) -- grow does not widen +$1B, so $2193 never ran. Port:
+  $2193 on $12 + flush. Mouth jitter was octant flip past sucker XY
+  (not $217C/$2143 bounce); goz_sucker_tractor zeros away-axes.
+2026-08 menu CODE +/- (dock level-select reuse):
+  goz_menu_code_entry.bin: password attract, $62=0 so dock +/- no-oped.
+  goz_dock_stage_step/set also allow GOZ_ATTRACT_PASSWORD: FUN_103c +
+  $74..$77, set $2F/$87/$84/$80 + s_attract_saved_2f (menu A/B start).
+2026-08 menu password MISS -> menu reset:
+  Guest FUN_1064: FUN_1cad(5), blank $74, wait A/B up, FUN_0765+FUN_0c4b.
+  PC had stayed in password (re-trial while held). Now return 2 ->
+  GOZ_ATTRACT_PW_FAIL_REL: FUN_0fae until (fcb0&3)==0, then FUN_0765 +
+  goz_host_attract_enter_menu (no nested FUN_0c4b).
+2026-08 dock CODE digit blink after menu password (fixed):
+  $7FB2 pulses pen when $29!=0 and slot==$86. Menu INC $29; load_stage
+  STZ $06..$2C zeros g_ram[$29] but host omitted DAT_0029 (same class as
+  $15). C shadow kept blink into dock. Clear DAT_0029 in load_stage.
