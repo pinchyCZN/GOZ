@@ -1694,8 +1694,22 @@ void main_loop(void)
 						fprintf(stderr,
 							"goz: stage step needs dock ($62)\n");
 				} else if(ev.key.keysym.sym == SDLK_r) {
-					/* Reload dump, or re-cold-boot when no dump path. */
-					if(g_boot_dump == NULL || g_boot_dump[0] == 0) {
+					/*
+					 * Ctrl+R: always cold boot -> menu.
+					 * R: reload dump if set, else cold boot (same as before).
+					 */
+					if((ev.key.keysym.mod & KMOD_CTRL) != 0) {
+						goz_pcm_stop();
+						g_host_paused = 0;
+						if(goz_cold_boot() != 0)
+							fprintf(stderr,
+								"goz: Ctrl+R cold boot failed\n");
+						else {
+							goz_audio_reset_from_ram();
+							fprintf(stderr, "goz: Ctrl+R cold boot\n");
+						}
+					} else if(g_boot_dump == NULL ||
+						g_boot_dump[0] == 0) {
 						if(goz_cold_boot() != 0)
 							fprintf(stderr, "goz: R cold boot failed\n");
 						else
@@ -1705,10 +1719,10 @@ void main_loop(void)
 							g_boot_dump);
 					} else {
 						goz_host_clear_dock_fsms();
-						/* Re-poke last +/- stage if user ever selected one. */
 						goz_dock_reapply_stage_override();
 						goz_audio_reset_from_ram();
-						fprintf(stderr, "goz: reloaded %s\n", g_boot_dump);
+						fprintf(stderr, "goz: reloaded %s\n",
+							g_boot_dump);
 					}
 				}
 			}
@@ -1825,7 +1839,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
 	//dump = "n:\\DEV\\GOZ\\dump_dock.bin"; cold = 0;
-	//dump="b:\\portal_ready.bin"; cold=0;
+	dump="b:\\portal_ready.bin"; cold=0;
 	//dump = "b:\\gears_last_boss.bin"; cold=0;
 
 	if(argc >= 2) {
@@ -1860,7 +1874,8 @@ int main(int argc, char *argv[])
 		"GOZ PC. Arrows move, Z/X=A/B, A/S=OPT1/2\n"
 		"Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
 		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
-		"Numpad +/- (or =/-) = dock stage, R = reload %s\n",
+		"Numpad +/- (or =/-) = dock stage\n"
+		"R = reload %s (or cold boot); Ctrl+R = always cold boot\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
 	fprintf(stderr,
 		"goz: boot=%s; godmode %s; damage %s; overlay=%d; vol=%d/10\n",

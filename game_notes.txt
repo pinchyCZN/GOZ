@@ -41,9 +41,9 @@ Cold boot:    zeros g_ram, memcpy cart @$0B67 -> RAM @$0400 (0x4050 bytes:
               palette table @$0981, seeds @$33D0, tmpl @$35CA, ...). Guest
               page clears, FUN_0765 + menu. No dump_base. argv dump =
               optional mid-run continue only.
-Reload dump:  R -- goz_load_dump(g_boot_dump) + goz_host_clear_dock_fsms
-              + goz_dock_reapply_stage_override (last +/- stage if any;
-              else leave dump stage). g_boot_dump from main()/argv[1].
+Reload:       R -- if g_boot_dump set: goz_load_dump + clear dock FSMs +
+              reapply +/- stage; else goz_cold_boot (menu). Ctrl+R --
+              always goz_cold_boot (menu), even when a dump path exists.
 Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
               Arrows = dpad; Z/X = Lynx A/B; A/S = OPT1/OPT2 (password /
               option). Space = host freeze; any button skips. Numpad +/-
