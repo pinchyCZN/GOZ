@@ -151,6 +151,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="audio.c" />
+    <ClCompile Include="config.c" />
     <ClCompile Include="goz.c" />
     <ClCompile Include="goz_pc.c" />
     <ClCompile Include="video.c" />
