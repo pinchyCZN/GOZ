@@ -54,6 +54,7 @@ int goz_video_get_overlay(void);
 int goz_video_cycle_overlay(void);
 void goz_video_reclaim_focus(void);
 int goz_video_async_escape(void);
+void save_window_positions();
 
 /* audio.c -- Mikey + SDL + digi PCM */
 int goz_audio_init(void);
@@ -467,7 +468,7 @@ void main_loop(void)
 
 		frame_pace_end();
 	}
-
+	save_window_positions();
 	goz_sync_to_ram();
 	goz_dump_last_bin();
 

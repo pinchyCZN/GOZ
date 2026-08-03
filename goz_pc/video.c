@@ -76,6 +76,27 @@ static void move_console_window(int x, int y, int w, int h)
 	MoveWindow(hwnd, x, y, width, height, TRUE);
 }
 
+void save_window_positions(void)
+{
+	extern int save_console_pos_ini(int x, int y, int w, int h);
+	extern int save_win_pos_ini(int x, int y, int w, int h);
+	HWND hwnd;
+	RECT rc;
+	int x, y, w, h;
+
+	hwnd = GetConsoleWindow();
+	if(hwnd) {
+		GetWindowRect(hwnd, &rc);
+		save_console_pos_ini(rc.left, rc.top,
+			rc.right - rc.left, rc.bottom - rc.top);
+	}
+	if(g_window) {
+		SDL_GetWindowPosition(g_window, &x, &y);
+		SDL_GetWindowSize(g_window, &w, &h);
+		save_win_pos_ini(x, y, w, h);
+	}
+}
+
 static HWND sdl_hwnd(void)
 {
 	SDL_SysWMinfo info;
