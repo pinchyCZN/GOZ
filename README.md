@@ -22,6 +22,7 @@ Still has a somewhat "emulatorish" feel: a full 64KB guest RAM image is kept and
 - Portal entrance transition fade (not quite accurate)
 - Lynx pause screen (not implemented)
 - Boot copyright / title screen (not implemented)
+- Refactor `FUN_165f`: type-based AI dispatch with collision/overlay exceptions (drop most hardcoded AI PCs)
 
 **Host features:**
 
