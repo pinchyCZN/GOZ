@@ -12,6 +12,8 @@
 typedef unsigned char byte;
 typedef unsigned short ushort;
 
+int glog(const char *fmt, ...);
+
 /* From goz.c */
 extern byte g_ram[0x10000];
 /* Digi wrote $FDA7/$FDB7 this object pass (brain eyes; not all fades). */
@@ -167,7 +169,7 @@ int goz_video_init(void)
 		LYNX_H * WIN_SCALE,
 		0);
 	if(!g_window) {
-		fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+		glog("SDL_CreateWindow: %s\n", SDL_GetError());
 		return -1;
 	}
 
@@ -179,13 +181,13 @@ int goz_video_init(void)
 		g_renderer = SDL_CreateRenderer(g_window, -1, SDL_RENDERER_ACCELERATED);
 	}
 	if(!g_renderer) {
-		fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
+		glog("SDL_CreateRenderer: %s\n", SDL_GetError());
 		SDL_DestroyWindow(g_window);
 		g_window = NULL;
 		return -1;
 	}
 	SDL_RenderSetLogicalSize(g_renderer, LYNX_W, LYNX_H);
-	fprintf(stderr, "video: %dx%d logical x%d, vsync=%s\n",
+	glog("video: %dx%d logical x%d, vsync=%s\n",
 		LYNX_W, LYNX_H, WIN_SCALE, g_vsync ? "on" : "off");
 
 	{

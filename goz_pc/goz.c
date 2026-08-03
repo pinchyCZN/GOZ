@@ -1,5 +1,4 @@
 typedef unsigned char   undefined;
-
 typedef unsigned char    undefined1;
 typedef unsigned short    undefined2;
 typedef unsigned char byte;
@@ -10,6 +9,8 @@ typedef unsigned char bool;
 
 #include <stdio.h>
 #include <string.h>
+int glog(const char *fmt, ...);
+
 /* Ghidra: function type for indirect calls / jump tables */
 typedef void code(void);
 /* Ghidra: pack high,low bytes into a 16-bit word */
@@ -2708,7 +2709,7 @@ static void goz_install_pool_seeds(void)
 static int goz_load_cart_resident(void)
 {
 	if(g_rom_size < GOZ_CART_RESIDENT_OFF + GOZ_CART_RESIDENT_LEN) {
-		fprintf(stderr,
+		glog(
 			"goz: cart resident short (need @$%04X+%u)\r\n",
 			(unsigned)GOZ_CART_RESIDENT_OFF,
 			(unsigned)GOZ_CART_RESIDENT_LEN);
@@ -2717,7 +2718,7 @@ static int goz_load_cart_resident(void)
 	memcpy(g_ram + GOZ_CART_RESIDENT_RAM,
 		g_rom + GOZ_CART_RESIDENT_OFF,
 		GOZ_CART_RESIDENT_LEN);
-	fprintf(stderr,
+	glog(
 		"goz: cart resident @$%04X -> RAM @$%04X (%u bytes)\r\n",
 		(unsigned)GOZ_CART_RESIDENT_OFF,
 		(unsigned)GOZ_CART_RESIDENT_RAM,
@@ -12285,7 +12286,7 @@ int goz_dock_set_stage(byte idx)
 	name[2] = ((b1 >> 4) <= 10) ? alpha[b1 >> 4] : '?';
 	name[3] = ((b1 & 0x0f) <= 10) ? alpha[b1 & 0x0f] : '?';
 	name[4] = 0;
-	fprintf(stderr, "stage %u %s\n", (unsigned)idx, name);
+	glog("stage %u %s\n", (unsigned)idx, name);
 	s_dock_stage_override = (int)idx;
 	return 1;
 }
@@ -16833,27 +16834,27 @@ int goz_load_rom(const char *path)
 
 	f = fopen(path, "rb");
 	if(!f) {
-		fprintf(stderr, "goz_load_rom: cannot open %s\r\n", path);
+		glog("goz_load_rom: cannot open %s\r\n", path);
 		return 0;
 	}
 	n = fread(hdr, 1, GOZ_LNX_HDR, f);
 	if(n != GOZ_LNX_HDR ||
 		hdr[0] != 'L' || hdr[1] != 'Y' || hdr[2] != 'N' || hdr[3] != 'X') {
 		fclose(f);
-		fprintf(stderr, "goz_load_rom: bad LNX header in %s\r\n", path);
+		glog("goz_load_rom: bad LNX header in %s\r\n", path);
 		return 0;
 	}
 	pagesz = (unsigned)hdr[4] | ((unsigned)hdr[5] << 8);
 	if(pagesz == 0 || pagesz > 0x1000) {
 		fclose(f);
-		fprintf(stderr, "goz_load_rom: bad page size %u\r\n", pagesz);
+		glog("goz_load_rom: bad page size %u\r\n", pagesz);
 		return 0;
 	}
 	memset(g_rom, 0, sizeof g_rom);
 	n = fread(g_rom, 1, GOZ_ROM_MAX, f);
 	fclose(f);
 	if(n < pagesz) {
-		fprintf(stderr, "goz_load_rom: short cart %u from %s\r\n",
+		glog("goz_load_rom: short cart %u from %s\r\n",
 			(unsigned)n, path);
 		return 0;
 	}
@@ -17019,14 +17020,14 @@ int goz_load_dump(const char *path)
 
 	f = fopen(path, "rb");
 	if(!f) {
-		fprintf(stderr, "goz_load_dump: cannot open %s\r\n", path);
+		glog("goz_load_dump: cannot open %s\r\n", path);
 		return 0;
 	}
 	memset(g_ram, 0, sizeof g_ram);
 	n = fread(g_ram, 1, sizeof g_ram, f);
 	fclose(f);
 	if(n < 0x1000) {
-		fprintf(stderr, "goz_load_dump: short read %u from %s\r\n",
+		glog("goz_load_dump: short read %u from %s\r\n",
 			(unsigned)n, path);
 		return 0;
 	}

@@ -14,6 +14,8 @@ typedef unsigned char byte;
 typedef unsigned short ushort;
 #include "goz_aud.h"
 
+int glog(const char *fmt, ...);
+
 /* From goz.c */
 extern byte g_ram[0x10000];
 
@@ -507,7 +509,7 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 	if(s_pcm_underruns != und0 && (s_pcm_underruns % 64u) == 1u) {
-		//fprintf(stderr, "audio: ring underrun x%u (overrun x%u)\n",
+		//glog("audio: ring underrun x%u (overrun x%u)\n",
 		//	s_pcm_underruns, s_pcm_overruns);
 	}
 }
@@ -620,10 +622,10 @@ int goz_audio_init(void)
 	want.callback = goz_audio_callback;
 	g_audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
 	if(!g_audio_dev) {
-		fprintf(stderr, "goz: SDL audio: %s (silent)\n", SDL_GetError());
+		glog("goz: SDL audio: %s (silent)\n", SDL_GetError());
 		return -1;
 	}
-	fprintf(stderr,
+	glog(
 		"audio: %d Hz mono S16, LPF %d Hz, PCM ring %u, device ok\n",
 		have.freq, (int)GOZ_AUDIO_LPF_HZ, (unsigned)GOZ_PCM_RING_SIZE);
 	SDL_PauseAudioDevice(g_audio_dev, 0);

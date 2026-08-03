@@ -104,6 +104,27 @@ static int get_ini_value(const char *section, const char *key, int *val)
 }
 
 /*
+ * write_ini_value - write one integer key to the exe .ini.
+ * Creates/updates the file via WritePrivateProfileStringA.
+ * Returns 1 on success, 0 on failure.
+ */
+static int write_ini_value(const char *section, const char *key, int val)
+{
+	const char *fname;
+	char buf[32];
+
+	if(!section || !key)
+		return 0;
+	fname = get_ini_file();
+	if(!fname || !fname[0])
+		return 0;
+	wsprintfA(buf, "%d", val);
+	if(!WritePrivateProfileStringA(section, key, buf, fname))
+		return 0;
+	return 1;
+}
+
+/*
  * get_ini_string - read one string key from the exe .ini into str[size].
  * Returns 1 if the file exists and the key was present; else 0.
  */
@@ -305,5 +326,54 @@ int ini_load_save_state()
 	get_ini_value(GOZ_SECTION_NAME, "load_save_state", &val);
 	if(val)
 		result=1;
+	return result;
+}
+
+int get_framerate_ini(int *num, int *den)
+{
+	int result=0;
+	int val=0;
+	get_ini_value(GOZ_SECTION_NAME, "fps_num", &val);
+	if(val){
+		*num=val;
+		result++;
+	}
+	val=0;
+	get_ini_value(GOZ_SECTION_NAME, "fps_den", &val);
+	if(val){
+		*den=val;
+		result++;
+	}
+	return result;
+}
+
+int save_framerate_ini(int num, int den)
+{
+	int result=0;
+	int val=0;
+	if(write_ini_value(GOZ_SECTION_NAME, "fps_num", num)){
+		result++;
+	}
+	if(write_ini_value(GOZ_SECTION_NAME, "fps_den", den)){
+		result++;
+	}
+	return result;
+}
+
+int get_godmode_ini(int *mode)
+{
+	int result=0;
+	if(get_ini_value(GOZ_SECTION_NAME, "godmode", mode)){
+		result++;
+	}
+	return result;
+}
+
+int save_godmode_ini(int mode)
+{
+	int result=0;
+	if(write_ini_value(GOZ_SECTION_NAME, "godmode", mode)){
+		result++;
+	}
 	return result;
 }

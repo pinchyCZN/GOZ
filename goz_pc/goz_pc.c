@@ -1,11 +1,23 @@
 #include <SDL.h>
 #include <stdio.h>
+#include <stdarg.h>
 #include <string.h>
 
 typedef unsigned char byte;
 typedef unsigned short ushort;
 #include "goz_aud.h"
 #pragma warning(disable:4996)
+
+int glog(const char *fmt, ...)
+{
+	va_list ap;
+	int n;
+
+	va_start(ap, fmt);
+	n = vprintf(fmt, ap);
+	va_end(ap);
+	return n;
+}
 
 /* From goz.c */
 extern byte g_ram[0x10000];
@@ -181,13 +193,13 @@ static void goz_dump_last_bin(void)
 	path=get_save_state_path();
 	f = fopen(path, "wb");
 	if(!f) {
-		fprintf(stderr, "goz: cannot write %s\n", path);
+		glog("goz: cannot write %s\n", path);
 		return;
 	}
 	for(addr = 0xFD20; addr <= 0xFD3F; addr++)
 		g_ram[addr] = goz_aud_read((ushort)addr);
 	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000)
-		fprintf(stderr, "goz: short write %s\n", path);
+		glog("goz: short write %s\n", path);
 	fclose(f);
 }
 
@@ -308,7 +320,7 @@ void main_loop(void)
 					}
 				} else if(ev.key.keysym.sym == SDLK_SPACE) {
 					g_host_paused = !g_host_paused;
-					fprintf(stderr, "goz: %s\n",
+					glog("goz: %s\n",
 						g_host_paused ? "paused" : "resumed");
 				} else if(ev.key.keysym.sym == SDLK_LEFTBRACKET) {
 					/* Slower: 7/1 -> ... -> 1/1 -> 1/2 -> ... -> 1/10 */
@@ -317,7 +329,7 @@ void main_loop(void)
 					else if(speed_den < 10)
 						speed_den++;
 					skip_left = 0;
-					fprintf(stderr, "goz: speed %d/%d\n",
+					glog("goz: speed %d/%d\n",
 						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_RIGHTBRACKET) {
 					/* Faster: 1/10 -> ... -> 1/1 -> 2/1 -> ... -> 7/1 */
@@ -326,7 +338,7 @@ void main_loop(void)
 					else if(speed_num < 7)
 						speed_num++;
 					skip_left = 0;
-					fprintf(stderr, "goz: speed %d/%d\n",
+					glog("goz: speed %d/%d\n",
 						speed_num, speed_den);
 				} else if(ev.key.keysym.sym == SDLK_g) {
 					/* Same idea as Gear $2381 SEC->CLC, but in C. */
@@ -335,49 +347,47 @@ void main_loop(void)
 						godmode_saved = !godmode_saved;
 					} else {
 						g_godmode = !g_godmode;
-						fprintf(stderr, "goz: godmode %s (FUN_2349 %s)\n",
+						glog("goz: godmode %s (FUN_2349 %s)\n",
 							g_godmode ? "ON" : "OFF",
 							g_godmode ? "always miss" : "live");
 					}
 				} else if(ev.key.keysym.sym == SDLK_h) {
 					g_damage_enable = !g_damage_enable;
-					fprintf(stderr, "goz: damage %s\n",
+					glog("goz: damage %s\n",
 						g_damage_enable ? "ON" : "OFF");
 				} else if(ev.key.keysym.sym == SDLK_o) {
 					static const char *names[] = {
 						"none", "ID only", "ID+rect"
 					};
 					int ov = goz_video_cycle_overlay();
-					fprintf(stderr, "goz: overlay=%d %s\n",
+					glog("goz: overlay=%d %s\n",
 						ov, names[ov]);
 				} else if(ev.key.keysym.sym == SDLK_u) {
 					if(g_audio_volume > 0)
 						g_audio_volume--;
-					fprintf(stderr, "goz: volume=%d/10%s\n",
+					glog("goz: volume=%d/10%s\n",
 						g_audio_volume,
 						g_audio_mute ? " (muted)" : "");
 				} else if(ev.key.keysym.sym == SDLK_i) {
 					if(g_audio_volume < 10)
 						g_audio_volume++;
-					fprintf(stderr, "goz: volume=%d/10%s\n",
+					glog("goz: volume=%d/10%s\n",
 						g_audio_volume,
 						g_audio_mute ? " (muted)" : "");
 				} else if(ev.key.keysym.sym == SDLK_m) {
 					g_audio_mute = !g_audio_mute;
-					fprintf(stderr, "goz: mute %s (vol=%d/10)\n",
+					glog("goz: mute %s (vol=%d/10)\n",
 						g_audio_mute ? "ON" : "OFF",
 						g_audio_volume);
 				} else if(ev.key.keysym.sym == SDLK_KP_PLUS ||
 					ev.key.keysym.sym == SDLK_EQUALS) {
 					/* Dock level-select (Gear GOZ level select). */
 					if(goz_dock_stage_step(1) < 0)
-						fprintf(stderr,
-							"goz: stage step needs dock ($62)\n");
+						glog("goz: stage step needs dock ($62)\n");
 				} else if(ev.key.keysym.sym == SDLK_KP_MINUS ||
 					ev.key.keysym.sym == SDLK_MINUS) {
 					if(goz_dock_stage_step(-1) < 0)
-						fprintf(stderr,
-							"goz: stage step needs dock ($62)\n");
+						glog("goz: stage step needs dock ($62)\n");
 				} else if(ev.key.keysym.sym == SDLK_r) {
 					/*
 					 * Ctrl+R: always cold boot -> menu.
@@ -387,26 +397,25 @@ void main_loop(void)
 						goz_pcm_stop();
 						g_host_paused = 0;
 						if(!goz_cold_boot())
-							fprintf(stderr,
-								"goz: Ctrl+R cold boot failed\n");
+							glog("goz: Ctrl+R cold boot failed\n");
 						else {
 							goz_aud_load_channels_from_ram();
-							fprintf(stderr, "goz: Ctrl+R cold boot\n");
+							glog("goz: Ctrl+R cold boot\n");
 						}
 					} else if(g_boot_dump == NULL ||
 						g_boot_dump[0] == 0) {
 						if(!goz_cold_boot())
-							fprintf(stderr, "goz: R cold boot failed\n");
+							glog("goz: R cold boot failed\n");
 						else
-							fprintf(stderr, "goz: R cold boot\n");
+							glog("goz: R cold boot\n");
 					} else if(!goz_load_dump(g_boot_dump)) {
-						fprintf(stderr, "goz: R reload failed: %s\n",
+						glog("goz: R reload failed: %s\n",
 							g_boot_dump);
 					} else {
 						goz_host_clear_dock_fsms();
 						goz_dock_reapply_stage_override();
 						goz_aud_load_channels_from_ram();
-						fprintf(stderr, "goz: reloaded %s\n",
+						glog("goz: reloaded %s\n",
 							g_boot_dump);
 					}
 				}
@@ -499,10 +508,12 @@ int main(int argc, char *argv[])
 			return 1;
 		}
 	}
-	save_state=get_save_state_path();
-	if(save_state && save_state[0]){
-		if(goz_load_dump(save_state))
-			g_boot_dump=save_state;
+	if(ini_load_save_state()){
+		save_state=get_save_state_path();
+		if(save_state && save_state[0]){
+			if(goz_load_dump(save_state))
+				g_boot_dump=save_state;
+		}
 	}
 	if(!g_boot_dump){
 		cold=1;
@@ -511,7 +522,7 @@ int main(int argc, char *argv[])
 	}
 
 	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {
-		fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+		glog("SDL_Init: %s\n", SDL_GetError());
 		return 1;
 	}
 	if(goz_video_init() != 0) {
@@ -520,14 +531,14 @@ int main(int argc, char *argv[])
 	}
 	(void)goz_audio_init();
 
-	fprintf(stderr,
+	glog(
 		"GOZ PC. Arrows move, Z/X=A/B, A/S=OPT1/2\n"
 		"Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
 		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
 		"Numpad +/- (or =/-) = dock stage\n"
 		"R = reload %s (or cold boot); Ctrl+R = always cold boot\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
-	fprintf(stderr,
+	glog(
 		"goz: boot=%s; godmode %s; damage %s; overlay=%d; vol=%d/10\n",
 		cold ? "cold (seeds + menu)" : "dump",
 		g_godmode ? "ON" : "OFF",
@@ -535,8 +546,7 @@ int main(int argc, char *argv[])
 		goz_video_get_overlay(),
 		g_audio_volume);
 	if(cold)
-		fprintf(stderr,
-			"goz: cold boot -- cart @$0B67 -> RAM @$0400, then menu\n");
+		glog("goz: cold boot -- cart @$0B67 -> RAM @$0400, then menu\n");
 	main_loop();
 	return 0;
 }
