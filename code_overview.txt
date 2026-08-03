@@ -2264,3 +2264,16 @@ KEY GLOBALS
   $7FB2 pulses pen when $29!=0 and slot==$86. Menu INC $29; load_stage
   STZ $06..$2C zeros g_ram[$29] but host omitted DAT_0029 (same class as
   $15). C shadow kept blink into dock. Clear DAT_0029 in load_stage.
+2026-08 dock t$47 zap: ship vanished, no blast (fixed):
+  Host $88 path set player +$1F/SKIP immediately then waited 19 frames
+  (blank lock sprite). Guest waits $13 x FUN_0f9d first, then blanks.
+  Now FUN_3026 (+$36C6/SFX $0E x3) at arm; SKIP/+1F after settle; type
+  $07 -> ai_scale_6cc8 fallback. gears_dock.bin: t$47@$47AA +$1F=$26.
+2026-08 dock t$47 zap: ship still movable for full settle (fixed):
+  Guest player AI: $10!=0 skips JSR $2DC1 (JMP $2D7E only); $10==$12
+  JSR $3130 blast; $10==$0D SPRIMAGE=$14D8. Host had settle=19 but never
+  set $10, and main_loop clears $10 while $62!=0 -- so tilt kept running.
+  Now: arm sets $10=$13; phase-1 publishes settle as $10 before objects;
+  dock $10 clear skipped during phase 1; ai_player_7402 mirrors $10 gates
+  (FUN_3026+SFX stands in for $3130). Visible freeze ~frames $13..$0E,
+  blast at $12, blank at $0D, then +$1F after settle.

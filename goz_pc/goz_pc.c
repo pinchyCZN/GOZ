@@ -653,8 +653,8 @@ static void SDLCALL goz_audio_callback(void *userdata, Uint8 *stream, int len)
 	if(g_audio_mu)
 		SDL_UnlockMutex(g_audio_mu);
 	if(s_pcm_underruns != und0 && (s_pcm_underruns % 64u) == 1u) {
-		fprintf(stderr, "audio: ring underrun x%u (overrun x%u)\n",
-			s_pcm_underruns, s_pcm_overruns);
+		//fprintf(stderr, "audio: ring underrun x%u (overrun x%u)\n",
+		//	s_pcm_underruns, s_pcm_overruns);
 	}
 }
 
@@ -1839,7 +1839,7 @@ int main(int argc, char *argv[])
 	 * dump = dump_menu.bin"; cold = 0;
 	 */
 	//dump = "n:\\DEV\\GOZ\\dump_dock.bin"; cold = 0;
-	dump="b:\\portal_ready.bin"; cold=0;
+	dump="b:\\gears_dock.bin"; cold=0;
 	//dump = "b:\\gears_last_boss.bin"; cold=0;
 
 	if(argc >= 2) {

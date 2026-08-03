@@ -1033,7 +1033,11 @@ static void goz_host_dock_land_tick(void)
 		return;
 	}
 
-	/* $88 electrocute preamble (guest LAB_0E3F). */
+	/* $88 electrocute preamble (guest LAB_0E3F).
+	 * Guest: DEC $82, STA $10,#$13, wait $13 x FUN_0f9d with ship live
+	 * (player AI freezes tilt while $10!=0; blast at $10==$12; blank
+	 * SPRIMAGE at $10==$0D), THEN +$1F=1 / CTL1 SKIP and land.
+	 * Blast is spawned from ai_player_7402 when $10 hits $12 -- not here. */
 	if(DAT_0088 != 0 && s_dock_land_phase == 0) {
 		DAT_0088 = 0;
 		g_ram[0x88] = 0;
@@ -1048,21 +1052,11 @@ static void goz_host_dock_land_tick(void)
 			g_ram[0x15] = 0;
 			return;
 		}
-		FUN_07bb();
-		DAT_0015 = 1;
-		g_ram[0x15] = 1;
-		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
-		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END ||
-			g_ram[(ushort)(pl + 2)] != 0x01)
-			pl = goz_find_player();
-		if(pl != 0) {
-			g_ram[(ushort)(pl + 0x1f)] = 1;
-			g_ram[(ushort)(pl + 1)] =
-				(byte)(g_ram[(ushort)(pl + 1)] | 4);
-		}
 		s_dock_land_skip_score = 1;
 		s_dock_land_arm = 1;
-		s_dock_land_settle = 19;
+		s_dock_land_settle = 19; /* guest $10=$13 */
+		DAT_0010 = 0x13;
+		g_ram[0x10] = 0x13;
 		s_dock_land_phase = 1;
 		return;
 	}
@@ -1091,7 +1085,26 @@ static void goz_host_dock_land_tick(void)
 	}
 
 	switch(s_dock_land_phase) {
-	case 1: /* zap pause done -> LAB_0e97 */
+	case 1: /* zap pause done: guest blank ship then LAB_0e97 */
+		DAT_0010 = 0;
+		g_ram[0x10] = 0;
+		FUN_07bb();
+		DAT_0015 = 1;
+		g_ram[0x15] = 1;
+		DAT_001d = 1;
+		DAT_0067 = 0;
+		g_ram[0x1d] = 1;
+		g_ram[0x67] = 0;
+		pl = (ushort)CONCAT11(DAT_0040, DAT_003f);
+		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END ||
+			g_ram[(ushort)(pl + 2)] != 0x01)
+			pl = goz_find_player();
+		if(pl != 0) {
+			g_ram[(ushort)(pl + 0x1f)] = 1;
+			g_ram[(ushort)(pl + 1)] =
+				(byte)(g_ram[(ushort)(pl + 1)] | 4);
+		}
+		/* fall through into land timers */
 	case 2: /* score settle done -> LAB_0e97 */
 		DAT_0019 = 0xff;
 		DAT_001a = 30;
@@ -1209,6 +1222,16 @@ void main_loop_frame(void)
 	}
 	FUN_1766();
 	FUN_190e();
+	/*
+	 * Zap wait (s_dock_land_phase==1): publish settle as $10 before
+	 * listwalk so ai_player_7402 sees the guest countdown ($13..$01).
+	 * Guest nested FUN_0f9d keeps $10 live; host main_loop would clear
+	 * it when $62!=0 (below) unless phase 1 is exempt.
+	 */
+	if(s_dock_land_phase == 1 && s_dock_land_settle != 0) {
+		DAT_0010 = (char)s_dock_land_settle;
+		g_ram[0x10] = s_dock_land_settle;
+	}
 	update_objects();
 	FUN_12cb();
 	/* Dock land / $88 first (may clear phase on $85 handoff). */
@@ -1267,12 +1290,15 @@ void main_loop_frame(void)
 		 * Host stays in main_loop while docked; guest is nested in $0F53
 		 * wait. Dock stream $FF must not re-enter FUN_0f53 / burn lives /
 		 * cascade $87 (seen: 04→06→07→08 with no fly-out).
+		 * Zap pause keeps $10 for ai_player (settle owns the countdown).
 		 */
 		if(DAT_0062 != 0) {
-			DAT_0010 = 0;
-			DAT_000e = 0;
-			g_ram[0x10] = 0;
-			g_ram[0x0e] = 0;
+			if(s_dock_land_phase != 1) {
+				DAT_0010 = 0;
+				DAT_000e = 0;
+				g_ram[0x10] = 0;
+				g_ram[0x0e] = 0;
+			}
 		} else {
 			DAT_0010 = (char)(DAT_0010 - 1);
 			if(DAT_0010 == 0) {
@@ -4582,6 +4608,8 @@ void FUN_165f(void)
 				ai_seafloor_2311();
 			else if(type_id == 0x47)
 				ai_electric_81d1();
+			else if(type_id == 0x07)
+				ai_scale_6cc8(); /* player/kill blast FX */
 			else if(type_id == 0x4a)
 				ai_park_753c();
 			else if(type_id == 0x48)
@@ -10653,8 +10681,10 @@ void ai_electric_81d1(void)
 
 	obj[1] = (byte)(obj[1] & 0xfb);
 	FUN_1c55(1, 6);
-	if(FUN_2349() != 0)
+	if(FUN_2349() != 0) {
 		DAT_0088 = 1;
+		g_ram[0x88] = 1;
+	}
 }
 
 /*
@@ -15004,6 +15034,12 @@ static void player_lock_sprite_1fef(void)
  * Guest tails JMP $2D7E to glue t$02/$03/$04 to the ship (exhaust box).
  * Shield/laser logic: part AIs $71B3 / $738A.
  *
+ * Guest $10 coda (dock $88 wait / death arm): when $10!=0 skip $2DC1.
+ *   $10==$12: $1B=1, $35F6=2, JSR $3130, JMP $2D7E
+ *   $10==$0D: SPRIMAGE=$14D8, JMP $2D7E
+ *   else: JMP $2D7E only (frozen). Host: FUN_3026+SFX stands in for $3130
+ *   (dock blast); combat $2294 already uses $3026 the same way.
+ *
  * Ending dump: player +$1F=1 and SPRIMAGE=$14D8 (blank). Guest branches
  * @$740E → $73E8 (no FUN_2dc1 / no tilt art) — ship stays invisible and
  * uncontrollable. PC stub previously ignored +$1F and restored ship art.
@@ -15011,6 +15047,7 @@ static void player_lock_sprite_1fef(void)
 void ai_player_7402(void)
 {
 	byte *obj = GUEST_PTR(DAT_003d);
+	byte t10;
 
 	DAT_0065 = (char)(DAT_0065 + 1); /* INC $65 - skip cull when set */
 
@@ -15031,6 +15068,32 @@ void ai_player_7402(void)
 	/* Same gate as update_objects' -1 scroll: net 0 for player */
 	if((DAT_0062 == 0) && ((DAT_000a & 4) == 0))
 		FUN_1b02(1);
+
+	/*
+	 * Guest: LDA $10 / BEQ normal; CMP #$12 blast; CMP #$0D blank;
+	 * else JMP $2D7E (no tilt). Dock zap publishes settle as $10.
+	 */
+	t10 = (byte)DAT_0010;
+	if(t10 != 0) {
+		if(t10 == 0x12) {
+			DAT_001b = 1;
+			g_ram[0x1b] = 1;
+			DAT_35f6 = 2;
+			g_ram[0x35f6] = 2;
+			/* Guest JSR $3130 — player-damage blast stand-in. */
+			(void)FUN_3026();
+			FUN_36c6();
+			FUN_1cad(0x0e);
+			FUN_1cad(0x0e);
+			FUN_1cad(0x0e);
+		} else if(t10 == 0x0d) {
+			obj[5] = 0xd8;
+			obj[6] = 0x14;
+		}
+		player_attach_parts_2d7e();
+		return;
+	}
+
 	/*
 	 * Guest $7471: skip tilt when $13|$9A. During FUN_0954 fade $13 is
 	 * still 0 so $1C keeps forcing +X off-screen. Host black-hold phase
