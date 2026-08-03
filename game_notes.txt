@@ -1,7 +1,7 @@
 Gates of Zendocon -- game notes (RE / probe aids)
 ================================================
 Cheats, passwords, Gear tips. Semantic game meaning lives in goz_pc/goz.c
-and code_overview.txt — not here.
+and code_overview.txt -- not here.
 
 Gear defaults: Z=A, X=B, arrows=dpad (config.cpp KeyA/KeyB).
 Godmode Gear: patch $2381 SEC($38)->CLC($18) in FUN_2349 (not SEI/CLI).
@@ -22,8 +22,8 @@ Audio PC:     step 4 -- goz_music_tick ($3B36) as C (goz_music_vm.inc from
               Oneshot PCM: GOZ_PCM_RATE_HZ (default 3000), GOZ_PCM_GAIN.
 Audio probe:  voice/music ending BGM (TEMP). PC: goz_audio_dbg.h
               (GOZ_ADBG_*). Gear: goz_debug.cpp (same tags).
-              PC:   B:\goz_audio_dbg_pc.txt
-              Gear: B:\goz_audio_dbg_gear.txt
+              PC:   goz_audio_dbg_pc.txt
+              Gear: goz_audio_dbg_gear.txt
               Tags: voice 1cc2 sfx mute arm tick stage suit snap
               Watch [voice] pri=FB WIN during load_stage/suit vs
               [arm]/[tick] pri4= (music max ~DC loses to FB).
@@ -49,9 +49,9 @@ Attract:      SDL uses goz_host_frame (menu/password/portal/brain unrolled).
               option). Space = host freeze; any button skips. Numpad +/-
               (or =/-) steps stages in dock OR while menu CODE entry is
               up (fills $74..$77). portal/brain intros.
-Log probes: B:\goz_debug_log.txt
-BASE compare (sprites+$1FFF): B:\goz_base_compare_log.txt
-PC mirror: B:\goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)
+Log probes: goz_debug_log.txt
+BASE compare (sprites+$1FFF): goz_base_compare_log.txt
+PC mirror: goz_pc_base_compare_log.txt (GOZ_COMPARE_LOG in goz_compare_log.h)
 
 -----------------------------------------------------------------------------
 AUDIO COMPARE (Gear vs PC) -- troubleshoot "sort of Lynx but wrong"
@@ -71,7 +71,7 @@ CAPTURE a dump + Gear savestate (menu music, PC-safe)
        2) Memory Editor RAM tab -> Save Memory As Binary
           (64KB; overlays live Mikey audio $FD20..$FD3F + atten/pan/
           MSTEREO -- not raw ram[] shadow at those addrs)
-  E. Optional: delete B:\goz_audio_log.txt before the Gear run below so
+  E. Optional: delete goz_audio_log.txt before the Gear run below so
      the file is fresh (probe also truncates on first open).
 
 GEAR one-tick / short run (clean log)
@@ -79,14 +79,14 @@ GEAR one-tick / short run (clean log)
   2. Load menu_audio.state  -> [state_load] + snap state_load.
   3. Run ~1-2 seconds (past fr=16 is enough; dense window is short).
        enter_377e / leave_377e for fr=1..16, then sparse after_tick377e.
-  4. Log: B:\goz_audio_log.txt
+  4. Log: goz_audio_log.txt
   Yes: same $0D -> $0576 path as the dump; savestate at that stop is the
   good Gear position. Restart + load state is the right way to get a
   clean Gear log that lines up with the PC dump.
 
 PC one-tick / short run
   1. goz_pc.exe dump_menu_audio.bin
-  2. Run same ~1-2 seconds. Log: B:\goz_pc_audio_log.txt
+  2. Run same ~1-2 seconds. Log: goz_pc_audio_log.txt
   3. Diff in order:
        [snap] state_load     -- dump vs savestate must already match
        [snap] enter_377e fr=1
@@ -95,7 +95,7 @@ PC one-tick / short run
        [w4093] / [mvm_wr]    -- who pokes stream byte $4093 (fr=14 bug)
 
 Quick grep (PowerShell)
-  Select-String -Path B:\goz_audio_log.txt,B:\goz_pc_audio_log.txt `
+  Select-String -Path goz_audio_log.txt,goz_pc_audio_log.txt `
     -Pattern 'w4093|mvm_wr|382c_out|leave_377e|state_load'
 
 Snap line fields (both sides)
@@ -125,13 +125,13 @@ Zero-page
   $88  DAT_0088   optional "death armed" flag for FUN_0de7 only
   $10  DAT_0010   frame delay; often $13 during death/transition
 
-$88 is normal ZP RAM — not a hardware register (Suzy/Mikey are $FCxx/$FDxx).
+$88 is normal ZP RAM -- not a hardware register (Suzy/Mikey are $FCxx/$FDxx).
 Nothing outside the 6502 writes it.
 
 Main-bank XREFs for $88 (only three):
-  $0D81  STZ $88   FUN_0d79 — stage reload / fade path (clear)
-  $0E42  LDA $88   FUN_0de7 — if non-zero, DEC $82 then later STZ $88
-  $0E6D  STZ $88   FUN_0de7 — clear after handling
+  $0D81  STZ $88   FUN_0d79 -- stage reload / fade path (clear)
+  $0E42  LDA $88   FUN_0de7 -- if non-zero, DEC $82 then later STZ $88
+  $0E6D  STZ $88   FUN_0de7 -- clear after handling
 
 There is NO STA $88 in the main bank. The only LDA #$01 / STA $88 found
 so far is banked/RAM at ~$8B5F (dock/knockback OOB). Enemy deaths can
@@ -146,7 +146,7 @@ Patch options (guest)
   Best for probes: $2381 SEC ($38) -> CLC ($18)  [FUN_2349 always miss]
   Also: NOP DEC $82 at $0E46 or $0560; pin $82=$04
 
-Soft godmode (Gear — Debug menu / G key)
+Soft godmode (Gear -- Debug menu / G key)
   Debug -> "GOZ god mode" (bottom of menu), hotkey G (rebindable).
   patch_game(): when ON, $2381=$18 (CLC); when OFF, restore $38 (SEC).
   Default OFF so first boot can die into the dock for savestates.
@@ -155,44 +155,44 @@ Soft godmode (Gear — Debug menu / G key)
 
 Exhaust / rear flame (player report + idle crawl run)
   Ship exhaust is always on (even when not moving). Contact with the flame
-  kills enemies — intentional “shoot backwards” / back-ram. Body contact
+  kills enemies -- intentional “shoot backwards” / back-ram. Body contact
   still kills the player (godmode needed to sit in a swarm). So flame kill
   and player-hurt are not the same path under the $2381 CLC patch.
 
   Gear hit probe (godmode ON): FUN_2349 only saw types $2D and $66 vs
-  player $01 — never type $11. Exhaust kills do not use that AABB path.
+  player $01 -- never type $11. Exhaust kills do not use that AABB path.
   Off-screen $11 removals are culls, not flame kills.
   Full $27 blob while $11 in melee (godmode ON): only X scroll changes;
   no in-pool “kill” fields. Flame destroy may need godmode off, or acts
-  on other types / VFX only — still open.
+  on other types / VFX only -- still open.
 
 Combat feel (player recall + 2026-07 probes)
   Shield: hold A ($FCB0 bit0). $AE energy (init $F0): activate SBC #$14
   @$71E5; hold DEC @$71EE (−1/frame); recharge INC×2 @$71A0; $BE set
   @$7246 / clear @$71A8. Refuse/empty near $AE<$1E. No HUD. Knockback
-  mostly game −Y (screen-up), not $1E/$1F. Hard chain-on-load save —
+  mostly game −Y (screen-up), not $1E/$1F. Hard chain-on-load save --
   prefer calmer level save for combat probes.
   Shield vs weapons (2026-07; $68 polarity fixed):
-  FCB0 active-high; $68=(FCB0^$FF)&3 → $03=none $02=A $01=B $00=A+B.
-  A alone ($68=$02) → shield @$71D0: $AE/$BE (−$14, −1/fr, +2 else).
-  B alone ($68=$01) → weapons @$739A; t02f1→$90 while held (laser on).
-  Each B-down edge (if $12==0) arms $11 → t$05 shot + t$07 bomb, then
-  $12:=8. Hold after: laser on (t02f1=$90); kills chain (t$2D→$0B) without
+  FCB0 active-high; $68=(FCB0^$FF)&3 -> $03=none $02=A $01=B $00=A+B.
+  A alone ($68=$02) -> shield @$71D0: $AE/$BE (−$14, −1/fr, +2 else).
+  B alone ($68=$01) -> weapons @$739A; t02f1->$90 while held (laser on).
+  Each B-down edge (if $12==0) arms $11 -> t$05 shot + t$07 bomb, then
+  $12:=8. Hold after: laser on (t02f1=$90); kills chain (t$2D->$0B) without
   new bombs. Fast taps blocked by $12 ROF (~8 frames).
   Dock tube (stage $00, $62=1): clamps @$747C via ZP $89/$8A/$8B.
   This room: Y $D4..$E6, Xmin wall $39 (screen-left); X>=$8C exit
   (screen-right). FUN_0d6c sets E6/D4/39; FUN_0d79 sets C0/75/1C + $62=1.
   Exhaust/laser kill: FUN_1f93 @$1F93 sets +$1F=3 and type=$0B.
   Exhaust: cart AI JMPs $1F93 (e.g. @$5CD8); laser: JSR @$1FE0.
-  Countdown @$6744 (level overlay): DEC +$1F each pass; at 0 → FUN_35f7
+  Countdown @$6744 (level overlay): DEC +$1F each pass; at 0 -> FUN_35f7
   free. Packs: one exhaust touch can arm multiple $2Ds (expected).
-  Body hits use damage/$67 — not FUN_1f93.
-  Staged damage: ZP $67 (0 full → 1 no-shield → 2 no-hold-laser). INC @$22CD.
+  Body hits use damage/$67 -- not FUN_1f93.
+  Staged damage: ZP $67 (0 full -> 1 no-shield -> 2 no-hold-laser). INC @$22CD.
   $67!=0 blocks shield. $67==2 skips hold-laser (t02f1 stays $94); tap ROF OK.
   3rd hit at $67==2: death arm @$22F0 ($10=$13, +$1F=1, f1|=4, $1B=1);
-  $88 unused. Main loop DEC $10→DEC $82@$0560→FUN_0f53+$07c3 reload
-  (or BMI game over). Stage-up JSR $217C×3 → $24A8 sets $C4 sep code
-  only (no player xy during JSR; impulses → $1E/$1F). Soft bump: $217C /
+  $88 unused. Main loop DEC $10->DEC $82@$0560->FUN_0f53+$07c3 reload
+  (or BMI game over). Stage-up JSR $217C×3 -> $24A8 sets $C4 sep code
+  only (no player xy during JSR; impulses -> $1E/$1F). Soft bump: $217C /
   $2193 ADC knock tables into $1E/$1F; each frame @$2E11 apply via
   FUN_1b02 / FUN_1afe then STZ. Typical shield shove $1F=−4 (−8 if stacked).
   At max +Y, −Y bumps are absorbed by ceiling clamp (user).
@@ -209,7 +209,7 @@ How they work
   Entry UI:  FUN_1064 ($1064)  digits in $74..$77, cursor $86
   Menu:      FUN_0c4b ($0C4B)  Option -> password entry
   Match:     trials 58..1; HIT STA $2F@$1123 then $87/$84/$80 (=index).
-             Screen L→R=$77..$74; “ZORT” entry mem=TROZ. → stage idx 6.
+             Screen L->R=$77..$74; “ZORT” entry mem=TROZ. -> stage idx 6.
 
 Alphabet (nibble 0..10)
   0 A   1 B   2 E   3 N   4 O   5 R   6 S   7 T   8 X   9 Y   10 Z
@@ -219,7 +219,7 @@ Encoding
   For stage index i, two bytes at $0FC6 + (i * 2):
     manual letters = hi0, lo0, hi1, lo1  (each nibble = alphabet index)
   FUN_103c unpacks REVERSED into $78..$7B = lo1, hi1, lo0, hi0.
-  Entry $74..$77 must match that (e.g. ZORT → mem T,R,O,Z).
+  Entry $74..$77 must match that (e.g. ZORT -> mem T,R,O,Z).
   Screen may show manual order; log both mem= and rev=.
 
 Boot default stage is $04 = BASE (FUN_0765).
@@ -236,25 +236,25 @@ Index  Password  Table bytes   Notes
   7    STAR      67 05         float city/turrents
   8    NERB      32 51         dump_ingame_nerb.bin
   9    TREY      75 29         dump_trey.bin (dock); walker $5D/$5E mid-level
- 10    BRAN      15 03         dump_ingame_bran.bin — frog t$36
- 11    RAZE      50 A2         dump_ingame_raze.bin — t$66 @$7591
- 12    ROXX      54 88         dump_ingame_roxx.bin — rocks t$2A
- 13    YARB      90 51         dump_ingame_yarb.bin — twin eyes t$68
+ 10    BRAN      15 03         dump_ingame_bran.bin -- frog t$36
+ 11    RAZE      50 A2         dump_ingame_raze.bin -- t$66 @$7591
+ 12    ROXX      54 88         dump_ingame_roxx.bin -- rocks t$2A
+ 13    YARB      90 51         dump_ingame_yarb.bin -- twin eyes t$68
  14    BETA      12 70         done
  15    ANEX      03 28         alien eye + tentacles (boss)
  16    BYTE      19 72         done
- 17    XTNT      87 37         dump_ingame_xtnt.bin — dish t$34 / eye t$33
- 18    TENT      72 37         dump_ingame_tent.bin — hunter t$0F / case t$1E
- 19    BOXX      14 88         dump_ingame_boxx — crates t$77 / BG t$12
- 20    STAB      67 01         dump_ingame_stab.bin — urchin t$40 / spike t$3F
- 21    STYX      67 98         dump_ingame_styx.bin — drip rock t$82 / acid t$83
- 22    NEST      32 67         dump_ingame_nest.bin — tent t$85 / fuzz t$84
- 23    NEXA      32 80         dump_ingame_nexa.bin — vert missile t$60
+ 17    XTNT      87 37         dump_ingame_xtnt.bin -- dish t$34 / eye t$33
+ 18    TENT      72 37         dump_ingame_tent.bin -- hunter t$0F / case t$1E
+ 19    BOXX      14 88         dump_ingame_boxx -- crates t$77 / BG t$12
+ 20    STAB      67 01         dump_ingame_stab.bin -- urchin t$40 / spike t$3F
+ 21    STYX      67 98         dump_ingame_styx.bin -- drip rock t$82 / acid t$83
+ 22    NEST      32 67         dump_ingame_nest.bin -- tent t$85 / fuzz t$84
+ 23    NEXA      32 80         dump_ingame_nexa.bin -- vert missile t$60
  24    ZEBA      A2 10         done
- 25    SEBB      62 11         dump_ingame_sebb — t$59/$20/$1F/$0E/$5A
+ 25    SEBB      62 11         dump_ingame_sebb -- t$59/$20/$1F/$0E/$5A
  26    ROXY      54 89         done all rocks
  27    SZZZ      6A AA         done weapon hunter pickup
- 28    TRAX      75 08         dump_ingame_trax.bin — tank t$4F
+ 28    TRAX      75 08         dump_ingame_trax.bin -- tank t$4F
  29    EBYX      21 98         done
  30    TRYX      75 98         done
  31    RATT      50 77         done
@@ -290,13 +290,13 @@ RE tip: password or pre-ship savestate + patch_game godmode for probes.
 note: break at 0576 to make memory snapshot
 
 -----------------------------------------------------------------------------
-PC PORT — LEVELS / SPRITES TOUCHED SO FAR
+PC PORT -- LEVELS / SPRITES TOUCHED SO FAR
 -----------------------------------------------------------------------------
 
-Workflow: Gear in-game snapshot → load same dump in goz_pc → note types that
-freeze / misbehave → wire AI in FUN_165f. Dumps under n:\DEV\GOZ\dump_*.bin.
+Workflow: Gear in-game snapshot -> load same dump in goz_pc -> note types that
+freeze / misbehave -> wire AI in FUN_165f. Dumps under dump_*.bin.
 
-Shared (every stage — not level-unique)
+Shared (every stage -- not level-unique)
   t$01  player           AI $7402; attach parts JMP $2D7E
   t$02  nose / laser     AI $738A
   t$03  rear kill volume AI $7376 (SKIP; exhaust contact via FUN_2f84)
@@ -323,26 +323,26 @@ BASE  idx 4   (boot default; no dedicated dump_*_base.bin yet -- used early
               dumps / dump_level1-style probes)
   t$2D  sine-chain hostile   AI $7906 + path VM $262F
   t$5F  stream hostile       AI $761F
-  t$66  solo ship            AI $7716 (RAZE reloc $7591 — same body)
-  t$63  fast R→L blast       AI $8B3B
-  t$09  ENTER PORTAL sign    AI $67A3 ($0A park, touch→fade; needs godmode OFF)
+  t$66  solo ship            AI $7716 (RAZE reloc $7591 -- same body)
+  t$63  fast R->L blast       AI $8B3B
+  t$09  ENTER PORTAL sign    AI $67A3 ($0A park, touch->fade; needs godmode OFF)
   t$7C  portal gate visual   AI $7A77
 
 ZYBX  idx 46 ($2E)   dump_level_zybx.bin
   t$31  scale blobs          AI $7542 ($31FC breathe, bump, $1FC1 kill)
 
 NERB  idx 8          dump_ingame_nerb.bin
-  t$4E  green breathe blob   AI $7728 — X-2 (extra X-2 if $0A!=0), $31FC,
+  t$4E  green breathe blob   AI $7728 -- X-2 (extra X-2 if $0A!=0), $31FC,
                              bump, $1FC1 #$25
-  t$52  floor bubbles        AI $7898 — rise Y-2, X jitter {-1,0,0,1};
-                             FUN_2349 touch → $1F-=4 soft shove
-  t$53  floor/ceil mushroom  AI $78F6 — init VSIZ from $3309/$32FF/$32F5;
+  t$52  floor bubbles        AI $7898 -- rise Y-2, X jitter {-1,0,0,1};
+                             FUN_2349 touch -> $1F-=4 soft shove
+  t$53  floor/ceil mushroom  AI $78F6 -- init VSIZ from $3309/$32FF/$32F5;
                              pulse ±1 on +$0D word; $1FE9 solid
-  t$67  tube sucker          AI $7AC5 — path @$1E; mouth box ($284C #$12)
+  t$67  tube sucker          AI $7AC5 -- path @$1E; mouth box ($284C #$12)
                              grows HSIZ+VSIZ lo +6/fr (same scale words as
                              t$4E $31FC breathe); nested bite/knock; laser
                              kill #$37. Scale is Suzy SPRH/VSIZ (draw TBD).
-  t$69  onion jellyfish      cart AI (tmpl+$10) — head (+$1F=1) spawns
+  t$69  onion jellyfish      cart AI (tmpl+$10) -- head (+$1F=1) spawns
                              tentacles (+$1F=2) at (+1,+13); head $1FC9 #$90;
                              tentacles VSIZ-only breathe ($312F), $1FE9 solid
                              (no kill); on head death fade (+$1F=3, $3124
@@ -350,88 +350,88 @@ NERB  idx 8          dump_ingame_nerb.bin
                              treats parent type $0B/free (guest CMP #$07).
   t$2F/$30 dragon            same AI as BARE; NERB preloads after $55 so
                              head AI relocates to $7F96 (tail $81B8). Host
-                             must not map $7F96→column when type=$2F.
+                             must not map $7F96->column when type=$2F.
                              Mid-script spawn `2F CD 00` + $0A=5 park.
 
-TREY  idx 9          dump_trey.bin (dock snap — types load in-level)
-  t$5D  walker head          AI ~$7BE8 — spawn t$5E once; fire latch +$21
-                             → t$45 at (-23,-1) dx=$F6; death +$20 rise
-  t$5E  walker legs          AI ~$7F52 — path @$0E, glue head (-4,+1) via
-                             $23EE; $6E arms fire; laser → head +$20=$0A
-  t$44  floating eye         AI ~$7B16 — $1FC9 #$30; Y bob $3387[+$1F];
+TREY  idx 9          dump_trey.bin (dock snap -- types load in-level)
+  t$5D  walker head          AI ~$7BE8 -- spawn t$5E once; fire latch +$21
+                             -> t$45 at (-23,-1) dx=$F6; death +$20 rise
+  t$5E  walker legs          AI ~$7F52 -- path @$0E, glue head (-4,+1) via
+                             $23EE; $6E arms fire; laser -> head +$20=$0A
+  t$44  floating eye         AI ~$7B16 -- $1FC9 #$30; Y bob $3387[+$1F];
                              X-2; every ~15fr spit t$35 at (-20,+9)
-  t$38  static orb           cart file $39 — FUN_2289 contact; $1C55 pen
+  t$38  static orb           cart file $39 -- FUN_2289 contact; $1C55 pen
                              churn + CTL0 $10/$20 flicker (TV static). No
                              move/shoot. On-demand (type fallback).
-  t$5F  large missile        same AI as BASE @$761F (ai_hostile_761f) —
+  t$5F  large missile        same AI as BASE @$761F (ai_hostile_761f) --
                              X+=+$1F, optional X-4 + flip, bump, $1FC9 #$10.
-                             TREY reloc → type fallback.
-  t$0D  sonic beam pickup    boot AI $65EC — touch claim ($71); float
-                             (+$11,-6) via $28ED×2; fire FUN_2f48(A=2) →
+                             TREY reloc -> type fallback.
+  t$0D  sonic beam pickup    boot AI $65EC -- touch claim ($71); float
+                             (+$11,-6) via $28ED×2; fire FUN_2f48(A=2) ->
                              t$05 +$24=2 (VSIZ grow + X+7 in ai_shot_7053).
   t$45  gravity shot         same cart AI as STAR ($288F floor); TREY
-                             reloc ~$855D — reuse ai_shot_7e16
+                             reloc ~$855D -- reuse ai_shot_7e16
   t$35  eye spit             same as STAR twin spit (ai_shot_7f99); TREY
                              on-demand ~$7F19
 
 BRAN  idx 10         dump_ingame_bran.bin
-  t$36  cannon frog          AI $8722 — body(+1F=1)+mouth(+1F=2); mouth
-                             path +$20; laser on open(+20==1)→latch $08;
+  t$36  cannon frog          AI $8722 -- body(+1F=1)+mouth(+1F=2); mouth
+                             path +$20; laser on open(+20==1)->latch $08;
                              body chips +$21 only then; fire t$5F if $6E=$10.
   t$5F  frog missile         reuse ai_hostile_761f (type fallback)
-  t$5C  space station        AI $774D — spawn t$5B×+$20; park $0A=#7 at
-                             Xlo=$78; when $BD clear chip +$1F → explode;
+  t$5C  space station        AI $774D -- spawn t$5B×+$20; park $0A=#7 at
+                             Xlo=$78; when $BD clear chip +$1F -> explode;
                              side t$45 bolts
-  t$5B  brain                AI $7633 — needs $0A; path @$0E; pulse $BD;
+  t$5B  brain                AI $7633 -- needs $0A; path @$0E; pulse $BD;
                              8-way t$39 (+$20=$FF immortal-ish)
-  t$39  brain shot           BRAN @$7C76 — reuse ai_shot_39
+  t$39  brain shot           BRAN @$7C76 -- reuse ai_shot_39
 
 RAZE  idx 11         dump_ingame_raze.bin
-  t$66  solo ship            AI $7591 — same as BASE ai_hostile_7716;
+  t$66  solo ship            AI $7591 -- same as BASE ai_hostile_7716;
                              type fallback (addr was only $7716)
 
 ROXX  idx 12         dump_ingame_roxx.bin / dump_roxx.bin
-  t$2A  rock                 AI $7537 — +$22 arms still/float (Xvel 0/$FF,
+  t$2A  rock                 AI $7537 -- +$22 arms still/float (Xvel 0/$FF,
                              Yvel $339F); laser splits into smaller t$2A
                              (gen +$1F, scale LUTs $33BF/$33C3/$33C8);
-                             gen==4 → explode +$50. Type fallback.
-  t$2E  bee                  AI $7B56 — tiny; $1FFF chips +$1F (kill +$10);
+                             gen==4 -> explode +$50. Type fallback.
+  t$2E  bee                  AI $7B56 -- tiny; $1FFF chips +$1F (kill +$10);
                              $1C55(1,2) shimmer; $28ED spring to player +
                              jitter (X $1E..$3D, Y ±~$10). No bump.
 
 YARB  idx 13         dump_ingame_yarb.bin / dump_yarb.bin
-  t$68  twin eyes + tube     AI $89D4 — paired (+$1F=0): path @$09 walk,
-                             bump; laser → spawn flying eye + convert self
+  t$68  twin eyes + tube     AI $89D4 -- paired (+$1F=0): path @$09 walk,
+                             bump; laser -> spawn flying eye + convert self
                              (+$1F=1 / $FF, diag Y±1 X-5 via $1FC9 #$40).
-  t$65  spinning coil        AI $7FC6 — path @$0C; +$1F==5 tight/invuln
-                             ($2314 contact); else open → $1FC9 #$34.
-  t$61  plant                AI $76A8 — stacks t$61 upward (+$1F count,
+  t$65  spinning coil        AI $7FC6 -- path @$0C; +$1F==5 tight/invuln
+                             ($2314 contact); else open -> $1FC9 #$34.
+  t$61  plant                AI $76A8 -- stacks t$61 upward (+$1F count,
                              spawn every other frame at -5,-19); bit0 segs
                              spawn t$62 omelet once.
-  t$62  green omelet         AI $7999 — grow on plant (+$20=0, killable);
-                             burst → chase (+$20=2, $2442, $1FFF ignored);
+  t$62  green omelet         AI $7999 -- grow on plant (+$20=0, killable);
+                             burst -> chase (+$20=2, $2442, $1FFF ignored);
                              shell (+$20=1) / wreck (+$20=3).
 
 XTNT  idx 17         dump_ingame_xtnt.bin / dump_xtnt.bin
-  t$34  megaphone dish       AI $8A9E — spawns t$33 eye; laser on dish →
+  t$34  megaphone dish       AI $8A9E -- spawns t$33 eye; laser on dish ->
                              7× t$63 retaliate (no self damage); eye kill
-                             sets +$1F → 12× shotgun +$60 + free.
-  t$33  pulsing eye          AI $8D8C — path @$09; only eye takes damage
+                             sets +$1F -> 12× shotgun +$60 + free.
+  t$33  pulsing eye          AI $8D8C -- path @$09; only eye takes damage
                              ($60); signals dish via $23D4.
-  t$63  shotgun bolt         AI $8E64 — same body as BASE $8B3B.
+  t$63  shotgun bolt         AI $8E64 -- same body as BASE $8B3B.
 
 TENT  idx 18         dump_ingame_tent.bin / dump_tent.bin
-  t$41  whip                 AI $75F0 — same body as STAR ai_tentacle_7fea
+  t$41  whip                 AI $75F0 -- same body as STAR ai_tentacle_7fea
                              (type fallback; reloc from $7FEA).
-  t$1E  triangle case        cart AI — frees if $73 (t$0F claimed); laser
-                             → $50 + open; holds chaser until broken.
-  t$0F  hunter/chaser addon  AI $63D5 — follows t$1E until claim ($73);
+  t$1E  triangle case        cart AI -- frees if $73 (t$0F claimed); laser
+                             -> $50 + open; holds chaser until broken.
+  t$0F  hunter/chaser addon  AI $63D5 -- follows t$1E until claim ($73);
                              idle hover player+(-10,-10); hunts via $242A
-                             (temp ($3F)=enemy → $2442/$24A8 aim) +
+                             (temp ($3F)=enemy -> $2442/$24A8 aim) +
                              $2F84 contact; B-fire ROF restarts hunt.
                              Port: $24A8 must honor ($3F) with no
                              find_player fallback. Freed targets keep
-                             type but +4=$FF — skip those or a stale
+                             type but +4=$FF -- skip those or a stale
                              t$41 lock (trimmed whip) homes on ship.
 
 XRXS  idx 35         dump_level_xrxs.bin
@@ -449,32 +449,32 @@ BARE  idx 47         dump_level_bare.bin (+ ingame snapshots when taken)
   NERB uses the same routines at relocated PCs ($7F96 / $81B8).
 
 STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
-  t$2D  chain                AI $75E2 — same glue as BASE $7906 (path+$288F
-                             bounce); STAR path is mode/wait loop only →
+  t$2D  chain                AI $75E2 -- same glue as BASE $7906 (path+$288F
+                             bounce); STAR path is mode/wait loop only ->
                              vertical bounce, no X sine. Wired as alias.
-  t$21  eyeball              AI $8439 — if $70!=0 free; path @$09; $1FC9 #$40
-  t$0C  small eye twin       AI $6681 — follow $21 at ($0,$EC); spit t$35.
-                             When $21 gone: FUN_1a28 sets $70/+1F → attaches
+  t$21  eyeball              AI $8439 -- if $70!=0 free; path @$09; $1FC9 #$40
+  t$0C  small eye twin       AI $6681 -- follow $21 at ($0,$EC); spit t$35.
+                             When $21 gone: FUN_1a28 sets $70/+1F -> attaches
                              under ship (Y+$14). Fire: $21AA ROF (shared w/
-                             B) + FUN_2f48(A=1) → t$05 +$24=1 straight bolt
-                             (same type/AI as bomb; +$24 selects stage — not
+                             B) + FUN_2f48(A=1) -> t$05 +$24=1 straight bolt
+                             (same type/AI as bomb; +$24 selects stage -- not
                              a type-ID collision). FUN_1a28 must test X hi
-                             bit7 (guest), not flags0 — flags0 bit7 freed the
+                             bit7 (guest), not flags0 -- flags0 bit7 freed the
                              twin on claim.
-  t$35  twin spit            AI $7F99 — $1FC9 #$03, bump, X-16
-  t$37  floating city        AI $7756 — not destroyable; $1FFF then always
+  t$35  twin spit            AI $7F99 -- $1FC9 #$03, bump, X-16
+  t$37  floating city        AI $7756 -- not destroyable; $1FFF then always
                              $2289 (solid contact / knock like ground)
   t$32  late ship            cart file $33 (on-demand). dump_ingame2_star
                              AI@$921D == cart. Path+$0E, $30DD(3,7) vel
                              (+$1F/+$20), X-1, $1FC9 #$18, bump.
   t$42  manned gun base      AI $8E6F (cart mid-level). Fires t$35 when
                              ($08&7)==0; $1FE9 solid. +$20 fuse from t$43
-                             death → explode. dump_ingame2_star has slot.
-  t$43  gun operator         AI $9148 — path+$0E; kill ($6A==3) scores #$55,
+                             death -> explode. dump_ingame2_star has slot.
+  t$43  gun operator         AI $9148 -- path+$0E; kill ($6A==3) scores #$55,
                              $23BA find t$42 set +$20=5, then $1F93.
   t$35  also gun shots       same AI $7F99 as twin spit (X-16).
-  t$4B  aim turret           AI $7C30 — different from t$42. Script: t$08
-                             spawner +$1F=$4B (after manned guns; Y=$BE→
+  t$4B  aim turret           AI $7C30 -- different from t$42. Script: t$08
+                             spawner +$1F=$4B (after manned guns; Y=$BE->
                              world ~$15B, under floating city t$37). Level
                              has upper/lower paths around the city; turrets
                              are the lower-path threat.                              $248A/$24A8 face via
@@ -482,126 +482,126 @@ STAR  idx 7          dump_ingame_star.bin (field); dump_star.bin (dock)
                              $33A4[$C4]!=$FF (C4 0..2,6..7). $24A8: ($3F)=
                              player vs $1B78 center of $3D. Shot +$1F from
                              $33AC (FA/FD/00/03/06) selects L/up/R; PC omits
-                             $288F's guest X-10 so L→R octants stay rightward.
-                             scrY=Y-cam — BELOW path → near bottom; ABOVE
-                             path → mid near city. PC: INC $65 keep-alive.
-  t$45  aim-turret shot      AI $7E16 — bump, X+=+$1F, $288F(#$C8) then free.
+                             $288F's guest X-10 so L->R octants stay rightward.
+                             scrY=Y-cam -- BELOW path -> near bottom; ABOVE
+                             path -> mid near city. PC: INC $65 keep-alive.
+  t$45  aim-turret shot      AI $7E16 -- bump, X+=+$1F, $288F(#$C8) then free.
   t$3D  wasp                 cart file $3E. dump_ingame2 AI@$931E. No shots;
                              X-2/frame (+extra if $0A), anim tmpl+$0B, bump,
                              HP +$1F(=5) then kill #$60. Flies L through stage.
-  t$3A  8-way star turret    AI $86A5 — $1FC9 #$50, bump, spawn t$39/frame;
+  t$3A  8-way star turret    AI $86A5 -- $1FC9 #$50, bump, spawn t$39/frame;
                              rotate +$1F through 0..7 into child (8 barrels).
   t$39  turret shot          cart file $3A. Path+$0E, $25DD 8-dir step
                              ($25EF/$25F7), life +$20 (=$14), $1FC9 #$03.
   t$3E  long missile         cart file $3F (not cold-preload). AI: $1FFF /
-                             $2289 / X+=$F1 (-15/fr) — fast straight R→L;
+                             $2289 / X+=$F1 (-15/fr) -- fast straight R->L;
                              hit: $3058 + two t$07 sparks + score #$35.
   t$2B/$2C                   STAR AI $8524/$858F == ZORT $794E/$79B9 (reloc).
-  t$41  tentacle eye/arms    AI $7FEA — host +$21!=0 spawns 10 body segs;
+  t$41  tentacle eye/arms    AI $7FEA -- host +$21!=0 spawns 10 body segs;
                              whip accumulates $3317/$3327 along back-links
-                             with lagged +$1F phases ($3367) → S-curve.
+                             with lagged +$1F phases ($3367) -> S-curve.
                              Outer body killable; inners copy +$1F / ignore
                              laser; host invuln while any body remains.
 
 BOXX  idx 19         dump_ingame_boxx / dump_boxx.bin
-  t$12  BG tile strip        AI $7D7E → $1750. Huge H/VSIZ ($2900/$3300);
+  t$12  BG tile strip        AI $7D7E -> $1750. Huge H/VSIZ ($2900/$3300);
                              debug draw must not clamp H to W/4 (was square).
-  t$77  destructible crate   AI $7771 — solid $2289; HP +$1F. Intact
+  t$77  destructible crate   AI $7771 -- solid $2289; HP +$1F. Intact
                              SPRIMAGE $77DD; at HP≥$54 damaged via
-                             $276E($F5,3)→$7A5D; HP≥$5A → $3031+$40+$1F93.
+                             $276E($F5,3)->$7A5D; HP≥$5A -> $3031+$40+$1F93.
                              Hit: +1 if $6A=2/4 else +$0C; chip $3058.
 
 STAB  idx 20         dump_ingame_stab.bin / dump_stab.bin
-  t$40  sea urchin           AI $7619 — X jitter; toggles SPRCTL0 HFLIP;
+  t$40  sea urchin           AI $7619 -- X jitter; toggles SPRCTL0 HFLIP;
                              $1FC9 #$30; spawns t$3F with parent flip
                              copied so spikes match shell side.
-  t$3F  urchin spike         AI $759B — diagonal step from CTL0 bits
-                             (HFLIP→X±5, VFLIP→Y±5; urchin uses HFLIP
-                             only → up-left/up-right); $1FC9 #$07.
-  t$4E  breathe blob         AI $7813 (reloc of NERB $7728) — already wired.
+  t$3F  urchin spike         AI $759B -- diagonal step from CTL0 bits
+                             (HFLIP->X±5, VFLIP->Y±5; urchin uses HFLIP
+                             only -> up-left/up-right); $1FC9 #$07.
+  t$4E  breathe blob         AI $7813 (reloc of NERB $7728) -- already wired.
 
 STYX  idx 21         dump_ingame_styx.bin / dump_styx.bin
-  t$82  drip rock            AI $7876 — shimmer; drip timer +$20/+ $1F;
+  t$82  drip rock            AI $7876 -- shimmer; drip timer +$20/+ $1F;
                              spawns t$83; bump + $1FFF (indestructible).
-  t$83  acid drop            AI $782D — $288F(+$24) fall; free on bounce;
+  t$83  acid drop            AI $782D -- $288F(+$24) fall; free on bounce;
                              bump damages ship; $1FFF no kill.
-  t$2A  rock                 AI $7578 (reloc of ROXX $7537) — already wired.
+  t$2A  rock                 AI $7578 (reloc of ROXX $7537) -- already wired.
 
 NEST  idx 22         dump_ingame_nest.bin / dump_nest.bin
-  t$85  floor tentacle       AI $75CE — HFLIP jitter; bump + $1FFF (no
-                             kill); near-touch $284C#$14+$2349 → $2193
+  t$85  floor tentacle       AI $75CE -- HFLIP jitter; bump + $1FFF (no
+                             kill); near-touch $284C#$14+$2349 -> $2193
                              knock. Does not runtime-spawn t$84.
-  t$84  bouncing fuzz        AI $781C — VFLIP from +$23; $288F(+$1F)
-                             bounce; bump; laser → $20+$3058+$1F93
+  t$84  bouncing fuzz        AI $781C -- VFLIP from +$23; $288F(+$1F)
+                             bounce; bump; laser -> $20+$3058+$1F93
                              unless $6A==2. Finite stage-placed set.
-  t$68 / t$63                Reloc @$78D8 / @$7ACA — already wired.
+  t$68 / t$63                Reloc @$78D8 / @$7ACA -- already wired.
 
 NEXA  idx 23         dump_ingame_nexa.bin / dump_nexa.bin
-  t$60  vertical missile     AI $7D45 — Y-only $1AFE(+$1F); VFLIP when
+  t$60  vertical missile     AI $7D45 -- Y-only $1AFE(+$1F); VFLIP when
                              +$1F>=0 (down); up uses same sprite unflipped;
                              $1C55(4,6); bump; $1FC9 #$23.
-  t$5F / t$77                Reloc @$7C8E / @$7683 — already wired.
+  t$5F / t$77                Reloc @$7C8E / @$7683 -- already wired.
 
 TRAX  idx 28         dump_ingame_trax.bin / dump_trax.bin
-  t$4F  floor tank           AI $77BA — once X=$FFEF; +$20 X-step
+  t$4F  floor tank           AI $77BA -- once X=$FFEF; +$20 X-step
                              ($33CC ±2/±3 if +$21 re-roll); palette
                              $1C37 right / $1C55 left; fire when RNG<+$22
-                             → $1B42(t$60,3,$E4) + SFX $0C; $1FC9 #$59.
-  t$60  vertical missile     AI $7920 (reloc of NEXA $7D45) — already wired.
-  t$63 / t$66                Reloc — already wired.
+                             -> $1B42(t$60,3,$E4) + SFX $0C; $1FC9 #$59.
+  t$60  vertical missile     AI $7920 (reloc of NEXA $7D45) -- already wired.
+  t$63 / t$66                Reloc -- already wired.
 
 SEBB  idx 25         dump_ingame_sebb.bin / dump_sebb.bin
-  t$59  vertical spinner     AI $7909 — +$1F signed Y step; bounce via
+  t$59  vertical spinner     AI $7909 -- +$1F signed Y step; bounce via
                              peer t$59 ahead/behind ($23BA/$23D4) when
                              Y within ~6px ($117F); miss clears +$1F.
-                             4-frame spin $3397/$339B→$2772; HP +$20;
+                             4-frame spin $3397/$339B->$2772; HP +$20;
                              laser dmg $0A (1 if $6A==2; skip if $6A==4);
-                             kill → $60+$3031+$1F93. Solid $2289.
-  t$20  thin vertical beam   AI $7C58 — INC VSIZ hi; +$1B=hi<<2; Y-=4;
+                             kill -> $60+$3031+$1F93. Solid $2289.
+  t$20  thin vertical beam   AI $7C58 -- INC VSIZ hi; +$1B=hi<<2; Y-=4;
                              grows upward. $1FC9 #$10; bump $2289.
                              SPRIMAGE tmpl $7C72 (skinny pen chain).
-  t$1F  beam emitter         AI $7AD8 — every 16f $1B42(t$20,0,$FC);
-                             bump; laser → t$0E+$80+$3031+$1F93.
+  t$1F  beam emitter         AI $7AD8 -- every 16f $1B42(t$20,0,$FC);
+                             bump; laser -> t$0E+$80+$3031+$1F93.
                              Spawns beams just above itself (often
                              off-screen until they grow into view).
                              Frees itself when $72!=0 (t$0E claimed).
-  t$0E  vertical laser       AI $653F — float Y+1/4f until touch; claim
-                             sets $72; hover player+(9,-7); $21AA →
+  t$0E  vertical laser       AI $653F -- float Y+1/4f until touch; claim
+                             sets $72; hover player+(9,-7); $21AA ->
                              $2F48(A=3) upward beam (t$05 +$24=3).
-  t$5A  Game-of-Life boss    AI $7869 — midway; $0A=5 parks scroll.
+  t$5A  Game-of-Life boss    AI $7869 -- midway; $0A=5 parks scroll.
                              Controller (+$1F!=0): 16×16 board @page
                              ($36AD+1); seed via +$24; Conway birth/survive
-                             (sum 3, or 2+alive) → spawn cell children at
-                             grid xy (no motion). +$22 gens; wipe → $90.
+                             (sum 3, or 2+alive) -> spawn cell children at
+                             grid xy (no motion). +$22 gens; wipe -> $90.
                              Cell (+$1F==0): bump; $1FC9 #$40; mark board
                              and free (appear/disappear in place).
 
 ZORT  idx 6          dump_ingame_zort.bin (field); dump_zort.bin (dock exit)
-  t$2C  shooter              AI $79B9 — palette, $1FC1 #$30, bump, X-1;
+  t$2C  shooter              AI $79B9 -- palette, $1FC1 #$30, bump, X-1;
                              every 16 frames FUN_1b42($2B,0,0)
-  t$2B  missile              AI $794E — $1FC9 #$05, bump, Y+=+$20, X-3;
+  t$2B  missile              AI $794E -- $1FC9 #$05, bump, Y+=+$20, X-3;
                              age +$21 free@$40; trail via $314B
-  t$6A  ground strip         AI $7AC6 → $1FE9 ($1FFF + $2294 bump/knock).
-                             No Y clamp in guest — “limit” = damage+knock
+  t$6A  ground strip         AI $7AC6 -> $1FE9 ($1FFF + $2294 bump/knock).
+                             No Y clamp in guest -- “limit” = damage+knock
                              (godmode OFF; G toggles). Draw cull was hiding
                              Y~$154 row (sy>~180); host cull widened.
-  t$6B  green scenery        AI $7B72 → flicker? + $1750 scroll-cancel.
+  t$6B  green scenery        AI $7B72 -> flicker? + $1750 scroll-cancel.
                              Not laser-breakable.
-  t$6C  breakable tower      AI $7C71 — laser → score #$37, $3031 explode,
+  t$6C  breakable tower      AI $7C71 -- laser -> score #$37, $3031 explode,
                              +$20=1, FUN_276e wreck; then $1FE9 solid
-  t$6F  cone tower           AI $7FEC — bump; laser → $3031 + score #$80;
+  t$6F  cone tower           AI $7FEC -- bump; laser -> $3031 + score #$80;
                              +$1F=1 then free next tick
-  t$71  dome                 AI $81F7 — bump; break only if $6A==2 (hold-B
+  t$71  dome                 AI $81F7 -- bump; break only if $6A==2 (hold-B
                              laser lock); $3031 + score #$10×40
-  t$6E  flame column         AI $7F96 → $279A — stack spawn from +$1F then
+  t$6E  flame column         AI $7F96 -> $279A -- stack spawn from +$1F then
                              $1FE9 lethal (not destroyable). No t$76 in
                              type table; user “76 flame” ≈ $6E/$70.
-  t$70  VSIZ flame/pipe      AI $81E0 → $2831 — latch +$1F into VSIZ then
+  t$70  VSIZ flame/pipe      AI $81E0 -> $2831 -- latch +$1F into VSIZ then
                              $1FE9
-  t$72  column pipe          AI $84ED → $279A (same as $6E)
+  t$72  column pipe          AI $84ED -> $279A (same as $6E)
   t$73/$74  lethal pipes     JMP $1FE9
 
-Still open: most other password rows — expect new type IDs + unwired
+Still open: most other password rows -- expect new type IDs + unwired
 FUN_165f vectors when those dumps are taken.
 
 

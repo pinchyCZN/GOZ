@@ -5,7 +5,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-PATH = Path(r"n:\DEV\GOZ\goz_pc\goz.c")
+ROOT = Path(__file__).resolve().parents[1]
+PATH = ROOT / "goz_pc" / "goz.c"
 text = PATH.read_text(encoding="utf-8", errors="replace")
 orig = text
 

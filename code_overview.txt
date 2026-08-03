@@ -586,7 +586,7 @@ Next: enemy spawn / hostile $2D - probe FUN_3420 + morph @$6430/$64F4.
   Host bug (fixed): FUN_129d/12a7 advanced DAT_0039 via *(ptr)(DAT_0039+3)
   (AV @0x14F5 on first kill->score); must read next LE word from g_ram[].
   Host bug (fixed): FUN_11a3 Ghidra Y'-hi ($Y-$9D) stretched $EA to $C7 /
-  false $EC — laser killed enemies above ship. Rewrote from $11A3 ASM.
+  false $EC -- laser killed enemies above ship. Rewrote from $11A3 ASM.
   FUN_1FFF laser X now ($52)+7 / $6B / $E6 (was fake player+$50 beam).
   FUN_2269 @$2269: combat SED add A->$32..$35, JMP FUN_1265; gate $6F.7.
   FUN_225e @$225e: stage add A->$33..$35 (not hit this run); same gate.
@@ -1197,11 +1197,11 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   ai_hostile_7906. Spawner also runs $261F @$25FF (vertical walk).
   Hit/death on $7906 still open.
 2026-07 hostile X too fast:
-  Not double scroll — stacked deltas: update_objects X-1 PLUS guest $288F
+  Not double scroll -- stacked deltas: update_objects X-1 PLUS guest $288F
   below-thresh X+=$F6 (-10)/frame while Y climbs to thresh (~11x frozen).
   Phase 0: omit $F6 nudge; damp dump vel hi>$08. Magenta bob = path dy.
 2026-07 chain wave + laser debug:
-  Dump +$22 phases ($3E00..$0200) ARE the sine offsets — vel damp removed
+  Dump +$22 phases ($3E00..$0200) ARE the sine offsets -- vel damp removed
   (it froze the rainbow into a rigid slide). Fresh spawns diagonal = parent
   path Y + own $288F. White flash=$11 bomb arm (~1fr); red=$68 B-hold laser.
 2026-07 FUN_366B/368A + freeze log (190e skip / bombs+player frozen):
@@ -1227,7 +1227,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   draw/census/366b used `>=$6200` -> stop when next enters that band ->
   tail invisible; new inserts before $3D still draw. Fix APPLIED: GOZ_POOL_END
   $62C8 in goz.c + goz_pc.c (draw/census/366b/34b1/find_player).
-  Then resume dig 2–4 (collision / 7906 / 1FFF).
+  Then resume dig 2--4 (collision / 7906 / 1FFF).
 2026-07 combat kill pipeline (7906 / 1FFF / death FX):
   ai_hostile_7906: path+$288F, $2289 bump, pal $32ED[+24], score $32F1[+24],
   FUN_1FFF; hit -> FUN_2269 + FUN_3058 + FUN_1f93 (or $35F7 if FX fail).
@@ -1244,7 +1244,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Threshold $36 vs $35F1[$35F6]; scan $37+=$27 wrap $62C8->$4450; free
   iff (+4)+1==0 ($FF). Template decode F0/E0/D0/bit7 word/+19 reloc DEC hi
   rewritten from ASM (was Ghidra soup). Critical: recycling a +4=$FF slot
-  that is STILL someone's next orphans the old tail — 34b1 now skips those
+  that is STILL someone's next orphans the old tail -- 34b1 now skips those
   and logs "skip still-linked free". If that spam appears, unlink ($362A)
   is still wrong for that free.
   $3420 insert AFTER $3D: new.next=old next; $3D.next=new; new.back=$3D;
@@ -1252,16 +1252,16 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   new.next=$3D, always oldback.next=new (even back=0 -> ZP). Rewrote both
   without Ghidra CONCAT11 link noise. $345D empty hi -> $1A45 retry (Step F).
   Callers: script $3420 after player;
-  FUN_190e queue $347D near head (in front of t$01 — high orphan risk).
+  FUN_190e queue $347D near head (in front of t$01 -- high orphan risk).
   $35F7: $BA=1; PHA next; $F6=$3D; JSR $362A; PLA->$3D. Host must also
   set _DAT_00f6 (dual ptr). $362A: rewire next.back / back.next; +4=$FF
   only (leave +3); always STA ($39) even if back=0; $F6<-back always.
-  Port had cleared +3 and skipped back==0 / F6=next — reverted to guest.
+  Port had cleared +3 and skipped back==0 / F6=next -- reverted to guest.
   Gear hooks optional: log $3D/$F6/back/next on $35F7 entry/exit to catch
   callers that free with stale $F6; not needed to implement the routine.
   Retail gate: scroll script FF sets $0E (stop stream); you can still move.
   Port freeze + stuck $68 = t$01 not getting AI (orphaned off list walk, or
-  $13/$9A early-out). Do NOT resplice the player — fix insert/unlink instead
+  $13/$9A early-out). Do NOT resplice the player -- fix insert/unlink instead
   (FUN_3420/347d/362a/35f7 + cull + FE walk). t$03/$06 need INC $65 wiring
   so they are not false-culled beside the ship. Log 13/9A/0E/0A for gates.
   FUN_366b refusing a stale/freed next left DAT_003d unchanged; update
@@ -1271,7 +1271,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   stuck, end the walk instead of reprocessing. Bombs unaffected = gravity
   AI not on the stuck node.
 2026-07 dump-chain freeze mid-screen:
-  Bounce is |vel| rectifier (not LUT sine) — expected for $288F. Freeze was
+  Bounce is |vel| rectifier (not LUT sine) -- expected for $288F. Freeze was
   list walk: FUN_35f7 set DAT_00f6/f7 but not _DAT_00f6; after spawn
   $F6 still pointed at the child so FUN_362a unlinked the wrong slot and
   eventually wrote spawner.next=$FFxx, orphaning the dump t$2D chain
@@ -1293,7 +1293,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
     Enemy "sine" motion: path VM $262F (t$2D JSR @$7908) reads bytecode
       dx/dy via FUN_1b02/1afe; +$19/+ $1A phase/index - not a sin LUT.
     Small signed stick tables $2FD4/$2FDC/$21CC - tilt/knock, not sin.
-2026-07 one-shot-then-dead (fire log b:\goz_pc_log.txt):
+2026-07 one-shot-then-dead (fire log goz_pc_log.txt):
   First B: 2f48 ok (36~A8) then 3058 fail with 36=00; later 2f48 fail forever.
   Cause: audio_voice claim clear (&DAT_39be)[slot+$38] on 1-byte C globals
   smashed BSS / zeroed DAT_0036. Bomb SFX FUN_1cad(1) from FUN_3058 triggers it.
@@ -1321,8 +1321,8 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Music IRQ @$3B36 still not hosted -- SFX-only for now.
 
 2026-07 audio compare probe (Gear + PC):
-  Gear goz_debug.cpp (audio-only) -> B:\goz_audio_log.txt at $1CAD/
-  $36E4/$377E/$382B/$3B36. PC goz_audio_probe.h -> B:\goz_pc_audio_log.txt
+  Gear goz_debug.cpp (audio-only) -> goz_audio_log.txt at $1CAD/
+  $36E4/$377E/$382B/$3B36. PC goz_audio_probe.h -> goz_pc_audio_log.txt
   (GOZ_APROBE_* only; strip via GOZ_AUDIO_PROBE 0). Same snap fields:
   soft@$39xx + $FD18/$FD19 + $3F34 + FD[ch]. Title-menu dump workflow
   in game_notes AUDIO COMPARE.
@@ -1352,7 +1352,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 
 2026-07 fire freeze after ~2-3 shots (log ends after 2nd 3058 ok):
   Orange rect = host draw_bomb_rects for t$07 (not the yellow shot).
-  Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only — no JSR $3058.
+  Guest $2EED..$2F0C: JSR $21AA / $2F48 / $1CAD(3) only -- no JSR $3058.
   Host had invented FUN_3058() per successful shot; that extra FUN_3420(7)
   list splice is the prime freeze suspect (walk>256 soft-lock before player
   => SDL still exits, no more player AI ticks). Removed invented call.
@@ -1363,7 +1363,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   DAT_35f6=1). Arm/ROF still run. No hang. $61 stayed 0.
   Next: object lifetime - shots may never cull/free. GOZ_TEMP_DBG added:
   grep GOZ_TEMP_DBG / goz_temp_dbg. Log ALLOC/FREE/CULL5/CENSUS to
-  b:\goz_pc_log.txt. Disable #define GOZ_TEMP_DBG 0; delete block + sites.
+  goz_pc_log.txt. Disable #define GOZ_TEMP_DBG 0; delete block + sites.
   Guest shot AI $7053: E5!=0 -> JMP $35F7 (wired); +$24==0 path also
   JSR $2878/$276E/$2F88 (still open). Off-screen free is FUN_1662.
 2026-07 FUN_1662 rewrite (shot cull / pool starve):
@@ -1375,13 +1375,13 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   => SEC. Right-edge ~ raw X>=$00E4 (ext 8) now culls. Re-test sustained fire.
 2026-07 bomb "gravity" / arc (code dig, not wired yet):
   Type table: t$07 tmpl $6531 mode $6599 AI **$653F** (not $6CC8).
-  $6CC8 is AI for **t$00** tmpl $6CB7 mode $6D1D — scale pulse only
+  $6CC8 is AI for **t$00** tmpl $6CB7 mode $6D1D -- scale pulse only
   (LUTs $2FFD/$3003/$3006/$300F -> HSIZ/VSIZ); no Y writes. Host currently
   dispatches bomb to $6CC8 (wrong type).
   Real bomb AI $653F:
     JSR $1A0E (gate on $70,X / +$1F) / BNE alt
     JSR $2349 hit; on miss JSR $1FFF; if ($08&3)==0 LDA#1 / JSR $1AFE
-      => **Y += 1 every 4 frames** (frame counter $08) — discrete gravity
+      => **Y += 1 every 4 frames** (frame counter $08) -- discrete gravity
     Alt path: if $10!=0 LDA#$FE / JMP $1AFE => Y += -2
     Plus update_objects scroll FUN_1b02($FF) => X-1 all objects
   No parabola LUT: "arc" = scroll -X + stepped +Y (and scale FX may be
@@ -1395,7 +1395,7 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 B-bomb clarification (user): starter weapons = laser beam + bombs,
   both on B. Laser = hold beam (t$02 / red debug). Yellow t$05 from $2F48
   IS the bomb (not a separate "laser shot"). Fall is guest $2878:
-  +$22 += $0200 then $1ABA integrate into Y — was stubbed in ai_shot_7053
+  +$22 += $0200 then $1ABA integrate into Y -- was stubbed in ai_shot_7053
   (only X+3). Wired FUN_2878 + FUN_1aba. t$07/$3058 = other FX/type, not
   the starter B drop.
 
@@ -1407,23 +1407,23 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   $1F93; spawner child type on t$08.
 
 2026-07 cart load probe (Gear goz_debug; dock->$17 Nexa, godmode, sit/scroll):
-  Log B:\goz_debug_log.txt; dumps B:\goz_cart_loads\*.bin.
+  Log goz_debug_log.txt; dumps goz_cart_loads/*.bin.
   Hooks: $07C3 load_stage, $1A4C chunk, $42C9 page, $4161, $41D3 fill,
   $41FE byte loop, $4260 end, sparse $1784/$2E21.
   Verdict: stage open is a finite cart burst; scroll does NOT keep DMA'ing
-  cart — $1784 walks the already-loaded script in RAM ($30 advances).
+  cart -- $1784 walks the already-loaded script in RAM ($30 advances).
 
   Stage open ($2F 00->17): one [load_stage], then **12** transfers =
   6× 8-byte hdr @ $4159 + 6× payload via $41D3/$41FE.
 
-  $4159 header (8B, loaded from cart before each fill) — confirmed vs lens:
+  $4159 header (8B, loaded from cart before each fill) -- confirmed vs lens:
     +0     cart page (matches next [41fe] page=EA/99/85/85/2F/D5)
     +1..+5 cart address / flags (not fully decoded; e.g. D1 00 00 00 01)
     +6..+7 LE payload length (01CB/0607/00B9/011C/02BF/02A6 = exact lens)
   Probe hint~ from $4157/$4158 is often garbage; use measured dst..end len.
 
   Nexa $17 payload map (dst, len, role):
-    $74AF  459 ($01CB)  level/script stream — ids $77/$5F/$60, FB opcodes
+    $74AF  459 ($01CB)  level/script stream -- ids $77/$5F/$60, FB opcodes
     $767A 1543 ($0607)  6502 AI overlay (LDA ($3D),Y / JSR $2289/$1FFF…)
     $7C81  185 ($00B9)  AI/tmpl (after [1a4c] id=$5F)
     $7D3A  284 ($011C)  AI/tmpl (after [1a4c] id=$60 missile family)
@@ -1434,28 +1434,28 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
     id=$77 -> fill @$767A; id=$5F -> @$7C81; id=$60 -> @$7D3A.
   Stream ptr $30 starts ~$74B3 right after script header load.
 
-  Post-load (sit + scroll godmode): chunks stay 12 — **zero** further
-  cart fills. [1784] + $30 walk $74B3..$7562; live objs ~19–39 (spawn/cull
+  Post-load (sit + scroll godmode): chunks stay 12 -- **zero** further
+  cart fills. [1784] + $30 walk $74B3..$7562; live objs ~19--39 (spawn/cull
   from RAM templates/spawners only). $C8 camera moves; not cart-driven.
 
   Cart path (not Suzy DMA): $42C9 page math -> $428D bit-bang $FD8x ->
   $41FE/$41D3 read $FCB2 into RAM. Suzy $0576 = display blit only.
   Port: implement this page/header/fill + $1A4C type load; then $1784 VM
   on the $74xx stream. dump_level_nexa.bin = 64K snap at $2F=$17 after
-  this bank-in — not a Mario-style level file.
+  this bank-in -- not a Mario-style level file.
 
-2026-07 cart bring-up step 1 — FUN_42c9 (done):
-  Rewrote from dump ASM @$42C9; syncs g_ram[$4312/$4313]. Pure index→
+2026-07 cart bring-up step 1 -- FUN_42c9 (done):
+  Rewrote from dump ASM @$42C9; syncs g_ram[$4312/$4313]. Pure index->
   (X page, $4312 word) math; no FCB2. goz_test_42c9() at goz_pc startup
-  checks 6 Gear Nexa vectors (B6→01B0/X3, 78→01C0/X2, …). Next: $428D
+  checks 6 Gear Nexa vectors (B6->01B0/X3, 78->01C0/X2, …). Next: $428D
   page bit-bang + cart image, then $41FE/$41D3/$4161/$1A4C.
 
-2026-07 cart bring-up step 2 — FUN_428d + g_rom (done):
-  goz_load_rom(gates.lnx): skip 64B LNX hdr, cart→g_rom[], pagesz from
+2026-07 cart bring-up step 2 -- FUN_428d + g_rom (done):
+  goz_load_rom(gates.lnx): skip 64B LNX hdr, cart->g_rom[], pagesz from
   hdr+4 (512), size 128KB. FUN_428d(page): AUDIN mirrors + g_cart_page /
   g_cart_off=0. goz_cart_read() = FCB2 stand-in (page*512+off). Verified:
   page3+$1B0 = 8B hdr EA D1..CB 01; page EA+$D1 = $74AF payload. Ghidra
-  $4182 “delay” is actually skip via LDX $FCB2 (65C02 INC A @$41B1) —
+  $4182 “delay” is actually skip via LDX $FCB2 (65C02 INC A @$41B1) --
   wire next in $4182/$41FE.
 
 2026-07 cart bring-up step 3 -- FUN_4182/41FE/41D3/4161 (done):
@@ -1502,17 +1502,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Frozen blue squares = types whose AI was not in FUN_165f (t$66@$7716,
   t$5F@$761F). Wired both + FUN_1fc9/FUN_2762. Laser "fail near top" is
   likely guest geometry: FUN_1fff compares player Y' ($Y-$9D) to enemy
-  $E8..$EA band — horizontal beam at ship height; bombs still hit via
+  $E8..$EA band -- horizontal beam at ship height; bombs still hit via
   AABB tables. Confirm on retail before changing 1FFF. t$7C AI still
   stub (tiny $1C55 only).
 
 2026-07 Gear BASE compare probe (goz_debug.cpp):
-  Log B:\goz_base_compare_log.txt — snap ~0.5s while $2F=$04; compact
+  Log goz_base_compare_log.txt -- snap ~0.5s while $2F=$04; compact
   rows for t$08/2D/5F/66/7C/05/0B (xy/mode/flags/hs/vs/ext/+1F/ai).
   $1FFF events: HIT, LASER_LOCK, EC (1/8), miss (1/40). Cap 12k lines.
   Diff vs goz_pc for movement + laser band.
   PC mirror: goz_pc/goz_compare_log.h (GOZ_COMPARE_LOG=1) ->
-  B:\goz_pc_base_compare_log.txt same snap/$1FFF tags. Set macro 0 to
+  goz_pc_base_compare_log.txt same snap/$1FFF tags. Set macro 0 to
   stub all compare fns (call sites stay; no orphans).
 
 2026-07 BASE log diff -> script spawn place bug (fixed):
@@ -1521,14 +1521,14 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   hostiles stuck at default Y=$A2 ($35CA), cam wanders.
   Cause: Ghidra mapped guest `JSR $3420 / BCC place` to `if(type>$0F)
   skip place` in all five LAB_1794 clones. Types >=$10 still alloc but
-  never got X=$C8 / Y=script+$9D — wrong extents -> $EC; FC gate t$7C
+  never got X=$C8 / Y=script+$9D -- wrong extents -> $EC; FC gate t$7C
   never lived at script Y. Fixed: place on DAT_00f7!=0; $0C..$0F-only
   extra $368A; FC walk BCS via DAT_3689==0 after $366B.
 
 2026-07 stage-end $10 + t$11 AI (done):
   Guest frame @$0551: $10 countdown after poll; on expire DEC $82 /
   $0F53 / load_stage. Script FF sets $0E+$10=$13. PC SDL only ran
-  main_loop_frame without that coda — stream could stop but stage never
+  main_loop_frame without that coda -- stream could stop but stage never
   reloaded (endless spawners). Ported $13 fade + $10 path into
   main_loop_frame. t$11 AI @$7BC5 JMP $1750: every-other-frame X+1 to
   half-cancel listwalk X-1 (queue crawl). Wired case + type-$11 default
@@ -1538,39 +1538,39 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 
 2026-07 FUN_0f53 $85 soft-lock (fixed):
   Log showed $0E=1 $10 counting down then hang in FUN_0f53
-  `while(DAT_0085==0) FUN_0f9d()`. $85 is NOT IRQ — dock clamps
+  `while(DAT_0085==0) FUN_0f9d()`. $85 is NOT IRQ -- dock clamps
   @$74AA set it when $62!=0 and player Xlo>=$8C (fly to tube exit).
   FUN_0f53/0d79 loads dock then waits for that latch. Nested under SDL
   the wait never sees fresh joy/render (same as dump_dock).
 
-2026-07 portal → dock stay (host split of guest $0F53):
+2026-07 portal -> dock stay (host split of guest $0F53):
   Forcing $85 inside FUN_0f53 bounced through epilogue ($2F←$87,
-  $62=0) + caller load_stage → instant BASE reload, never a real dock.
+  $62=0) + caller load_stage -> instant BASE reload, never a real dock.
   Host now: FUN_0f53 enters dock ($0D79) and returns with $62=1 / $85=0;
   $10 path does NOT call load_stage after. Fly-out = goz_dock_exit_to_stage
   when X>=$8C. Intro FUN_0c4b still uses goz_host_finish_dock_exit_wait.
-  t$7C gate AI @$7A77 = FUN_1c55(1,3) only (wired). Stage→dock is $10
+  t$7C gate AI @$7A77 = FUN_1c55(1,3) only (wired). Stage->dock is $10
   coda, not rich gate AI. load_stage mirrors STZ $06..$2C into C
   DAT_000e/$10/$13/$1B/$1C so sync_to_ram cannot restore $0E=1.
 
 2026-07 portal upper bay vs tube (fixed):
   Guest fade $052B always JSR $0DE7 (upper clamps $0D79 C0/75/1C), never
-  $0F53. $0F53 is $10/lives only and JMP $0F16 → $0D6C tube E6/D4/39.
-  Host had routed portal ($1B, no AD bit5) to FUN_0f53 → ship snapped into
+  $0F53. $0F53 is $10/lives only and JMP $0F16 -> $0D6C tube E6/D4/39.
+  Host had routed portal ($1B, no AD bit5) to FUN_0f53 -> ship snapped into
   lower tube. Fix: goz_host_enter_dock_from_portal ($0D79 stay, no $0D6C);
   FUN_0f53 remains tube path. dump_after_boss_dock confirms upper C0/75/1C.
 
 2026-07 dock log gap + next-stage heuristic:
   PC compare log only snapped while $2F=$04, so dock ($2F=0) never
-  appeared — last snap was mid $10 coda ($0E=1 $10=09) still on BASE.
+  appeared -- last snap was mid $10 coda ($0E=1 $10=09) still on BASE.
   User “upper-left then something changed” fits brief dock then fly-out
   reload. Log now snaps dock too; header adds $62/$87/$84/$85/$1C/$82;
   [event] lines for enter/exit/clear. On script $FF clear, host advances
-  $87/$84 to next non-$BBBB password slot (BASE→ZORT $06) before fly-out.
+  $87/$84 to next non-$BBBB password slot (BASE->ZORT $06) before fly-out.
 
 2026-07 dock player vanish + stage cascade (fixed):
   Console: dock enter then “no player GoObj”, ghost@$44C5 mode=$14D8,
-  $0E re-arms, $87 04→06→07→08 with $62=1 and no dock-exit event.
+  $0E re-arms, $87 04->06->07->08 with $62=1 and no dock-exit event.
   Cause1: FUN_23b6 used `while(!(A<=type))` so first type>$01 ($A9)
   aborted the walk; FUN_0f53 then FUN_35f7 freed $3D=player. Guest
   walk is CMP/BEQ + JSR $23A1/BCS. Cause2: host main_loop still ran
@@ -1589,17 +1589,17 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
 2026-07 portal truth + fake godmode:
   Retail: t$09 “ENTER PORTAL” AI @$67A3 sets $0A=2/7 (bit0 stops
   cart_script_vm, bit2 stops scroll) so opcode $FF cannot fire while
-  parked; must FUN_2349-touch the sign → $13=$12/$1B=1/$2F<-+$20 then
-  fade → $0DE7/$0D79 dock. PC had no t$09 AI, so stream ran to $FF and
+  parked; must FUN_2349-touch the sign -> $13=$12/$1B=1/$2F<-+$20 then
+  fade -> $0DE7/$0D79 dock. PC had no t$09 AI, so stream ran to $FF and
   auto-docked (not a deliberate hack). Also load_stage $036C=1 never
-  cleared: guest copies $E8..$EC→$0368..$036C in player AI @$2F20;
+  cleared: guest copies $E8..$EC->$0368..$036C in player AI @$2F20;
   without that FUN_2349 always misses (=godmode). Fixes: hitbox refresh;
-  ai_sign_67a3; $13+$1B → FUN_0f53 stay (not nested 0de7 bounce).
+  ai_sign_67a3; $13+$1B -> FUN_0f53 stay (not nested 0de7 bounce).
 
 2026-07 $0A early park (fixed):
   last.bin $0A=7 after ~seconds; live list starved (scripts off). Cause:
-  host forced sign +$21=1 and smashed +$1F 0→2→1; offscreen t$09
-  Xlo=$FF >=$50 → $0A=7 immediately. Guest only parks when spawn/stream
+  host forced sign +$21=1 and smashed +$1F 0->2->1; offscreen t$09
+  Xlo=$FF >=$50 -> $0A=7 immediately. Guest only parks when spawn/stream
   already armed +$21.   Sign AI now matches that; no state-machine hack.
 
 2026-07 soft-Suzy player sprite (goz_pc.c):
@@ -1669,10 +1669,10 @@ PIN (Phase 0 stress / type 20 cart load): FIXED 2026-07
   Guest FUN_0de7: $15 -> score+LAB_0E97 timers; $88 -> lives+LAB_0E97.
   Host: goz_host_dock_land_tick unrolls that across main_loop (no nested
   FUN_0f9d). Pilot lower-deck snap must use _DAT_00f6[9]=$E8 (not
-  g_ram[(ushort)(ptr+9)] — truncates host pointer). After FUN_23a1+
+  g_ram[(ushort)(ptr+9)] -- truncates host pointer). After FUN_23a1+
   FUN_23b6(1) boards lower t$01: INC $1C (FUN_2dc1 forces Left/+X),
   STZ $85/$9A, wait until clamps set $85 (X>=$8C), then fade exit.
-  goz_dock_exit must key off $85 only — $1C alone is auto-fly steer;
+  goz_dock_exit must key off $85 only -- $1C alone is auto-fly steer;
   treating $1C as exit faded early, replayed land mid-fade ("reverse").
   Keep $15 through fly-out+fade (gates t$47); clearing it at $85 re-sparked
   the pad. After $9B==0 hold black 16 frames (guest $0F94) before load_stage.
@@ -2104,7 +2104,7 @@ KEY GLOBALS
 2026-08 intro bridge (brain digi + dock elev missing on PC):
   Guest FUN_0c4b: portal $01 -> brain $38 -> LAB_0cde elev/pilot -> field.
   Digi laugh @$8DA7 (brain overlay). PC attract skips elev $17/$1A waits
-  and has no digi player. Gear probe: goz_debug.cpp -> B:\goz_intro_log.txt
+  and has no digi player. Gear probe: goz_debug.cpp -> goz_intro_log.txt
   (stage/intro/digi/dockcut/cart).
   v1 capture: full path OK; elev $17=18 pilot $1A=32; digi leave @$8E40
   without enter @$8DA7; cart len always $0001 (read hdr+$2 not +$6).
@@ -2126,13 +2126,13 @@ KEY GLOBALS
   pen7 from $FDx only then. Global $20 pen7 hack removed (dock window).
   Portal shrink SFX: goz_1cc2 was Phase-0 stub; now audio_voice($F6/$F7,pri).
   Suit t$7F: streams type+8/$FB + type+$2B/$F9; end jingle still 1cad($0B).
-  Gear portal SFX probe: goz_debug.cpp -> B:\goz_portal_sfx_log.txt
+  Gear portal SFX probe: goz_debug.cpp -> goz_portal_sfx_log.txt
   ($1CC2/$36E4/$FD soft snap; CTL bit5 integrate).
   Gear portal capture: suit arms $775E@$FB then $7781@$F9 on ch0/ch1;
   soft a46/ctl bit5 + FD CT=$38/$3A (integrate). Lead FB settles ~$6F
   (not $01); 2nd FB~$06/07. Ch0 dies mid-shrink; ch1 to end; then
   1cad($0B) stream $1E5D@$FB on ch0 (FB~$C1). Exit load_stage $2F=38.
-  PC portal SFX probe: goz_portal_sfx_probe.h -> B:\goz_portal_sfx_pc.txt
+  PC portal SFX probe: goz_portal_sfx_probe.h -> goz_portal_sfx_pc.txt
   (GOZ_PSFX_* + host Mikey; suit DAT_003d; strip GOZ_PORTAL_SFX_PROBE 0).
   Portal soft vs Gear: ch1 fe=$90 for ~8 IRQs is correct (next hdr
   duration $09); at a46=20 20 fb=66 07 soft matches Gear. Ear gap was
@@ -2155,9 +2155,9 @@ KEY GLOBALS
   FUN_3947 rewritten from asm (AND #$3F on FB path). Soft FB closer to
   Gear possible; portal ear win was insignificant vs host timbre gap.
   Portal WAV capture (TEMP): first $1CC2 -> ch1 mute ($77A0) + stems
-  B:\goz_portal_{gear,pc}.wav / _ch0 / _ch1. Ear: waterfall (ch0) ok,
+  goz_portal_{gear,pc}.wav / _ch0 / _ch1. Ear: waterfall (ch0) ok,
   trail bleep = ch1 integrate ($7781@$F9). ch1 tick logs:
-  B:\goz_portal_ch1_{gear,pc}.txt -- soft|fd|live per music IRQ;
+  goz_portal_ch1_{gear,pc}.txt -- soft|fd|live per music IRQ;
   SF_*=soft vs FD (guest), FL_*=FD vs host (PC pull/synth only).
   python tools/compare_portal_ch1.py
   PC mikey_pull: Gear WriteAudio OTHER bit1 rising -> BorrowInChannel
@@ -2217,7 +2217,7 @@ KEY GLOBALS
   Song arms ($7A67 / $0D=1) but PC slots pri=$FB x4; music ~$DC loses.
   Suit t$7F @$77A4 goz_1cc2($FB) during load_stage FUN_0906 ($9A skips
   1cad only). TEMP goz_audio_dbg.h + Gear goz_debug.cpp -> 
-  B:\goz_audio_dbg_{pc,gear}.txt (GOZ_ADBG_* / strip later).
+  goz_audio_dbg_{pc,gear}.txt (GOZ_ADBG_* / strip later).
 2026-08 ending music silent (fixed):
   Ending @$77A4 is JMP $1750 (t$11 BG), not suit. PC always ran
   ai_suit_77a4 -> $FB lockout. Gear never claimed $FB. Fix: peek

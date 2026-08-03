@@ -140,7 +140,8 @@ def code_density(data: bytes) -> float:
 
 
 def main() -> None:
-    folder = Path(r"n:\DEV\GOZ\tools\_gates_blobs")
+    root = Path(__file__).resolve().parents[1]
+    folder = root / "tools" / "_gates_blobs"
     rows = []
     for p in sorted(folder.glob("file_*.bin")):
         data = p.read_bytes()
