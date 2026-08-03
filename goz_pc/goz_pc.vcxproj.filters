@@ -21,6 +21,9 @@
     <ClCompile Include="goz.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="video.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Library Include="SDL\lib\x86\SDL2.lib" />

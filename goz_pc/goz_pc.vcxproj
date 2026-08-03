@@ -152,6 +152,7 @@
   <ItemGroup>
     <ClCompile Include="goz.c" />
     <ClCompile Include="goz_pc.c" />
+    <ClCompile Include="video.c" />
   </ItemGroup>
   <ItemGroup>
     <Library Include="SDL\lib\x86\SDL2.lib" />

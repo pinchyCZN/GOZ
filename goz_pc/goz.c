@@ -102,7 +102,7 @@ byte g_digi_eye_lit;
  *   +$0F..+$16 = 8-byte pen palette (+$10/$15/$16 idle-cycle).
  * Display list = pool linked list; FUN_0576 sets SCBNEXT=$4450 each frame.
  * Head @$4450 often t=$A9 mode=$14D8; Y patched to camera before blit.
- * PC soft-Suzy (goz_pc.c soft_suzy_blit_scb): paints player from SPRIMAGE
+ * PC soft-Suzy (video.c soft_suzy_blit_scb): paints player from SPRIMAGE
  * packed data + SCB palette; P toggles sprite vs debug rect. Enemies still rects.
  * Colors: $0320 bank lerped by $0B7F; suzy_wait_blit @$05FA copies to $FDA0
  * when $9C set. Dock exit fades via FUN_0968(0) black template then load_stage.
