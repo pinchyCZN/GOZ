@@ -83,6 +83,49 @@ static int does_ini_exist(void)
 }
 
 /*
+ * get_ini_value - read one integer key from the exe .ini.
+ * Returns 1 if the file exists and the key was present; else 0.
+ */
+static int get_ini_value(const char *section, const char *key, int *val)
+{
+	const char *fname;
+	char buf[32];
+
+	if(!section || !key || !val)
+		return 0;
+	if(!does_ini_exist())
+		return 0;
+	fname = get_ini_file();
+	if(GetPrivateProfileStringA(section, key, "",
+		buf, (DWORD)sizeof(buf), fname) == 0)
+		return 0;
+	*val = atoi(buf);
+	return 1;
+}
+
+/*
+ * get_ini_string - read one string key from the exe .ini into str[size].
+ * Returns 1 if the file exists and the key was present; else 0.
+ */
+static int get_ini_string(const char *section, const char *key, char *str,
+	int size)
+{
+	const char *fname;
+	DWORD n;
+
+	if(!section || !key || !str || size <= 1)
+		return 0;
+	if(!does_ini_exist())
+		return 0;
+	fname = get_ini_file();
+	str[0] = 0;
+	n = GetPrivateProfileStringA(section, key, "",
+		str, (DWORD)size, fname);
+	return (n > 0) ? 1 : 0;
+}
+
+
+/*
  * read_ini_entries - load keys from fname into entry ptrs.
  * Returns 1 if any key was present and written; skips NULL ptr entries.
  */
@@ -229,3 +272,38 @@ int save_win_pos_ini(int x, int y, int w, int h)
 	return write_ini_entries(fname, ents, 4);
 }
 
+int ini_save_state_exit()
+{
+	int result=0;
+	int val=0;
+	get_ini_value(GOZ_SECTION_NAME, "save_on_exit", &val);
+	if(val)
+		result=1;
+	return result;
+}
+
+const char *get_rom_path()
+{
+	static char str[MAX_PATH];
+	memset(str, 0, sizeof(str));
+	get_ini_string(GOZ_SECTION_NAME, "rom", str, sizeof(str));
+	return str;
+}
+
+const char *get_save_state_path()
+{
+	static char str[MAX_PATH];
+	memset(str, 0, sizeof(str));
+	get_ini_string(GOZ_SECTION_NAME, "save_state_path", str, sizeof(str));
+	return str;
+}
+
+int ini_load_save_state()
+{
+	int result=0;
+	int val=0;
+	get_ini_value(GOZ_SECTION_NAME, "load_save_state", &val);
+	if(val)
+		result=1;
+	return result;
+}

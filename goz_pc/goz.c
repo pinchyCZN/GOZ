@@ -2731,6 +2731,7 @@ static int goz_load_cart_resident(void)
  *
  * Guest keeps cart-resident banks and only clears pages $00/$200/$300.
  * PC: zero RAM, load cart @$0B67 -> @$0400, page clears, FUN_0765 + menu.
+ * Returns 1 on success, 0 on failure.
  */
 // FUN_0400 (host entry; see also boot_and_run)
 int goz_cold_boot(void)
@@ -2817,7 +2818,7 @@ int goz_cold_boot(void)
 	/* Faithful $0400: menu next (title is FUN_0dc2 / game-over only). */
 	goz_host_attract_enter_menu();
 	goz_sync_to_ram();
-	return 0;
+	return 1;
 }
 
 /*
@@ -16820,6 +16821,7 @@ byte goz_cart_read(void)
 
 /*
  * Load Handy .LNX into g_rom (cart bytes only). gates.lnx: 512B pages, 128KB.
+ * Returns 1 on success, 0 on failure.
  */
 int goz_load_rom(const char *path)
 
@@ -16832,20 +16834,20 @@ int goz_load_rom(const char *path)
 	f = fopen(path, "rb");
 	if(!f) {
 		fprintf(stderr, "goz_load_rom: cannot open %s\r\n", path);
-		return -1;
+		return 0;
 	}
 	n = fread(hdr, 1, GOZ_LNX_HDR, f);
 	if(n != GOZ_LNX_HDR ||
 		hdr[0] != 'L' || hdr[1] != 'Y' || hdr[2] != 'N' || hdr[3] != 'X') {
 		fclose(f);
 		fprintf(stderr, "goz_load_rom: bad LNX header in %s\r\n", path);
-		return -1;
+		return 0;
 	}
 	pagesz = (unsigned)hdr[4] | ((unsigned)hdr[5] << 8);
 	if(pagesz == 0 || pagesz > 0x1000) {
 		fclose(f);
 		fprintf(stderr, "goz_load_rom: bad page size %u\r\n", pagesz);
-		return -1;
+		return 0;
 	}
 	memset(g_rom, 0, sizeof g_rom);
 	n = fread(g_rom, 1, GOZ_ROM_MAX, f);
@@ -16853,13 +16855,13 @@ int goz_load_rom(const char *path)
 	if(n < pagesz) {
 		fprintf(stderr, "goz_load_rom: short cart %u from %s\r\n",
 			(unsigned)n, path);
-		return -1;
+		return 0;
 	}
 	g_rom_size = (unsigned)n;
 	g_rom_pagesz = pagesz;
 	g_cart_page = 0;
 	g_cart_off = 0;
-	return 0;
+	return 1;
 }
 
 
@@ -17007,6 +17009,9 @@ int goz_verify_load_stage_fill(void)
 static byte goz_rd16_lo(ushort a) { return g_ram[a]; }
 static byte goz_rd16_hi(ushort a) { return g_ram[(ushort)(a + 1)]; }
 
+/*
+ * goz_load_dump - load 64KB RAM image. Returns 1 on success, 0 on failure.
+ */
 int goz_load_dump(const char *path)
 {
 	FILE *f;
@@ -17015,7 +17020,7 @@ int goz_load_dump(const char *path)
 	f = fopen(path, "rb");
 	if(!f) {
 		fprintf(stderr, "goz_load_dump: cannot open %s\r\n", path);
-		return -1;
+		return 0;
 	}
 	memset(g_ram, 0, sizeof g_ram);
 	n = fread(g_ram, 1, sizeof g_ram, f);
@@ -17023,7 +17028,7 @@ int goz_load_dump(const char *path)
 	if(n < 0x1000) {
 		fprintf(stderr, "goz_load_dump: short read %u from %s\r\n",
 			(unsigned)n, path);
-		return -1;
+		return 0;
 	}
 	goz_sync_from_ram();
 	/* Seed host MikeyCh from dump $FD20..$FD3F (g_ram already filled). */
@@ -17031,7 +17036,7 @@ int goz_load_dump(const char *path)
 	/* Mid-run dump: gameplay frames, not title/menu attract. */
 	s_attract_phase = GOZ_ATTRACT_OFF;
 	s_attract_timer = 0;
-	return 0;
+	return 1;
 }
 
 void goz_sync_from_ram(void)

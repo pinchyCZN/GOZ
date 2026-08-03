@@ -383,7 +383,7 @@ void main_loop(void)
 					if((ev.key.keysym.mod & KMOD_CTRL) != 0) {
 						goz_pcm_stop();
 						g_host_paused = 0;
-						if(goz_cold_boot() != 0)
+						if(!goz_cold_boot())
 							fprintf(stderr,
 								"goz: Ctrl+R cold boot failed\n");
 						else {
@@ -392,11 +392,11 @@ void main_loop(void)
 						}
 					} else if(g_boot_dump == NULL ||
 						g_boot_dump[0] == 0) {
-						if(goz_cold_boot() != 0)
+						if(!goz_cold_boot())
 							fprintf(stderr, "goz: R cold boot failed\n");
 						else
 							fprintf(stderr, "goz: R cold boot\n");
-					} else if(goz_load_dump(g_boot_dump) != 0) {
+					} else if(!goz_load_dump(g_boot_dump)) {
 						fprintf(stderr, "goz: R reload failed: %s\n",
 							g_boot_dump);
 					} else {
@@ -478,49 +478,30 @@ void main_loop(void)
 
 int main(int argc, char *argv[])
 {
-	/* Default: cold boot (menu). Pass a 64KB dump path to jump mid-run.
-	 * Examples:
-	 *   goz_pc.exe
-	 *   goz_pc.exe dump_base.bin
-	 *   goz_pc.exe -                    (force cold)
-	 *   goz_pc.exe cold gates.lnx
-	 */
-	const char *dump = NULL;
-	const char *rom = "gates.lnx";
-	int cold = 1;
+	const char *get_rom_path();
+	int ini_load_save_state();
+	const char *get_save_state_path();
 
-	/* Keep dump paths handy for RE -- uncomment to default-load one:
-	 * dump = dump_base.bin"; cold = 0;
-	 * dump = dump_level06.bin"; cold = 0;
-	 * dump = dump_menu.bin"; cold = 0;
-	 */
-	//dump = "n:\\DEV\\GOZ\\dump_dock.bin"; cold = 0;
-	dump="b:\\gears_dock.bin"; cold=0;
-	//dump = "b:\\gears_last_boss.bin"; cold=0;
+	const char *save_state = 0;
+	const char *rom = 0;
+	int cold=0;
 
-	if(argc >= 2) {
-		if(argv[1][0] == 0 ||
-			strcmp(argv[1], "-") == 0 ||
-			strcmp(argv[1], "cold") == 0) {
-			dump = NULL;
-			cold = 1;
-		} else {
-			dump = argv[1];
-			cold = 0;
+	rom=get_rom_path();
+	if((0==rom) || (0==rom[0]) || (!goz_load_rom(rom))){
+		rom = "gates.lnx";
+		if(!goz_load_rom(rom)){
+			return 1;
 		}
 	}
-	if(argc >= 3)
-		rom = argv[2];
-
-	g_boot_dump = dump;
-
-	if(goz_load_rom(rom) != 0)
-		return 1;
-	if(cold) {
-		if(goz_cold_boot() != 0)
+	save_state=get_save_state_path();
+	if(save_state && save_state[0]){
+		if(goz_load_dump(save_state))
+			g_boot_dump=save_state;
+	}
+	if(!g_boot_dump){
+		cold=1;
+		if(!goz_cold_boot())
 			return 1;
-	} else if(goz_load_dump(g_boot_dump) != 0) {
-		return 1;
 	}
 
 	if(SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) != 0) {

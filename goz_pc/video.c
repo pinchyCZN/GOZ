@@ -167,8 +167,20 @@ int goz_video_init(void)
 	fprintf(stderr, "video: %dx%d logical x%d, vsync=%s\n",
 		LYNX_W, LYNX_H, WIN_SCALE, g_vsync ? "on" : "off");
 
-	SDL_SetWindowPosition(g_window, 1920 / 2 + 40, 200);
-	move_console_window(0, 0, 0, 800);
+	{
+		int x, y, w, h;
+		extern int get_win_pos_ini(int *x, int *y, int *w, int *h);
+		extern int get_console_pos_ini(int *x, int *y, int *w, int *h);
+		x=1920 / 2 + 40;
+		y=200;
+		w=h=0;
+		get_win_pos_ini(&x, &y, &w, &h);
+		SDL_SetWindowPosition(g_window, x, y);
+		x=y=w=0;
+		h=800;
+		get_console_pos_ini(&x,&y,&w,&h);
+		move_console_window(x,y,w,h);
+	}
 	return 0;
 }
 
