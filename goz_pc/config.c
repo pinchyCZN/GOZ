@@ -347,6 +347,36 @@ const char *get_save_state_folder()
 	return str;
 }
 
+int create_save_state_path(const char *fname, char *out, int size)
+{
+	const char *folder;
+	size_t flen, nlen, need;
+	int need_sep;
+
+	if(!fname || !fname[0] || !out || size < 2)
+		return 0;
+	nlen = strlen(fname);
+	folder = get_save_state_folder();
+	if(folder && folder[0]) {
+		flen = strlen(folder);
+		need_sep = (folder[flen - 1] != '\\' && folder[flen - 1] != '/');
+		need = flen + (need_sep ? 1u : 0u) + nlen + 1u;
+		if(need > (size_t)size)
+			return 0;
+		memcpy(out, folder, flen);
+		if(need_sep) {
+			out[flen] = '\\';
+			flen++;
+		}
+		memcpy(out + flen, fname, nlen + 1);
+		return 1;
+	}
+	if(nlen + 1 > (size_t)size)
+		return 0;
+	memcpy(out, fname, nlen + 1);
+	return 1;
+}
+
 int get_framerate_ini(int *num, int *den)
 {
 	int result=0;

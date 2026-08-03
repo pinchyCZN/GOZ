@@ -57,6 +57,8 @@ int goz_dock_stage_step(int dir);
 void goz_host_clear_dock_fsms(void);
 void goz_dock_reapply_stage_override(void);
 
+int create_save_state_path(const char *fname, char *out, int size);
+
 /* video.c -- SDL window + soft-Suzy Present */
 int goz_video_init(void);
 void goz_video_shutdown(void);
@@ -201,6 +203,65 @@ static void goz_dump_last_bin(void)
 	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000)
 		glog("goz: short write %s\n", path);
 	fclose(f);
+}
+
+/* Slot path: goz_saveN.bin under optional INI folder, else cwd. */
+static int goz_slot_path(int slot, char *out, int size)
+{
+	char name[32];
+
+	if(slot < 1 || slot > 4 || !out || size < 2)
+		return 0;
+	sprintf(name, "goz_save%d.bin", slot);
+	return create_save_state_path(name, out, size);
+}
+
+/* Hot-swap load slot 1..4 (same mid-run cleanup as R reload). */
+static int load_game_state(int slot)
+{
+	char path[260];
+
+	if(!goz_slot_path(slot, path, (int)sizeof(path))) {
+		glog("goz: load slot %d: bad path\n", slot);
+		return 0;
+	}
+	if(!goz_load_dump(path)) {
+		glog("goz: load slot %d failed: %s\n", slot, path);
+		return 0;
+	}
+	goz_host_clear_dock_fsms();
+	goz_dock_reapply_stage_override();
+	glog("goz: loaded slot %d %s\n", slot, path);
+	return 1;
+}
+
+/* Hot-swap save slot 1..4 (sync globals + live Mikey AUD into dump). */
+static int save_game_state(int slot)
+{
+	char path[260];
+	FILE *f;
+	int addr;
+
+	if(!goz_slot_path(slot, path, (int)sizeof(path))) {
+		glog("goz: save slot %d: bad path\n", slot);
+		return 0;
+	}
+	goz_sync_to_ram();
+	for(addr = 0xFD20; addr <= 0xFD3F; addr++)
+		g_ram[addr] = goz_aud_read((ushort)addr);
+	f = fopen(path, "wb");
+	if(!f) {
+		glog("goz: save slot %d: cannot write %s\n", slot, path);
+		return 0;
+	}
+	if(fwrite(g_ram, 1, 0x10000, f) != 0x10000) {
+		glog("goz: save slot %d: short write %s\n", slot, path);
+		fclose(f);
+		return 0;
+	}
+	fclose(f);
+	glog("goz: saved slot %d %s\n", slot, path);
+	return 1;
 }
 
 /* Map PC keys -> DAT_fcb0 / g_ram[$FCB0]. Call after goz_sync_from_ram. */
@@ -418,6 +479,15 @@ void main_loop(void)
 						glog("goz: reloaded %s\n",
 							g_boot_dump);
 					}
+				} else if(!ev.key.repeat &&
+					ev.key.keysym.sym >= SDLK_1 &&
+					ev.key.keysym.sym <= SDLK_4) {
+					/* 1..4 load slot; Ctrl+1..4 save slot. */
+					int slot = (int)(ev.key.keysym.sym - SDLK_1) + 1;
+					if((ev.key.keysym.mod & KMOD_CTRL) != 0)
+						(void)save_game_state(slot);
+					else
+						(void)load_game_state(slot);
 				}
 			}
 			else if(ev.type == SDL_WINDOWEVENT) {
@@ -536,6 +606,7 @@ int main(int argc, char *argv[])
 		"Space=pause, Esc quit, [/]=speed, G=godmode, H=damage\n"
 		"O=overlay none/ID/ID+rect, U/I=vol-,+ M=mute\n"
 		"Numpad +/- (or =/-) = dock stage\n"
+		"1-4 = load goz_saveN.bin; Ctrl+1-4 = save slot\n"
 		"R = reload %s (or cold boot); Ctrl+R = always cold boot\n",
 		g_boot_dump ? g_boot_dump : "cold boot");
 	glog(
