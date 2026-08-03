@@ -189,8 +189,8 @@ static void goz_dump_last_bin(void)
 	FILE *f;
 	int addr;
 	const char *path=0;
-	const char *get_save_state_path();
-	path=get_save_state_path();
+	const char *get_save_state_file();
+	path=get_save_state_file();
 	f = fopen(path, "wb");
 	if(!f) {
 		glog("goz: cannot write %s\n", path);
@@ -495,7 +495,7 @@ int main(int argc, char *argv[])
 {
 	const char *get_rom_path();
 	int ini_load_save_state();
-	const char *get_save_state_path();
+	const char *get_save_state_file();
 
 	const char *save_state = 0;
 	const char *rom = 0;
@@ -509,7 +509,7 @@ int main(int argc, char *argv[])
 		}
 	}
 	if(ini_load_save_state()){
-		save_state=get_save_state_path();
+		save_state=get_save_state_file();
 		if(save_state && save_state[0]){
 			if(goz_load_dump(save_state))
 				g_boot_dump=save_state;

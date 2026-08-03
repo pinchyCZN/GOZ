@@ -312,11 +312,11 @@ const char *get_rom_path()
 	return str;
 }
 
-const char *get_save_state_path()
+const char *get_save_state_file()
 {
 	static char str[MAX_PATH];
 	memset(str, 0, sizeof(str));
-	get_ini_string(GOZ_SECTION_NAME, "save_state_path", str, sizeof(str));
+	get_ini_string(GOZ_SECTION_NAME, "save_state_file", str, sizeof(str));
 	return str;
 }
 
@@ -328,6 +328,23 @@ int ini_load_save_state()
 	if(val)
 		result=1;
 	return result;
+}
+
+const char *get_save_state_folder()
+{
+	static char str[MAX_PATH];
+	DWORD attr;
+
+	memset(str, 0, sizeof(str));
+	get_ini_string(GOZ_SECTION_NAME, "save_state_folder", str, sizeof(str));
+	if(!str[0])
+		return 0;
+	attr = GetFileAttributesA(str);
+	if(attr == INVALID_FILE_ATTRIBUTES)
+		return 0;
+	if((attr & FILE_ATTRIBUTE_DIRECTORY) == 0)
+		return 0;
+	return str;
 }
 
 int get_framerate_ini(int *num, int *den)
