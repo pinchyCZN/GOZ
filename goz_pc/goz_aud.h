@@ -2,7 +2,7 @@
  * goz_aud.h - Mikey audio channel regs $FD20..$FD3F accessors.
  *
  * Soft code must not touch g_ram[$FDxx] for AUD directly. Implemented
- * in goz_pc.c: write = Gear WriteAudio on MikeyCh (+ g_ram mirror);
+ * in audio.c: write = Gear WriteAudio on MikeyCh (+ g_ram mirror);
  * read = live channel fields. Clock: after each music IRQ, render
  * per-sample PCM into a ring; SDL drains only (no Mikey clock there).
  *
@@ -22,7 +22,7 @@ void goz_aud_write(ushort addr, byte val);
 void goz_aud_write_block(ushort addr, const byte *src, int n);
 /*
  * After dump/savestate filled g_ram: re-seed host MikeyCh from
- * $FD20..$FD3F (goz_pc.c). Safe if audio not inited yet.
+ * $FD20..$FD3F (audio.c). Safe if audio not inited yet.
  */
 void goz_aud_load_channels_from_ram(void);
 

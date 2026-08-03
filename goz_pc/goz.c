@@ -74,7 +74,7 @@ void goz_music_tick(void);
 /* Guest $3286: FUN_2762(A) + song load $3A71; Y -> $FD18. */
 void goz_music_arm(byte song_off, byte fd18);
 /*
- * Host oneshot PCM (goz_pc.c). rate_hz/gain <= 0 -> GOZ_PCM_RATE_HZ /
+ * Host oneshot PCM (audio.c). rate_hz/gain <= 0 -> GOZ_PCM_RATE_HZ /
  * GOZ_PCM_GAIN (default rate 3000 Hz; override /DGOZ_PCM_RATE_HZ=N).
  */
 void goz_pcm_play(const signed char *src, int nsamp, int rate_hz, int gain);
@@ -15875,7 +15875,7 @@ void FUN_368a(void)
 
 
 
-/* goz_aud_read/write/write_block: goz_pc.c (MikeyCh WriteAudio/ReadAudio). */
+/* goz_aud_read/write/write_block: audio.c (MikeyCh WriteAudio/ReadAudio). */
 
 void FUN_36b5(void)
 
