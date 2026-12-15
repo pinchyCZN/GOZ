@@ -76,21 +76,8 @@ extern int g_audio_mute;
  */
 const char *g_boot_dump = NULL;
 
-/*
- * Suzy JOYSTICK ($FCB0) - game-side form used by poll_input:
- *   UP=$80 DOWN=$40 LEFT=$20 RIGHT=$10 A=$01 B=$02
- *   OPT2=$04  OPT1=$08 (Option -> password)
- * Suzy SWITCHES ($FCB1): PAUSE=$01
- */
-#define JOY_UP    0x80
-#define JOY_DOWN  0x40
-#define JOY_LEFT  0x20
-#define JOY_RIGHT 0x10
-#define JOY_A     0x01
-#define JOY_B     0x02
-#define JOY_OPT2  0x04
-#define JOY_OPT1  0x08
-#define SW_PAUSE  0x01
+/* goz_keys.c -- the keyboard as the Lynx pad */
+u8 goz_keys_pad(void);
 
 static Uint64 s_music_last_counter = 0;
 
@@ -197,34 +184,10 @@ int goz_pc_agent_load(const char *path)
 }
 #endif
 
-/* Map PC keys -> DAT_fcb0 / g_ram[$FCB0]. Call after goz_sync_from_ram. */
+/* OURS. The keys -> DAT_fcb0 / g_ram[$FCB0]. Call after goz_sync_from_ram. */
 static void apply_sdl_joystick(void)
 {
-	const Uint8 *ks;
-	byte joy = 0;
-
-	ks = SDL_GetKeyboardState(NULL);
-	/* Arrows only (no WASD). PC Up/Down swapped vs FCB0: guest +Y is
-	 * screen-down. Physical Up -> JOY_DOWN (Y--) = toward top of screen. */
-	if(ks[SDL_SCANCODE_UP])
-		joy |= JOY_DOWN;
-	if(ks[SDL_SCANCODE_DOWN])
-		joy |= JOY_UP;
-	/* PC Left/Right swapped vs FCB0: guest Left=+X (Suzy rightward). */
-	if(ks[SDL_SCANCODE_LEFT])
-		joy |= JOY_RIGHT;
-	if(ks[SDL_SCANCODE_RIGHT])
-		joy |= JOY_LEFT;
-	/* Lynx A/B: Z/X  */
-	if(ks[SDL_SCANCODE_Z])
-		joy |= JOY_A;
-	if(ks[SDL_SCANCODE_X])
-		joy |= JOY_B;
-	/* Option: A = OPT1 (menu password), S = OPT2. */
-	if(ks[SDL_SCANCODE_A])
-		joy |= JOY_OPT1;
-	if(ks[SDL_SCANCODE_S])
-		joy |= JOY_OPT2;
+	byte joy = goz_keys_pad();
 
 	DAT_fcb0 = joy;
 	g_ram[0xfcb0] = joy;

@@ -3,11 +3,16 @@
  *
  * goz.c never calls here; goz_pc presents after each logic frame by
  * walking the actor list. No video.h -- prototypes live next to callers
- * in goz_pc.c.
+ * in goz_pc.c and host_web.c. Under __EMSCRIPTEN__ the Win32 window
+ * placement, console and async-key code is left out.
  */
+#ifndef __EMSCRIPTEN__
 #include <Windows.h>
+#endif
 #include <SDL.h>
+#ifndef __EMSCRIPTEN__
 #include <SDL_syswm.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -81,6 +86,13 @@ static int goz_scb_is_score(ushort b)
 	return b >= GOZ_SCORE_SCB_LO && b <= GOZ_SCORE_SCB_HI;
 }
 
+#ifdef __EMSCRIPTEN__
+/* OURS. The page sizes the canvas; there is no monitor to keep it on. */
+static void clamp_client_rect(int *x, int *y, int *w, int *h, int min_w, int min_h)
+{
+	(void)x; (void)y; (void)w; (void)h; (void)min_w; (void)min_h;
+}
+#else
 /*
  * OURS. clamp_window_rect - keep a window fully on the nearest monitor work area.
  * Floors to min_w/min_h, caps to that monitor, then clamps x/y so nothing
@@ -283,6 +295,7 @@ int goz_video_async_escape(void)
 		return 0;
 	return (GetAsyncKeyState(VK_ESCAPE) & 1) ? 1 : 0;
 }
+#endif
 
 /*
  * OURS. F1: a modal box over the window; the caller's loop waits on it.
@@ -294,8 +307,12 @@ int goz_video_help(const char *title, const char *text)
 {
 	if(SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, text, g_window) != 0)
 		glog("video: help box failed: %s\n", SDL_GetError());
+#ifdef __EMSCRIPTEN__
+	return (SDL_GetModState() & KMOD_LSHIFT) ? 1 : 0;
+#else
 	(void)GetAsyncKeyState(VK_ESCAPE);
 	return (GetAsyncKeyState(VK_LSHIFT) & 0x8000) ? 1 : 0;
+#endif
 }
 
 void goz_video_set_overlay(int mode)
@@ -383,6 +400,7 @@ int goz_video_init(void)
 			LYNX_W, LYNX_H, WIN_SCALE, ri.name, g_vsync ? "on" : "off");
 	}
 
+#ifndef __EMSCRIPTEN__
 	{
 		int x, y, w, h;
 		extern int get_win_pos_ini(int *x, int *y, int *w, int *h);
@@ -414,7 +432,8 @@ int goz_video_init(void)
 		clamp_window_rect(&x, &y, &w, &h, 400, 200);
 		move_console_window(x, y, w, h);
 	}
-	s_frame = SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
+#endif
+	s_frame =SDL_CreateTexture(g_renderer, SDL_PIXELFORMAT_ARGB8888,
 		SDL_TEXTUREACCESS_STREAMING, LYNX_W, PLAY_H);
 	if(!s_frame) {
 		glog("SDL_CreateTexture: %s\n", SDL_GetError());

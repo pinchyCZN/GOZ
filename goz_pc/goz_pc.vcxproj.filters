@@ -54,6 +54,9 @@
     <ClCompile Include="goz_tick.c">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="goz_keys.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <Library Include="SDL\lib\x86\SDL2.lib" />

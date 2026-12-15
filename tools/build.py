@@ -49,8 +49,7 @@ an output-directory step, not a project change (rule 2).
 web is the emscripten build of the port, for a browser: WEB_SOURCES,
 compiled one by one into goz_pc/Web/obj, then linked with the browser
 host goz_pc/host_web.c into goz_pc/Web/goz.js and goz.wasm beside a
-copy of the page goz_pc/host_web.html. Until host_web.c exists it
-compiles and stops. emcc is $EMCC, else emcc on PATH (emcc.bat on
+copy of the page goz_pc/host_web.html as index.html. emcc is $EMCC, else emcc on PATH (emcc.bat on
 Windows, which shutil.which finds), else
 %EMSDK%/upstream/emscripten/emcc.bat. SDL2 is emscripten's own port
 (-sUSE_SDL=2); the first build fetches it into emsdk's cache. The ROM is
@@ -115,7 +114,8 @@ TARGETS = {
 
 SRC_EXT = ('.c', '.h', '.cpp', '.inl', '.vcxproj')
 
-WEB_SOURCES = ('goz.c', 'goz_tick.c', 'audio.c', 'goz_map.c')
+WEB_SOURCES = ('goz.c', 'goz_tick.c', 'audio.c', 'goz_map.c', 'video.c',
+               'goz_keys.c')
 WEB_HOST = 'host_web.c'
 WEB_PAGE = 'host_web.html'
 WEB_OUT = 'goz_pc/Web'
@@ -337,7 +337,11 @@ def web():
     if r.returncode:
         print('build web FAILED linking')
         return r.returncode
-    shutil.copy2(os.path.join(src, WEB_PAGE), p(os.path.join(WEB_OUT, 'index.html')))
+    page = os.path.join(src, WEB_PAGE)
+    if os.path.isfile(page):
+        shutil.copy2(page, p(os.path.join(WEB_OUT, 'index.html')))
+    else:
+        print('build web: no %s yet, no index.html' % WEB_PAGE)
     print('build web ok in %.0fs -> %s (serve it: py -3.10 -m http.server)'
           % (time.time() - t0, WEB_OUT))
     return 0

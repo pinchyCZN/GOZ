@@ -173,6 +173,7 @@
     <ClCompile Include="goz_map.c" />
     <ClCompile Include="goz_report.c" />
     <ClCompile Include="goz_tick.c" />
+    <ClCompile Include="goz_keys.c" />
     <ClCompile Include="video.c" />
   </ItemGroup>
   <ItemGroup>
