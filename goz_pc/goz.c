@@ -199,6 +199,17 @@ static byte s_dock_land_settle = 0;
 static byte s_dock_land_skip_score = 0; /* 1 = entered via $88 (skip FUN_225e) */
 /* Set only by t$4A arrive / $88 zap -- NOT by FUN_0f53 death $15. */
 static byte s_dock_land_arm = 0;
+/*
+ * How the dock was entered, which says what follows the fly-out's load:
+ * the portal's $053F JSR $0DE7 returns into the rest of the main loop
+ * pass ($0545..); the death's $0568 JSR $0F53 into STZ $13 and $0515.
+ * 0 for a dock loaded from a dump.
+ */
+#define DOCK_VIA_PORTAL 1
+#define DOCK_VIA_DEATH  2
+static byte s_dock_via = 0;
+/* 1 while the $10 coda's FUN_0954 fade runs, a pass a tick ($055B). */
+static byte s_coda_fade = 0;
 /* Host dock level-select memory for R reload. -1 = never used +/-;
  * else last idx from goz_dock_set_stage. Not taken from dump $87. */
 static int s_dock_stage_override = -1;
@@ -1984,6 +1995,8 @@ void goz_host_clear_dock_fsms(void)
 	s_dock_land_settle = 0;
 	s_dock_land_skip_score = 0;
 	s_dock_land_arm = 0;
+	s_dock_via = 0;
+	s_coda_fade = 0;
 	/* Dump reload / cold re-entry: leave attract unless caller re-enters. */
 	s_attract_phase = GOZ_ATTRACT_OFF;
 	s_attract_timer = 0;
@@ -3000,7 +3013,8 @@ void FUN_225e(byte param_1)
  * Timers $1A/$17 are DECed by t$48/t$46 AI during update_objects.
  * Host advances phases across main_loop frames (no nested FUN_0f9d).
  *
- * Phases: 0 idle; 1 zap pause; 2 score settle; 3 wait pilot1; 4 elev settle;
+ * Phases: 0 idle; 1 zap pause (19 passes, $88 stays set); 11 the pass
+ * after it; 2 score settle; 3 wait pilot1; 4 elev settle;
  * 5 wait elev down; 6 pilot to lower deck; 7 elev-up arm; 8 wait pilot2;
  * 9 board lower t$01 + arm $1C auto-fly; 10 wait $85 then dock exit.
  */
@@ -3021,20 +3035,20 @@ static void goz_host_dock_land_tick(void)
 	 * SPRIMAGE at $10==$0D), THEN +$1F=1 / CTL1 SKIP and land.
 	 * Blast is spawned from ai_player_7402 when $10 hits $12 -- not here. */
 	if(g_game.session.dock_crashed != 0 && s_dock_land_phase == 0) {
-		g_game.session.dock_crashed = 0;
 		g_game.session.lives = (char)(g_game.session.lives - 1);
 		g_game.dock.blink = 1;
-		if(g_game.session.lives < 0) {
-			g_game.camera.docked = 0;
-			g_game.dock.land_arm = 0;
-			return;
-		}
 		s_dock_land_skip_score = 1;
 		s_dock_land_arm = 1;
-		s_dock_land_settle = 19; /* guest $10=$13 */
+		s_dock_land_settle = 0;
 		g_game.session.coda_timer = 0x13;
 		s_dock_land_phase = 1;
 		return;
+	}
+	/* Guest $0E50..$0E55: a pass, then DEC $10, until it reaches 0. */
+	if(s_dock_land_phase == 1) {
+		g_game.session.coda_timer = (char)(g_game.session.coda_timer - 1);
+		if(g_game.session.coda_timer != 0)
+			return;
 	}
 
 	/* Land cutscene: only when t$4A / zap armed s_dock_land_arm.
@@ -3061,12 +3075,23 @@ static void goz_host_dock_land_tick(void)
 	}
 
 	switch(s_dock_land_phase) {
-	case 1: /* zap pause done: guest blank ship then LAB_0e97 */
-		g_game.session.coda_timer = 0;
-		FUN_07bb();
-		g_game.dock.land_arm = 1;
+	case 1: /* zap pause done ($0E57): out of lives ends the game here */
 		g_game.session.pickups_off = 1;
 		g_game.session.damage = 0;
+		if(g_game.session.lives < 0) {
+			g_game.camera.docked = 0;
+			g_game.dock.land_arm = 0;
+			s_dock_land_phase = 0;
+			return;
+		}
+		g_game.session.coda_timer = 1;
+		s_dock_land_phase = 11;
+		break;
+	case 11: /* one more pass ($0E68), then blank ship and LAB_0e97 */
+		g_game.session.coda_timer = 0;
+		g_game.session.dock_crashed = 0;
+		FUN_07bb();
+		g_game.dock.land_arm = 1;
 		pl = player_addr();
 		if(pl < GOZ_POOL_BASE || pl >= GOZ_POOL_END ||
 			RAM(pl + 2) != 0x01)
@@ -4149,20 +4174,18 @@ void ai_weapon_738a(void)
 }
 
 /*
- * ai_player_7402 - guest $7402 (minimal): keep-alive $65, undo auto
- * scroll -1 from update_objects, then tilt FSM when $13/$9A clear.
- * Level X clamps run inside FUN_2dc1 ($2E3F); dock clamps @$747C here.
- * Mode word +5/+6 from $B1; camera+$21AA inside FUN_2dc1.
- * Guest $7412..$743A: seed exhaust pens if +$16==0, then even-frame
- * FUN_1c55($0D,$0F)+($02,$03) pen shimmer (flame in t$01 art).
+ * ai_player_7402 - guest $7402: keep-alive $65; $7410..$7436 seed the
+ * exhaust pens if +$16==0, then even-frame FUN_1c55($0D,$0F)+($02,$03)
+ * shimmer; then the $10 coda (dock $88 wait / death arm), which skips
+ * the rest:
+ *   $10==$12: $1B=1, $35F6=2, JSR $3031 (the blast), JMP $2D7E
+ *   $10==$0D: SPRIMAGE=$14D8, JMP $2D7E
+ *   else: JMP $2D7E only (frozen).
+ * With $10 clear ($7462): undo the update_objects -1 scroll, tilt FSM
+ * when $13/$9A clear, dock clamps @$747C. Level X clamps run inside
+ * FUN_2dc1 ($2E3F); mode word +5/+6 from $B1; camera+$21AA there too.
  * Guest tails JMP $2D7E to glue t$02/$03/$04 to the ship (exhaust box).
  * Shield/laser logic: part AIs $71B3 / $738A.
- *
- * Guest $10 coda (dock $88 wait / death arm): when $10!=0 skip $2DC1.
- *   $10==$12: $1B=1, $35F6=2, JSR $3130, JMP $2D7E
- *   $10==$0D: SPRIMAGE=$14D8, JMP $2D7E
- *   else: JMP $2D7E only (frozen). Host: FUN_3026+SFX stands in for $3130
- *   (dock blast); combat $2294 already uses $3026 the same way.
  *
  * Ending dump: player +$1F=1 and SPRIMAGE=$14D8 (blank). Guest branches
  * @$740E → $73E8 (no FUN_2dc1 / no tilt art) — ship stays invisible and
@@ -4189,32 +4212,33 @@ void ai_player_7402(void)
 		return;
 	}
 
-	/* Same gate as update_objects' -1 scroll: net 0 for player */
-	if((g_game.camera.docked == 0) && ((g_game.camera.scroll_gate & 4) == 0))
-		FUN_1b02(1);
+	if(a->pal[7] == 0) {
+		a->pal[7] = 0x56;
+		a->pal[6] = 0xc4;
+		a->pal[1] = 0x45;
+	}
+	if((g_game.camera.frame & 1) == 0) {
+		FUN_1c55(0x0d, 0x0f);
+		FUN_1c55(2, 3);
+	}
 
-	/*
-	 * Guest: LDA $10 / BEQ normal; CMP #$12 blast; CMP #$0D blank;
-	 * else JMP $2D7E (no tilt). Dock zap publishes settle as $10.
-	 */
 	t10 = (u8)g_game.session.coda_timer;
 	if(t10 != 0) {
 		if(t10 == 0x12) {
 			g_game.session.exit_armed = 1;
 			DAT_35f6 = 2;
 			g_ram[0x35f6] = 2;
-			/* Guest JSR $3130 - player-damage blast stand-in. */
-			(void)FUN_3026();
-			FUN_36c6();
-			FUN_1cad(0x0e);
-			FUN_1cad(0x0e);
-			FUN_1cad(0x0e);
+			(void)FUN_3031();
 		} else if(t10 == 0x0d) {
 			a->image = 0x14d8;
 		}
 		player_attach_parts_2d7e();
 		return;
 	}
+
+	/* Same gate as update_objects' -1 scroll: net 0 for player */
+	if((g_game.camera.docked == 0) && ((g_game.camera.scroll_gate & 4) == 0))
+		FUN_1b02(1);
 
 	/*
 	 * Guest $7471: skip tilt when $13|$9A. During FUN_0954 fade $13 is
@@ -4227,23 +4251,6 @@ void ai_player_7402(void)
 		player_refresh_hitbox_2f20();
 	}
 	player_dock_clamps_747c();
-	/*
-	 * Guest $7412..$743A (in type-$01 AI at $7402): exhaust / hull pen
-	 * shimmer. If +$16==0, seed +$16=$56, +$15=$C4, +$10=$45 (dump dock
-	 * ships often land with +$16=0 and pens D..F clear -- no flame art).
-	 * Even frames ($08&1)==0: FUN_1c55($0D,$0F) then ($02,$03). Without
-	 * this, dock dump shows static flame and post-exit ship loses exhaust
-	 * pixels (t$03 hit box still works).
-	 */
-	if(a->pal[7] == 0) {
-		a->pal[7] = 0x56;
-		a->pal[6] = 0xc4;
-		a->pal[1] = 0x45;
-	}
-	if((g_game.camera.frame & 1) == 0) {
-		FUN_1c55(0x0d, 0x0f);
-		FUN_1c55(2, 3);
-	}
 	/* Guest JMP $2D7E - without this, rear t$03 never follows the ship. */
 	player_attach_parts_2d7e();
 }
@@ -4515,7 +4522,8 @@ static void goz_sign_spawn_touch_child(byte *parent)
 	if(parent_1f == 4) {
 		f6_ptr()[0x1f] = 3;
 		f6_ptr()[0] = (byte)(f6_ptr()[0] | 0x20);
-		/* Guest JMP $35F7 frees parent; keep parent for Phase 0 safety. */
+		/* Guest $6864 JMP $35F7: the mode-4 parent frees itself. */
+		FUN_35f7();
 	}
 }
 
@@ -5777,32 +5785,30 @@ void load_stage(void)
  *
  * Host: arm the fade (no nested FUN_0954), hold black 16 passes (settle
  * 15, the 16th loads), epilogue + load_stage; $85 stays set to the load.
- * $13 = 1 only in the screen loops: in play the host main_loop would DEC
- * it into the $052B portal/death path.
+ * $13 = 1 through the black hold, as $0F41 sets it. Returns 1 on the
+ * tick it loads the stage.
  */
-void goz_dock_exit_to_stage(void)
+int goz_dock_exit_to_stage(void)
 
 {
 	/* Phase 1: wait nibble lerp to black. */
 	if(s_dock_exit_fade == 1) {
 		if(g_game.hud.anim_busy != 0)
-			return;
+			return 0;
 		g_game.palette.blackout = 0;
-		if(s_attract_phase != GOZ_ATTRACT_OFF)
-			g_game.session.xfer_timer = 1;
+		g_game.session.xfer_timer = 1;
 		s_dock_exit_settle = 15;
 		s_dock_exit_fade = 2;
-		return;
+		return 0;
 	}
 
 	/* Phase 2: black hold (objects still tick like nested FUN_0f9d). */
 	if(s_dock_exit_fade == 2) {
 		if(s_dock_exit_settle != 0) {
 			s_dock_exit_settle = (byte)(s_dock_exit_settle - 1);
-			return;
+			return 0;
 		}
 		s_dock_exit_fade = 0;
-		g_game.session.xfer_timer = 0;
 
 		g_game.session.stage = g_game.session.next_stage;
 		g_game.session.saved_stage = (char)g_game.session.next_stage;
@@ -5813,15 +5819,15 @@ void goz_dock_exit_to_stage(void)
 
 		load_stage();
 		(void)goz_verify_load_stage_fill();
-		return;
+		return 1;
 	}
 
 	if(g_game.camera.docked == 0)
-		return;
+		return 0;
 	/* Guest $0F30 / $74A2: exit only when $85 (Xlo>=$8C). $1C alone is the
 	 * land auto-fly steer flag (FUN_2dc1 forces Left) and must not exit. */
 	if(g_game.dock.gate_passed == 0)
-		return;
+		return 0;
 
 	/* Guest $0F37..$0F3C: SFX then start fade (do not nest FUN_0954). */
 	FUN_1cad(0x0b);
@@ -5830,6 +5836,7 @@ void goz_dock_exit_to_stage(void)
 	FUN_0968(0);
 	s_dock_exit_fade = 1;
 	s_dock_exit_settle = 0;
+	return 0;
 }
 
 /* FUN_0d79 - enter dock: $87<-$2F, $2F=0, $62=1, clamps C0/75/1C,
@@ -5936,6 +5943,7 @@ static void goz_host_enter_dock_from_portal(void)
 	s_dock_land_settle = 0;
 	s_dock_land_skip_score = 0;
 	s_dock_land_arm = 0;
+	s_dock_via = DOCK_VIA_PORTAL;
 	g_game.dock.gate_passed = 0;
 	g_game.dock.auto_fly = 0;
 	g_game.script.ended = 0;
@@ -5985,6 +5993,8 @@ static void goz_host_0c4b_dock_setup(byte saved_2f, byte ab_is_b)
  * $15 gates t$47 only; does NOT start pilot land cutscene (that is
  * LAB_0e8f while nested in FUN_0de7). Host: free upper, bind lower,
  * tube stay with $1C=0 for manual fly-out via goz_dock_exit_to_stage.
+ * $3D is left on the freed upper ship. With $AD bit 5 the guest takes
+ * $0F8A (STZ $67, JMP $0F37): the exit, whose SFX $0B plays here.
  */
 void FUN_0f53(void)
 
@@ -6002,6 +6012,7 @@ void FUN_0f53(void)
 	s_dock_land_arm = 0;
 	s_dock_land_phase = 0;
 	s_dock_land_settle = 0;
+	s_dock_via = DOCK_VIA_DEATH;
 
 	/*
 	 * Guest: $3D/$F6 = $3F, advance, find next t$01, $3F = found,
@@ -6025,10 +6036,8 @@ void FUN_0f53(void)
 		pl = f6_addr();
 		if(pl != 0 && RAM(pl + 2) == 0x01) {
 			set_player_addr(pl);
-			/* $3D still upper -- free it (guest FUN_35f7). */
 			set_cur_addr(upper);
 			FUN_35f7();
-			set_cur_addr(pl);
 		} else {
 			/* Only one t$01 -- keep it. */
 			pl = upper;
@@ -6050,8 +6059,8 @@ void FUN_0f53(void)
 	}
 	else {
 		g_game.session.damage = 0;
+		FUN_1cad(0xb);
 	}
-	FUN_1cad(0xb);
 	g_game.camera.docked = 1;
 	g_game.dock.gate_passed = 0;
 	g_game.dock.auto_fly = 0;
@@ -6059,7 +6068,6 @@ void FUN_0f53(void)
 	g_game.session.coda_timer = 0;
 	g_game.session.scripted = 0;
 	g_game.dock.auto_park = 0;
-	g_game.ship.buttons = (byte)((DAT_fcb0 ^ 0xFF) & 3);
 	g_game.camera.docked = 1;
 	g_game.dock.gate_passed = 0;
 	g_game.dock.auto_fly = 0;
@@ -6987,17 +6995,56 @@ LAB_0f37:
  * of $0F53's wait): FUN_0f9d, then the dock's checks - the crash and the
  * land cutscene (goz_host_dock_land_tick), the fly-out
  * (goz_dock_exit_to_stage). The main loop's scroll, script, spawn queue,
- * laser tip and $10 coda do not run in the dock. During the zap pause
- * the settle count is $10, which ai_player_7402 reads.
+ * laser tip and $10 coda do not run in the dock. On the fly-out's
+ * load a portal dock finishes the main loop pass it was called from
+ * ($0545..$054E); a death dock goes straight back to $0515.
  */
 static void goz_dock_pass(void)
 {
-	if(s_dock_land_phase == 1 && s_dock_land_settle != 0)
-		g_game.session.coda_timer = (char)s_dock_land_settle;
 	FUN_0f9d();
 	goz_host_dock_land_tick();
-	if(s_dock_land_phase == 0)
-		goz_dock_exit_to_stage();
+	if(s_dock_land_phase != 0 || !goz_dock_exit_to_stage())
+		return;
+	if(s_dock_via == DOCK_VIA_PORTAL) {
+		FUN_2203();
+		FUN_0b7f();
+		suzy_wait_blit();
+		poll_input();
+	} else
+		g_game.session.xfer_timer = 0;
+	s_dock_via = 0;
+}
+
+/*
+ * OURS. A tick of the $10 coda's fade: one pass of guest FUN_0954's
+ * FUN_0f9d loop. On the pass that ends it ($9B clear) the rest of
+ * $055B..$0568 runs in the same tick: STZ $10, DEC $82, then either the
+ * game over (goz_host_frame sees $82 < 0) or $2F=$84 and $0F53. After
+ * script $FF ($0E!=0) the fly-out loads the next playable stage; a death
+ * leaves $0E=0, so $87 stays the stage to retry.
+ */
+static void goz_coda_fade_pass(void)
+{
+	byte stage_clear;
+
+	FUN_0f9d();
+	if(g_game.hud.anim_busy != 0)
+		return;
+	g_game.palette.blackout = 0;
+	s_coda_fade = 0;
+	g_game.session.coda_timer = 0;
+	g_game.session.lives = (char)(g_game.session.lives - 1);
+	if(g_game.session.lives < 0)
+		return;
+	stage_clear = (byte)g_game.script.ended;
+	g_game.session.stage = g_game.session.saved_stage;
+	FUN_0f53();
+	if(stage_clear) {
+		byte n = goz_next_playable_stage(g_game.session.next_stage);
+		g_game.session.next_stage = n;
+		g_game.session.saved_stage = (char)n;
+	}
+	g_game.session.xfer_timer = 0;
 }
 
 /*
@@ -7018,6 +7065,10 @@ static void goz_dock_pass(void)
 void main_loop_frame(void)
 {
 	FUN_40e8();
+	if(s_coda_fade != 0) {
+		goz_coda_fade_pass();
+		return;
+	}
 	if(g_game.camera.docked != 0) {
 		goz_dock_pass();
 		return;
@@ -7077,30 +7128,15 @@ void main_loop_frame(void)
 	suzy_wait_blit();
 	poll_input();
 
-	/* Guest $0551..$0570 — $10 coda (death arm / script $FF) */
+	/* Guest $0551..$055B — $10 coda (death arm / script $FF): arm the fade */
 	if(g_game.session.coda_timer != 0) {
 		g_game.session.coda_timer = (char)(g_game.session.coda_timer - 1);
 		if(g_game.session.coda_timer == 0) {
 			g_game.session.coda_timer = 1;
-			FUN_0954();
-			g_game.session.coda_timer = 0;
-			g_game.session.lives = (char)(g_game.session.lives - 1);
-			if(g_game.session.lives >= 0) {
-				byte stage_clear = (byte)g_game.script.ended;
-
-				g_game.session.stage = g_game.session.saved_stage;
-				FUN_0f53();
-				/*
-				 * Script $FF ($0E!=0): fly-out loads next playable.
-				 * Death coda leaves $0E=0 so $87 stays retry stage.
-				 */
-				if(stage_clear) {
-					byte n = goz_next_playable_stage(g_game.session.next_stage);
-					g_game.session.next_stage = n;
-					g_game.session.saved_stage = (char)n;
-				}
-				g_game.session.xfer_timer = 0;
-			}
+			g_game.palette.fade = 0;
+			g_game.palette.blackout = 1;
+			FUN_0968(0);
+			s_coda_fade = 1;
 		}
 	}
 }
@@ -7240,7 +7276,8 @@ LAB_10e7:
 }
 
 /* goz_host_frame - OURS. One host frame: the attract tick, or
- * main_loop_frame. */
+ * main_loop_frame. Out of lives is FUN_0dc2, the title: guest $0562 in
+ * play, $0E63 in the dock only after the zap pause has undocked. */
 void goz_host_frame(void)
 {
 	if(s_attract_phase != GOZ_ATTRACT_OFF) {
@@ -7248,7 +7285,6 @@ void goz_host_frame(void)
 		return;
 	}
 	main_loop_frame();
-	/* Guest $0551 BMI -> FUN_0dc2 when lives exhausted. */
-	if(g_game.session.lives < 0)
+	if(g_game.session.lives < 0 && g_game.camera.docked == 0)
 		goz_host_attract_enter_title();
 }
