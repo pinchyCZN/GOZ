@@ -1,0 +1,304 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                                 THE DOCK
+
+
+Abstract
+
+   FUN_0de7 ($0DE7-$0F52) runs the dock between two stages: the ship
+   arrives in the upper bay, lands on the pad for a new ship or flies
+   straight out, and the next stage loads. LAB_0f53 reuses its parts
+   after a lost life, and the game start ($0CDE) after the intros.
+   The dock is stage 0. Its look and its hazards come from the
+   destination $87 and from the flags the touched portal leaves in
+   $AD.
+
+Table of Contents
+
+   1. Entry points
+   2. Game start
+   3. Arriving through a portal
+   4. After a lost life
+   5. What selects each variant
+   6. The dock's actors
+   7. Forcing a variant
+   8. Open questions
+
+1.  Entry points
+
+   +-------+----------------------------------+------------------------------+
+   | Guest | Called from                      | When                         |
+   +=======+==================================+==============================+
+   | $0DE7 | main_loop_tick $053F             | the portal fade $13 runs out |
+   +-------+----------------------------------+------------------------------+
+   | $0F53 | main_loop_tick $0568             | a life lost, lives left      |
+   +-------+----------------------------------+------------------------------+
+   | $0CDE | FUN_0c4b                         | game start, after the intros |
+   +-------+----------------------------------+------------------------------+
+   | $0D79 | all three                        | build the dock (section 3)   |
+   +-------+----------------------------------+------------------------------+
+
+   Every pass of every dock loop is one FUN_0f9d (functions/frame.txt
+   5); none reaches $0515.
+
+2.  Game start
+
+   $0CDE, after the menu and the intros [verified]: $2F := 4 (BASE,
+   pushed), $8C := 1, FUN_0d79, FUN_2ff4; the ship is parked on the
+   pad (X $41, Y $C0, +$1F = 1, $15 = $1B = 1) and the elevator t$46
+   gets +9 := $FC. The rest follows the difficulty $63:
+
+   +------------------+-----------+-----------+
+   | Table            | Easy (A)  | Hard (B)  |
+   +==================+===========+===========+
+   | $0D66 elevator   | $18       | $40       |
+   | $17              |           |           |
+   +------------------+-----------+-----------+
+   | $0D68 pilot +9   | $E8       | $C0       |
+   +------------------+-----------+-----------+
+   | $0D6A pilot walk | $32       | $23       |
+   | $1A              |           |           |
+   +------------------+-----------+-----------+
+
+   Easy JMPs $0EF9: the pilot rides down to the lower bay and its ship
+   flies out to the right. Hard JMPs $0F19: the pilot boards on the
+   pad and the ship lifts off from the top [observed both, from the
+   menu].
+
+3.  Arriving through a portal
+
+   Entry, $0DE7 [verified]:
+
+    $0DE7  $B0 := $AF (the warning sign, section 5); $83 := 0
+    $0DED  destination $2F >= 5: +500 score (FUN_225e A=5), $DF := 0;
+           $2F in $0FC2 = $2F $0B $30 $31 (BARE RAZE BREX BROT): +1
+           life $82, $83 := 1 (lives blink), $DF := $14 (count-up)
+    $0E14  FUN_0d79:
+             $87 := $2F; $2F := 0 (the dock); $88 $85 := 0; $62 := 1
+             upper-bay clamps $89 $8A $8B := $C0 $75 $1C
+             load_stage
+             palette FUN_0968($0DBA[$87 & 7]),
+               $0DBA = 02 01 0E 0C 02 07 0D 02
+             FUN_103c($87): the next code -> $78-$7B -> $74-$77
+    $0E17  $AD bit 6: the first t$01 after the player is freed
+           ($23BA, $362A)
+    $0E2D  $74-$77 -> $7C-$7F
+    $0E36  $AD bit 5 (the ending): JMP $0F3C, no dock
+
+   The upper bay, $0E3F, one FUN_0f9d a pass, until one of:
+
+   +-----+------------------------------------+----------------------------------+
+   | Set | By                                 | Then                             |
+   +=====+====================================+==================================+
+   | $88 | the zap t$47, or a landing on t$4A | DEC $82, $83 := 1, $13 passes;   |
+   |     | with X outside [$37,$4B)           | $82 < 0 -> $0DC2 game over; else |
+   |     |                                    | $07BB clears the weapons, $15 := |
+   |     |                                    | 1, ship hidden -> $0E97          |
+   +-----+------------------------------------+----------------------------------+
+   | $85 | X >= $8C (@$74AA): flew through    | $0F37                            |
+   +-----+------------------------------------+----------------------------------+
+   | $15 | t$4A: landed                       | +100 score (FUN_225e A=1), 5     |
+   |     |                                    | passes ($0F92) -> $0E97          |
+   +-----+------------------------------------+----------------------------------+
+
+   Landing, $0E97 [verified]:
+
+    $0E97  pilot walk $19 $1A := $FF $1E
+    $0EA9  elevator down $16 $17 := $01 $28, SFX 9
+    $0EC0  pilot t$48 +9 := $E8; walk $19 $1A := $01 $2D
+    $0EE5  elevator up $16 $17 := $FF $28, SFX 9
+    $0EFC  FUN_23a1, FUN_23b6(1): the lower t$01 becomes the player and
+           the weapons re-bind to it
+    $0F14  INC $1C: the new ship auto-flies right
+    $0F16  lower-tube clamps $89 $8A $8B := $E6 $D4 $39 (FUN_0d6c);
+           damage $67 := 0; ship +$1F := 0; $1B $85 $9A := 0
+    $0F30  FUN_0f9d until $85
+
+   Exit, $0F37: SFX $0B, FUN_0954 fade, 16 black passes ($0F94), $2F
+   $84 := $87, $1B $62 := 0, RTS; main_loop_tick loads the stage
+   [verified].
+
+   The clamps hold the ship inside the bay while $62 != 0 (@$747C):
+   Y between $8A and $89, X >= $8B; X >= $8C sets $85 and $1C (@$74AA)
+   [verified].
+
+4.  After a lost life
+
+   LAB_0f53 [verified]: $DF := 0, $83 $8C := 1, $07BB clears the
+   weapons, FUN_0d79, $15 := 1 (the zap and the pad stay off), the
+   lower t$01 becomes the player and the upper one is freed. $AD bit 5
+   -> $0F37; else $0F16 with $1C = 0, so the player flies out by hand.
+
+5.  What selects each variant
+
+   +---------------------+--------------------------------------------------------+
+   | Variant             | Set by                                                 |
+   +=====================+========================================================+
+   | palette, the code,  | the destination $87 (section 3) [verified]             |
+   | bonus life          |                                                        |
+   +---------------------+--------------------------------------------------------+
+   | warning sign t$7D   | $B0, the copy of $AF. AI $863B frees the sign at once  |
+   |                     | when it is 0, else shows it and clears $AF and $B0.    |
+   |                     | $AF := 1 by new game ($07A9), 0 by a password start    |
+   |                     | ($1134): the first dock of a game begun from the menu  |
+   |                     | [verified]                                             |
+   +---------------------+--------------------------------------------------------+
+   | zap field t$47      | off while $AD bit 7, $14 or $15 is set (AI $81D1); on, |
+   |                     | it shows while its +$1F bit 4 is set and +$1F counts   |
+   |                     | up each pass [verified]                                |
+   +---------------------+--------------------------------------------------------+
+   | landing pad t$4A    | does nothing while $AD bit 6 ($7550) [verified]        |
+   +---------------------+--------------------------------------------------------+
+   | the elevator route  | $63, at game start only (section 2)                    |
+   +---------------------+--------------------------------------------------------+
+
+   $AD comes from the portal [verified]: touching t$09 copies its +$20
+   to $2F (the destination) and its +$22 to $AD ($6894), sets $1B and
+   starts the fade $13 := $12; its spawner copied both bytes from
+   itself ($6844). New game ($07AF) and the title
+   ($0C51) set $AD = $02; the zeta and final bosses set $B0 ($7F12
+   ZETA, $7525 FINAL). Nothing reads bits 1 and 4. A portal into NYXX
+   carries $82 [observed, gates.state3].
+
+   A stage's script spawns each exit portal and pokes its bytes with
+   $FB (functions/stage.txt 4): 09 <Y> <wait>, then FB 20 <to>, FB 22
+   <$AD> in either order (or FB A2 to XOR it), FB 21 01. A portal
+   with no FB 22 keeps its record's $02. Every exit portal in the
+   game [verified, read from each stage's script; the 36 portals the
+   recordings take also observed at $0DE7, all matching]:
+
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | From   | To     | $AD  | Zap | From   | To     | $AD  | Zap |
+   +========+========+======+=====+========+========+======+=====+
+   | ANEX   | NEAT   | $82  | off | SEBB   | SNEX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | ANEX   | BARE   | $82  | off | SNAX   | ZETA   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BARE   | STAX   | $82  | off | SNAX   | NEAR   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BARE   | XRAY   | $02  | on  | SNEX   | ZAXX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BASE   | ZYBX   | $02  | on  | SRYX   | BARE   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BASE   | RAZE   | $02  | on  | SSSS   | BREX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BETA   | TRAX   | $02  | on  | STAB   | BOXX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BETA   | NEST   | $03  | on  | STAR   | BYTE   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BOTZ   | SNAX   | $02  | on  | STAR   | SSSS   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BOXX   | SEBB   | $02  | on  | STAX   | SZZZ   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BOXX   | TENT   | $02  | on  | STOB   | XTNT   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BRAN   | BROT   | $83  | off | STYX   | YARB   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BREX   | ZEST   | $02  | on  | SZZZ   | RAZE   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BREX   | SEBB   | $02  | on  | TENT   | BROT   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BREX   | STAB   | $02  | on  | TERA   | BYTE   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BROT   | STOB   | $02  | on  | TRAX   | ZEBA   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | BYTE   | BETA   | $0C  | on  | TREY   | STAR   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | EBYX   | BREX   | $82  | off | TRYX   | $37    | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | EYES   | NYXX   | $82  | off | TRYX   | STYX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | EYES   | BARE   | $82  | off | XRAY   | RATT   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NEAR   | ZETA   | $02  | on  | XRXS   | ANEX   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NEAT   | YARR   | $02  | on  | XTNT   | BOTZ   | $01  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NERB   | TREY   | $02  | on  | YARB   | BREX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NEST   | EBYX   | $02  | on  | YARR   | EYES   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NEXA   | NEST   | $02  | on  | ZAXX   | BROT   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NEXA   | BREX   | $82  | off | ZEBA   | TRYX   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NYET   | RAZE   | $82  | off | ZEBA   | ROXY   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | NYXX   | ZYRB   | $82  | off | ZEST   | ZORT   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | RATT   | NYET   | $02  | on  | ZORT   | STAB   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | RAZE   | TRYX   | $02  | on  | ZORT   | BRAN   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | RAZE   | TRAX   | $02  | on  | ZYBX   | NYXX   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | RAZE   | ROXX   | $03  | on  | ZYBX   | XRXS   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | RAZE   | TERA   | $0C  | on  | ZYBX   | NEAT   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | ROXX   | NERB   | $07  | on  | ZYRB   | SRYX   | $82  | off |
+   +--------+--------+------+-----+--------+--------+------+-----+
+   | ROXY   | NEXA   | $02  | on  | $37    | NERB   | $02  | on  |
+   +--------+--------+------+-----+--------+--------+------+-----+
+
+   70 portals in 51 stages (tools/goz_stage.py summary); ZETA has
+   none - its boss ends it (functions/screens.txt 5). 25 turn the zap
+   field off. None sets bit 6, so the fly-through-only dock is never
+   used. A stage with two portals can give two different docks (STAR:
+   BYTE with the field, SSSS without).
+
+   The field is small: on BASE -> RAZE it is 18 pixels of sparks over
+   the pad (x 58-85, y 30-37 on screen), drawn about half the time
+   [observed: the same frame with $AD = $02 and $82 differs in those
+   pixels only].
+
+   Bit 6 frees the new ship waiting in the lower bay at entry, and the
+   pad then does nothing: a dock that can only be flown through
+   [observed: BASE's dock with $AD = $42 has one t$01 after entry, two
+   as recorded].
+
+   Lives, score, damage, shield and weapons are the gameplay globals
+   (data.txt); the dock keeps no copy.
+
+6.  The dock's actors
+
+   +------+-------+----------------------------------------------------------+
+   | Type | AI    | What                                                     |
+   +======+=======+==========================================================+
+   | t$01 | $7402 | the ships: the player's, and the new one in the lower    |
+   |      |       | bay                                                      |
+   +------+-------+----------------------------------------------------------+
+   | t$46 | $8100 | elevator: moves by $16 while $17 counts down             |
+   +------+-------+----------------------------------------------------------+
+   | t$47 | $81D1 | zap field; touching it sets $88                          |
+   +------+-------+----------------------------------------------------------+
+   | t$48 | $8171 | pilot: moves by $19 while $1A counts down                |
+   +------+-------+----------------------------------------------------------+
+   | t$49 | $81B9 | RTS - scenery                                            |
+   +------+-------+----------------------------------------------------------+
+   | t$4A | $753C | landing pad: touch sets $14 and walks the ship to X $41  |
+   |      |       | Y $C0; arrival sets $15 $1B and ship +$1F; X outside     |
+   |      |       | [$37,$4B) sets $88                                       |
+   +------+-------+----------------------------------------------------------+
+   | t$4D | $7FB2 | HUD: the code letters $74-$77 and the lives digit ($82,  |
+   |      |       | blink $83, count-up $DF @$8006)                          |
+   +------+-------+----------------------------------------------------------+
+   | t$7D | $863B | the warning sign (section 5)                             |
+   +------+-------+----------------------------------------------------------+
+
+   The weapons t$0C-$0F follow whichever t$01 is the player [verified,
+   ROXY's dock].
+
+7.  Forcing a variant
+
+   A break at $0DE7 stops before the dock reads anything. Write $2F,
+   $AF, $AD, $82 or $70-$73 there [observed: $AF = 0 and $2F = $0B gave
+   no sign, RAZE, a blue palette, lives 4 -> 5; $AD = $82 left t$47
+   off].
+
+8.  Open questions
+
+   o What the low bits of $AD ($01 $02 $04 $08) do; nothing in shared
+     code reads them.
+   o $8C: set at game start and after a lost life; its reader.

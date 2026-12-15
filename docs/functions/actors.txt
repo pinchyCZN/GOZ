@@ -1,0 +1,250 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                          ACTORS: POOL, LIST, AI
+
+
+Abstract
+
+   Everything on screen is an actor: a 39-byte slot in the pool at
+   $4450 that is also a Suzy sprite control block, so the actor list
+   is the chain Suzy draws. update_objects (FUN_15cc) walks the list
+   once a tick and jumps to each actor's AI through its type record;
+   after the AI it culls the actor if it is off screen. FUN_3420 and
+   FUN_347d allocate and link a new actor from its type record;
+   FUN_35f7 frees the running one.
+
+Table of Contents
+
+   1. Entry points
+   2. The actor is a sprite
+   3. The list
+   4. The walk
+   5. Types and their records
+   6. Allocating
+   7. Freeing
+   8. The cull
+   9. Spawning children
+   10. Open questions
+
+1.  Entry points
+
+   +-------+-------------------------------+--------------------------------------+
+   | Guest | Port                          | What                                 |
+   +=======+===============================+======================================+
+   | $15CC | update_objects (FUN_15cc)     | walk the list, run every AI          |
+   +-------+-------------------------------+--------------------------------------+
+   | $165F | FUN_165f                      | JMP ($2D): the AI                    |
+   +-------+-------------------------------+--------------------------------------+
+   | $1662 | FUN_1662                      | off screen? SEC yes, CLC no          |
+   +-------+-------------------------------+--------------------------------------+
+   | $33D8 | FUN_33d8                      | initialise the pool                  |
+   +-------+-------------------------------+--------------------------------------+
+   | $3420 | FUN_3420                      | new actor of type Y after $3D        |
+   +-------+-------------------------------+--------------------------------------+
+   | $347D | FUN_347d                      | new actor of type Y before $3D       |
+   +-------+-------------------------------+--------------------------------------+
+   | $345D | FUN_345d                      | type Y's record -> $F6, loading it   |
+   |       |                               | from the cart if absent              |
+   +-------+-------------------------------+--------------------------------------+
+   | $34B1 | FUN_34b1                      | claim a free slot and fill it        |
+   +-------+-------------------------------+--------------------------------------+
+   | $35F7 | FUN_35f7                      | free the running actor $3D           |
+   +-------+-------------------------------+--------------------------------------+
+   | $362A | FUN_362a                      | unlink and free the actor at $F6     |
+   +-------+-------------------------------+--------------------------------------+
+   | $366B | FUN_366b                      | $3D := its next; SEC at the end      |
+   +-------+-------------------------------+--------------------------------------+
+   | $368A | FUN_368a                      | $3D := its previous; SEC at the end  |
+   +-------+-------------------------------+--------------------------------------+
+   | $1B34 | FUN_1b34                      | spawn type A after $3D, placed at it |
+   +-------+-------------------------------+--------------------------------------+
+   | $1B42 | FUN_1b42                      | the same, before $3D                 |
+   +-------+-------------------------------+--------------------------------------+
+
+   All [verified].
+
+2.  The actor is a sprite
+
+   A slot is a Suzy SCB followed by the game's own bytes. FUN_0576
+   points SCBNEXT at $4450 each frame, so Suzy draws the actor list in
+   list order [verified]. The layout of the common part:
+
+   +-----------+------+------------------------------------------------------------+
+   | Offset    | Size | What                                                       |
+   +===========+======+============================================================+
+   | +$00      | 1    | SPRCTL0: bits 7-6 bits per pixel, 5 H flip, 4 V flip       |
+   +-----------+------+------------------------------------------------------------+
+   | +$01      | 1    | SPRCTL1: bit 2 skip (not drawn)                            |
+   +-----------+------+------------------------------------------------------------+
+   | +$02      | 1    | SPRCOLL, and the actor's type                              |
+   +-----------+------+------------------------------------------------------------+
+   | +$03 +$04 | 2    | next actor; +$04 = $FF marks a free slot                   |
+   +-----------+------+------------------------------------------------------------+
+   | +$05 +$06 | 2    | the sprite's image data                                    |
+   +-----------+------+------------------------------------------------------------+
+   | +$07 +$08 | 2    | X (HPOS)                                                   |
+   +-----------+------+------------------------------------------------------------+
+   | +$09 +$0A | 2    | Y (VPOS)                                                   |
+   +-----------+------+------------------------------------------------------------+
+   | +$0B +$0E | 4    | H and V size, $0100 = 1.0                                  |
+   +-----------+------+------------------------------------------------------------+
+   | +$0F-$16  | 8    | pen map                                                    |
+   +-----------+------+------------------------------------------------------------+
+   | +$17 +$18 | 2    | previous actor - the game's, Suzy stops reading at +$16    |
+   +-----------+------+------------------------------------------------------------+
+   | +$19 +$1A | 2    | per type                                                   |
+   +-----------+------+------------------------------------------------------------+
+   | +$1B-$1E  | 4    | the box FUN_1662 and FUN_11a3 use: above, right, below,    |
+   |           |      | left of X/Y, swapped by the flip bits                      |
+   +-----------+------+------------------------------------------------------------+
+   | +$1F-$26  | 8    | per type                                                   |
+   +-----------+------+------------------------------------------------------------+
+
+   The template loader writes +$00's depth and copies 4, 2 or 1 pen
+   bytes for 3, 2 or 1 bits per pixel [verified, $3542-$3586]; that
+   the depth is SPRCTL0's and the bytes Suzy's pen map is [inferred,
+   the Lynx SCB layout]. The per-type fields are goz_pc/goz_actor.h's
+   Actor unions.
+
+3.  The list
+
+   The list is a doubly linked chain through +$03 (next) and +$17
+   (previous) [verified, FUN_3420 and FUN_362a]:
+
+    $4450 head (t$A9) -> actors ... -> $14F2 score HUD (t$FF) -> ...
+
+   The head is never dispatched: the walk steps past it first. The
+   play list's last actor links into the score HUD, ten SCBs from
+   $14F2 whose type is $FF; the walk stops at the first $FF type, and
+   Suzy draws the HUD after the play list [verified, $12CB, $1653;
+   observed, the head's type]. FUN_12cb sets the ten HUD SCBs' Y to
+   the camera each tick so they stay on screen [verified].
+
+   A free slot's +$04 is $FF. $36 counts free slots [verified].
+
+4.  The walk
+
+   update_objects, per actor [verified]:
+
+    $15CC  $BD $61 := 0 (the hit list starts empty); $3D := $4450
+    $15D3  FUN_366b: $3D := next
+    $15D6  type +$02 -> record $4A -> AI vector $2D (section 5)
+    $15F3  outside the dock, unless $0A bit 2: X -= 1 (FUN_1b02) -
+           the scroll moves every actor, not the camera
+    $1602  $35F6 $65 $BA := 0; JMP ($2D) (FUN_165f)
+    $160C  $BA set: dispatch again - FUN_35f7 sets it, so the actor
+           after a freed one runs at once
+    $1610  $1729: image $14D8 sets SPRCTL1 bits 6 and 2 (not drawn);
+           otherwise bit 6 clears bits 6 and 2
+    $1613  $65 clear: FUN_1662; off screen -> drop it from the hit
+           list if type 5, FUN_362a
+    $1650  FUN_366b; type $FF ends the walk
+
+   A ship part sets $65 to keep itself from the cull (data.txt 2).
+
+5.  Types and their records
+
+   Type T's record is the word at $4314 + 2T (FUN_15b5) [verified]:
+
+    +0 +1   image data (copied to the actor's +$05)
+    +2 +3   AI entry (the walk's $2D)
+    +4-+7   box (+$1B-$1E), or +4 = $FF: none
+    then    an init stream, ending in $FF
+
+   An init stream byte b [verified, $3531-$35B6]:
+
+   +-------------+---------------------------------------------------------+
+   | b           | Does                                                    |
+   +=============+=========================================================+
+   | $Fx         | +$00 := $80 | x, then 4 bytes to +$0F                   |
+   +-------------+---------------------------------------------------------+
+   | $Ex         | +$00 := $40 | x, then 2 bytes to +$0F                   |
+   +-------------+---------------------------------------------------------+
+   | $Dx         | +$00 := x, then 1 byte to +$0F                          |
+   +-------------+---------------------------------------------------------+
+   | $80-$CF     | a word to +(b & $7F); at +$19 the word is made absolute |
+   |             | (+ the record's address - 1)                            |
+   +-------------+---------------------------------------------------------+
+   | $00-$7F     | the next byte to +b                                     |
+   +-------------+---------------------------------------------------------+
+
+   A record word with a zero high byte is a type not yet in RAM:
+   FUN_345d loads it from the cart (FUN_1a45) and looks again
+   [verified]. tools/goz_types.py lists every record (types.txt).
+
+6.  Allocating
+
+   FUN_3420 (after $3D) and FUN_347d (before $3D), type in Y
+   [verified]:
+
+    FUN_345d   $35C9 := type; $F6 := its record
+    FUN_34b1   refuse unless free $36 >= $35F1[$35F6]; scan from $37
+               by $27, wrapping $62C8 -> $4450, to a slot whose +$04
+               is $FF; copy the 39-byte default at $35CA; +$05/+$06
+               from the record, +$02 := type, then the box and the
+               init stream; DEC $36; $F6 := the new actor
+    link       new.next := cur.next, cur.next := new, new.prev :=
+               cur, the old next's prev := new (FUN_3420)
+
+   On failure the carry is set and $F7 = 0. The reserve $35F1 by $35F6
+   is $85 $42 $01 $50 $1E: an AI that leaves $35F6 = 0 can spawn only
+   while 133 slots are free, $35F6 = 2 while any is [verified]. The
+   walk clears $35F6 before every AI; an AI sets it before a spawn
+   that must not fail ($6824 sets 2, $6C79 sets 1) [verified].
+
+   FUN_33d8 makes every slot free, with $36 = 200, except the slot at
+   $54EB (number 109), whose +$04 is set to $46 and which is never
+   allocated; it then fills $4450 as type 0 from $33D0 [verified].
+
+7.  Freeing
+
+   FUN_35f7 frees the running actor [verified]: if $3D is the laser's
+   target $21/$22, those are cleared and the beam end $6B := $C8
+   (functions/collision.txt 6); $BA := 1; its
+   next is saved; FUN_362a unlinks it; $3D := the saved next. The walk
+   then dispatches that next actor at once ($BA, section 4).
+
+   FUN_362a unlinks $F6: next.prev := prev, prev.next := next, +$04 :=
+   $FF, INC $36, $F6 := prev [verified].
+
+   A freed slot keeps its old type at +$02: count actors by the list
+   or by $36, not by scanning types [observed].
+
+8.  The cull
+
+   FUN_1662 loads the box +$1B-$1E into $E8-$EB (H flip swaps the
+   second and fourth, V flip the first and third) and reports off
+   screen when any of these hold, 16-bit [verified]:
+
+    Y - $E8          >= $016C
+    Y + $EA          <  $0098
+    X + $03E8 + $E9  <  $03E3
+    X + $03E8 - $EB  >= $04C4
+
+   $1710 is a cull an AI calls itself: $65 := 1, and the actor is freed
+   when X is negative and its low byte is below A [verified].
+
+9.  Spawning children
+
+   FUN_1b34 (after) and FUN_1b42 (before): type in A, X and Y offsets
+   on the stack; the child is placed at the running actor (FUN_1bad)
+   plus the offsets (FUN_1b19, FUN_1b1d) [verified]. FUN_1b02 adds a
+   signed A to the running actor's X; FUN_1b19 and FUN_1b1d add to
+   the new actor's Y and X [verified].
+
+   Hostiles come from spawners: the stage script makes a t$08, whose
+   AI ($6C7C) spawns its +$1F type through FUN_1b34 on a timer from
+   +$21-$24; a dying hostile becomes t$0B (FUN_1f93, +$1F := 3), which
+   counts +$1F down and frees itself at 0 ($6744) [unsourced].
+
+   FUN_3420's other callers: the stage script at $181C (spawners t$08,
+   scroll hazards t$66) and the bomb and blast path at $3068 (t$07,
+   +$1F := 9) [unsourced].
+
+10.  Open questions
+
+   o The slot at $54EB: what the bytes there are.
+   o $0A bit 2: what stops the scroll.
+   o The head's type: $33D8 writes 0, the game shows $A9 - who sets
+     it.

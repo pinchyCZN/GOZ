@@ -1,0 +1,185 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                  TITLE, PASSWORDS, INTROS, ENDING, GAME OVER
+
+
+Abstract
+
+   Every screen outside play is a stage of its own, loaded by
+   load_stage like any other and run by one of the frame loops
+   (functions/frame.txt 5). FUN_0c4b runs the title and menu, the
+   password entry, the two intro scenes and the game-start dock. The
+   ending is stage 5, reached from the last boss and run by the
+   gameplay loop itself; game over is stage 2.
+
+Table of Contents
+
+   1. The screen stages
+   2. Title and menu
+   3. Passwords
+   4. The intros
+   5. The ending
+   6. Game over
+   7. Open questions
+
+1.  The screen stages
+
+   +-------+--------------------------------+-----------------------------+
+   | $2F   | Screen                         | Loaded by                   |
+   +=======+================================+=============================+
+   | $00   | the dock                       | FUN_0d79                    |
+   +-------+--------------------------------+-----------------------------+
+   | $01   | the spaceman in the portal     | FUN_0c4b ($0CA6)            |
+   +-------+--------------------------------+-----------------------------+
+   | $02   | game over: THE END             | $0DC2                       |
+   +-------+--------------------------------+-----------------------------+
+   | $03   | the title and menu             | FUN_0c4b ($0C57)            |
+   +-------+--------------------------------+-----------------------------+
+   | $05   | the ending                     | the FINAL boss ($7527)      |
+   +-------+--------------------------------+-----------------------------+
+   | $38   | the brain                      | FUN_0c4b ($0CC4)            |
+   +-------+--------------------------------+-----------------------------+
+
+   [verified, the loaders; observed, each stage loaded from reset and
+   run]. BASE is $04; the play stages run from $04 to $3A, $39 the
+   last, FINAL.
+
+2.  Title and menu
+
+   FUN_0c4b, from boot at $050F [verified]:
+
+    $0C4B  $83 := 1, $AD := 2; load_stage(3); INC $63 - the title
+           runs at the hard speed
+    $0C5C  $2F := 4, the default start (BASE); FUN_2326 hides the
+           ship; the code $74-$77 := blank
+    $0C6D  FUN_0fae a frame, until a button:
+             Opt1 held: five more frames, then password entry
+               (section 3)
+             A or B: SFX 4, $63 := 0 for A (easy), 1 for B (hard)
+    $0C9A  the start stage is pushed; wait for the buttons to be let go
+    $0CA2  the intros (section 4), then $0CDE, the game-start dock
+           (functions/dock.txt 2), which flies to the pushed stage
+
+   The screen says it: OPT1 = STARTING BASE, A = EASY, OPT2 = MUSIC
+   ON/OFF, B = HARD [observed]. Opt2 is read by poll_input in every
+   loop (functions/ship.txt 9).
+
+3.  Passwords
+
+   FUN_1064, the password entry [verified]:
+
+    $1064  INC $29; the letters $74-$77 := the saved code $7C-$7F;
+           SFX 3; the cursor $86 := 3
+    $107D  FUN_0fae a frame, then by the pad's new presses (FUN_1156):
+             right: cursor - 1, not below 0; left: cursor + 1, not
+               above 3 (FUN_1058: two frames and SFX 3 first)
+             up: SFX 4, the letter + 1, 11 back to 0
+             down: SFX 4, the letter - 1, -1 to 10
+             up or down held: after 10 frames ($5D) it repeats every
+               third frame
+             A or B: try the code
+    $1111  for stage $3A down to 1: FUN_103c unpacks its code into
+           $78-$7B; on a match $2F $87 $84 $80 := the stage, $7C-$7F
+           := the code, $AF := 0 (no warning sign), RTS - and the A
+           or B still held starts the game (section 2)
+    $113B  no match: SFX 5, the letters blank, wait for A and B to be
+           let go, JMP $0501
+
+   The letters are indexes into ABENORSTXYZ, $0B blank. Index 0 is the
+   rightmost letter on screen: the screen shows $77 $76 $75 $74
+   [verified; observed]. The codes are two packed bytes a stage at
+   $0FC6 (data.txt 4); game_notes.txt lists them.
+
+   The letters are t$4D actors, the AI the dock's code uses too
+   ($7FDB). The one at the cursor blinks while $29 is nonzero, and
+   nothing after boot clears $29, so after a first password entry the dock's
+   letter at the last cursor blinks as well [inferred]. $80, stored
+   with the stage, has no reader in the resident code or the port
+   [verified].
+
+4.  The intros
+
+   After the menu [verified]:
+
+    $0CA2  load_stage(1): the spaceman in the portal; $4E passes of
+           FUN_0f9d
+    $0CBD  FUN_0954 fade; load_stage($38): the brain; $96 passes
+    $0CDB  FUN_0954 fade; $0CDE
+
+   A button in either wait jumps straight to $0CDE, so one press during
+   the spaceman skips the brain too [verified; observed].
+
+   The spaceman is t$7F, the suit, shrinking into the portal; its AI
+   ($77A4) plays two streams from its own record through $1CC2, at
+   priorities $FB and $F9, and the scene ends with SFX $0B
+   [unsourced]. The portal behind it is t$80. The stage also loads
+   t$49, t$78 and t$7A, whose AIs are each a bare RTS in their cart
+   files: still scenery [verified, tools/goz_rom.py types].
+
+   The brain's laugh is a sample: t$95's AI ($8D90 once relocated)
+   plays $12D6 bytes from $7A90 three times by writing the channels'
+   registers directly, holding the CPU in its loop ($8DDF) for a whole
+   pass of FUN_0f9d; a button stops it. The eyes light with pen 7,
+   written to $FDB7 during the laugh [unsourced; the loop's pc
+   observed].
+
+5.  The ending
+
+   The zeta boss's death ($7F0C, ZETA) and the FINAL boss's ($751F)
+   both set $13 := $12, $AD := $B0 and the next stage: ZETA's $39,
+   FINAL's 5. $AD bit 5 makes the dock skip itself ($0E36), so the
+   next stage loads straight after the fade. The zeta boss also clears
+   the weapons ($07BB) [verified].
+
+   Stage 5 is the ending and runs in main_loop_tick like a play stage:
+   the ship comes out of the portal, flies over the lake to the city,
+   "Welcome Home", fireworks over the city, the sun rising [observed].
+
+   +-------+-----------------------------------------+
+   | Type  | What                                    |
+   +=======+=========================================+
+   | t$27  | the ship                                |
+   +-------+-----------------------------------------+
+   | t$28  | the Welcome Home text                   |
+   +-------+-----------------------------------------+
+   | t$78  | scenery; its AI is a bare RTS           |
+   +-------+-----------------------------------------+
+   | t$79  | the rising planet                       |
+   +-------+-----------------------------------------+
+   | t$7A  | scenery; its AI is a bare RTS           |
+   +-------+-----------------------------------------+
+   | t$7B  | sparkles on the lake (up to 37)         |
+   +-------+-----------------------------------------+
+   | t$7E  | fireworks                               |
+   +-------+-----------------------------------------+
+   | t$80  | the portal's colour panels              |
+   +-------+-----------------------------------------+
+   | t$81  | the sun, in quadrants                   |
+   +-------+-----------------------------------------+
+   | t$9D  | carries the ending's song               |
+   +-------+-----------------------------------------+
+
+   [observed, the types live in stage 5; the roles from the port's
+   names and the screen].
+
+6.  Game over
+
+   No lives left ($0572 -> $0DC2) [verified]: $07BB clears the weapons,
+   $2F := 2, INC $E5 (bombs free themselves), load_stage(2): THE END
+   (t$26) and a song (t$9D); one FUN_0f9d, FUN_2326 hides the player's
+   ship; then 255 x 3 passes of FUN_0f9d - a minute on easy, 38
+   seconds on hard, at $46 frames a pass - and JMP $0501 to the title
+   [inferred, the pass count and functions/frame.txt 6].
+
+   THE END's AI ($7CCA) [verified, disassembly]: every pass $0A := 7,
+   $67 := 2 and X/Y low := $50/$D0. Below size $300 it grows: HSIZ
+   low + $10, bit 0 cleared, the carry into the high byte, VSIZ the
+   same. At $300 it pulses through FUN_31fc on +$1F, and any key held
+   ($FCB0 != 0) is JMP $0501, the restart - so a key ends game over
+   only after the grow, about 48 passes in [inferred]. The port runs
+   it as ai_the_end_7cca.
+
+7.  Open questions
+
+   o How the ending ends: what its script does at the last.

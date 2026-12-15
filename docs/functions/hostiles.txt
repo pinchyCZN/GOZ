@@ -1,0 +1,264 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                       HOSTILES AND THEIR MACHINERY
+
+
+Abstract
+
+   A hostile is an actor whose AI is built from a few shared pieces:
+   a spawner (t$08) that emits children on a timer, a path program
+   that steps an actor through moves and image frames, a bounce, the
+   collision calls of functions/collision.txt, and the blasts it
+   leaves when it dies. The pieces are in the common code; each
+   stage's own types combine them. tools/goz_types.py lists every type
+   and which stages use it (types.txt).
+
+Table of Contents
+
+   1. Entry points
+   2. Spawners
+   3. Path programs
+   4. The bounce
+   5. Blasts
+   6. Patterns in stage AIs
+   7. Types seen in play
+   8. Open questions
+
+1.  Entry points
+
+   +-------+-----------+-----------------------------------------------------+
+   | Guest | Port      | What                                                |
+   +=======+===========+=====================================================+
+   | $6C3F | -         | t$08, the spawner's AI                              |
+   +-------+-----------+-----------------------------------------------------+
+   | $261F | FUN_261f  | step the built-in path at $25FF                     |
+   +-------+-----------+-----------------------------------------------------+
+   | $262F | FUN_262f  | step the path at the type record + A                |
+   +-------+-----------+-----------------------------------------------------+
+   | $288F | FUN_288f  | gravity and a bounce off the floor A + $9D          |
+   +-------+-----------+-----------------------------------------------------+
+   | $28E8 | -         | X -= 10                                             |
+   +-------+-----------+-----------------------------------------------------+
+   | $3058 | FUN_3058  | a small blast at the running actor, SFX 1           |
+   +-------+-----------+-----------------------------------------------------+
+   | $3031 | FUN_3031  | a big blast, SFX 2                                  |
+   +-------+-----------+-----------------------------------------------------+
+   | $3026 | FUN_3026  | a big blast, silent, reserve class 4                |
+   +-------+-----------+-----------------------------------------------------+
+   | $3080 | FUN_3080  | a blast at the actor at $F6, SFX 0                  |
+   +-------+-----------+-----------------------------------------------------+
+   | $3018 | -         | random H and V flips on the actor at $F6            |
+   +-------+-----------+-----------------------------------------------------+
+   | $279A | -         | $27A0, then FUN_1fe9: a solid that hurts            |
+   +-------+-----------+-----------------------------------------------------+
+
+   All [verified].
+
+2.  Spawners
+
+   The script spawns a t$08 and pokes its fields ($FB, functions/
+   stage.txt 4). Its AI, $6C3F [verified]:
+
+    $0A bit 1 (the portal is parked): free itself
+    step the built-in path ($261F)
+    +$22 counts down; at 0:
+      +$22 := +$21, or with +$24 bit 7 a random (FUN_1fa0 & +$21)
+        + +$26
+      reserve class 1 if +$24 bit 6
+      spawn type +$1F at the spawner (FUN_1b34)
+      if +$24 & $3F is not $3F, the child's byte +($24 & $3F) := +$25
+      if +$20 = +$23 free itself, else INC +$20
+
+   +-------+--------------------------------------------------------+
+   | Field | Spawner                                                |
+   +=======+========================================================+
+   | +$1F  | the child's type                                       |
+   +-------+--------------------------------------------------------+
+   | +$20  | children emitted (attempts, failed ones included)      |
+   +-------+--------------------------------------------------------+
+   | +$21  | the period, or the random mask                         |
+   +-------+--------------------------------------------------------+
+   | +$22  | ticks to the next child                                |
+   +-------+--------------------------------------------------------+
+   | +$23  | the last count: the spawner ends after it              |
+   +-------+--------------------------------------------------------+
+   | +$24  | bit 7 random period, bit 6 reserve class 1, bits 5-0   |
+   |       | the child byte to poke ($3F none)                      |
+   +-------+--------------------------------------------------------+
+   | +$25  | the value poked                                        |
+   +-------+--------------------------------------------------------+
+   | +$26  | the random period's base                               |
+   +-------+--------------------------------------------------------+
+
+   +$1A is its place in the path program (section 3).
+
+3.  Path programs
+
+   FUN_262f(A) steps the running actor's program at its type record +
+   A; FUN_261f the built-in one at $25FF; FUN_262b(X) as FUN_262f with
+   $B7 := X. +$1A is the actor's place in the program, an index from
+   its base: a program is at most 256 bytes and its jumps are indices.
+   Each tick it reads ops from there until one waits [verified,
+   $261F-$2783]:
+
+   +-----------+-----------------------------------------------------+
+   | Byte      | Does                                                |
+   +===========+=====================================================+
+   | $00-$3F h | image := the record + (b & $3F) x 256 + h - $100,   |
+   |           | the template's convention (FUN_2772)                |
+   +-----------+-----------------------------------------------------+
+   | $40-$7F   | X += dx, Y += dy, signed; n = b & $3F               |
+   | dx dy     |                                                     |
+   +-----------+-----------------------------------------------------+
+   | $80-$9F   | b bit 2 -> SPRCTL1 bit 2 (hidden); bits 4-3 ->      |
+   | [w]       | SPRCTL0 bits 5-4 (H and V flip); a word w follows   |
+   |           | when b & 3: bit 0 VSIZ := w, bit 1 HSIZ := w        |
+   +-----------+-----------------------------------------------------+
+   | $A0-$BF   | step up to 3 pixels toward the ship ($2458, the     |
+   |           | octant from $24A8); n = b & $1F                     |
+   +-----------+-----------------------------------------------------+
+   | $C0-$DF   | nothing - a wait; n = b & $1F                       |
+   +-----------+-----------------------------------------------------+
+   | $E0 i     | jump to i                                           |
+   +-----------+-----------------------------------------------------+
+   | $FE v     | $6E := v; FUN_262f clears $6E first                 |
+   +-----------+-----------------------------------------------------+
+   | $E1-$FD i | jump to i when $B7 = 0 and rand & (b & $1F) = 0, or |
+   | $FF i     | when $B7 = 2; otherwise on                          |
+   +-----------+-----------------------------------------------------+
+
+   An op with a count n is done once a tick for n ticks, +$19
+   counting, and the program moves on after the last; with n = 0 it is
+   done once and the next op runs in the same tick ($2732). Images,
+   flips, $6E and jumps never wait.
+
+   tools/goz_path.py decodes them: list finds each LDA #A / JSR $262F
+   in the type files - 21 programs in 19 types, and t$97's A is
+   computed at run time - and builtin shows the program at $25FF with
+   the entries the stage scripts poke into their t$08s.
+
+   The built-in program at $25FF holds the spawners' walks: X += 1 a
+   tick, a wait, and bobs of 4 or 8 pixels -
+   59 01 04 / 59 01 FC / E0 08 is right 1 and down 4 for 25 ticks, then
+   up for 25, and again [verified, the bytes and the VM].
+
+4.  The bounce
+
+   FUN_288f(A) [verified]: the floor is A + $9D; the velocity +$22/+$23
+   += $0200 (gravity); $1ABA integrates it into Y with +$20 the
+   fraction; at or below the floor, Y := the floor - 1 and the velocity
+   is negated, and $D4 = $FF reports the bounce.
+
+5.  Blasts
+
+   A blast is a t$07 [verified, $303F-$3096]:
+
+   +----------+-------+-------+---------------------------------------+
+   | Routine  | SFX   | Class | Then                                  |
+   +==========+=======+=======+=======================================+
+   | FUN_3058 | 1     | 3     | +$1F := 9, random flips, at the       |
+   |          |       |       | running actor's box centre (FUN_1b59) |
+   +----------+-------+-------+---------------------------------------+
+   | FUN_3031 | 2     | 3     | +$20 := 2, centred, random flips      |
+   +----------+-------+-------+---------------------------------------+
+   | FUN_3026 | -     | 4     | as FUN_3031                           |
+   +----------+-------+-------+---------------------------------------+
+   | FUN_3080 | 0     | 3     | at the actor at $F6, which stays $F6  |
+   +----------+-------+-------+---------------------------------------+
+
+   Class is the reserve $35F6 (functions/actors.txt 6); the caller's is
+   put back after. A blast that cannot be allocated is skipped (SEC).
+
+6.  Patterns in stage AIs
+
+   What the stage AIs read so far are built from [verified, the shared
+   routines; the stage AIs unsourced]:
+
+   o A plain enemy: its path (FUN_262f), FUN_2289 (contact damage),
+     FUN_1fc9 with its points - shot down, it blasts, scores and
+     becomes a t$0B.
+   o A solid that hurts: JMP $1FE9 or $279A - hit by weapons and
+     hurting on touch, never dying (ZORT's buildings and pipes).
+   o A breakable building: a separate chip actor runs FUN_1fff; on a
+     hit it blasts, scores, and swaps to a wreck image with FUN_276e,
+     then becomes a solid (ZORT's t$6C, t$6F, t$71).
+   o Scenery: JMP $1750, the tiles' half-speed crawl, or an RTS.
+   o A song carrier: LDA / LDY / JMP $3286 (functions/audio.txt 4).
+   o A multi-hit enemy: +$1F counts hits up to a limit, each with a
+     small blast and a point, then FUN_3031 and FUN_1f93 (NEXA's t$77
+     crate: $5A hits).
+
+7.  Types seen in play
+
+   Stage-pack AIs are per stage: the address is the one in the stage
+   named. Facts in this section are [unsourced] - from play probes, to
+   recheck when the type's AI is read.
+
+   +------+-------+----------+------------------------------------------------+
+   | Type | Stage | AI       | What                                           |
+   +======+=======+==========+================================================+
+   | t$2D | BASE  | $7906    | the chain enemy: path + FUN_288f bounce,       |
+   |      |       |          | FUN_2289, FUN_1fc9 5 points; spawned by t$08;  |
+   |      |       |          | the wave's spawn plays SFX 4                   |
+   +------+-------+----------+------------------------------------------------+
+   | t$66 | BASE  | $7716    | a lone ship: FUN_1fc9 27 points                |
+   +------+-------+----------+------------------------------------------------+
+   | t$6A | ZORT  | $7AC6    | grey dome: JMP $1FE9                           |
+   +------+-------+----------+------------------------------------------------+
+   | t$6B | ZORT  | $7B72    | green building: random H flip, $27E2 sets      |
+   |      |       |          | its size from +$1F, JMP $1750                  |
+   +------+-------+----------+------------------------------------------------+
+   | t$6C | ZORT  | $7C71    | the building chip: FUN_1fff, 37 points,        |
+   |      |       |          | FUN_3031, +$20 := 1, wreck image $7DC5, then   |
+   |      |       |          | JMP $1FE9                                      |
+   +------+-------+----------+------------------------------------------------+
+   | t$6E | ZORT  | $7F96    | a column of four, $11 apart, from one script   |
+   |      |       |          | spawn: $279A, hurts                            |
+   +------+-------+----------+------------------------------------------------+
+   | t$6F | ZORT  | $7FEC    | breaks to a wreck ($8110, +$1B := $13), stays  |
+   +------+-------+----------+------------------------------------------------+
+   | t$71 | ZORT  | $81F7    | breaks to a cracked dome ($839F, +$1B := $11), |
+   |      |       |          | stays                                          |
+   +------+-------+----------+------------------------------------------------+
+   | t$72 | ZORT  | -        | the pipe stack, with t$74: hurts, unbreakable  |
+   +------+-------+----------+------------------------------------------------+
+   | t$76 | ZORT  | $8BD0    | flame: H flip every 4 frames, height from a    |
+   |      |       |          | triangle wave (+$20 += +$21, $312F), FUN_2289  |
+   +------+-------+----------+------------------------------------------------+
+   | t$2B | ZORT  | $794E    | FUN_1fc9 5 points, FUN_2289; frees itself when |
+   |      |       |          | +$21 reaches $40                               |
+   +------+-------+----------+------------------------------------------------+
+   | t$77 | NEXA  | -        | the crate: $5A hits (section 6)                |
+   +------+-------+----------+------------------------------------------------+
+   | t$36 | BRAN  | -        | the frog: blasts at its box centre             |
+   +------+-------+----------+------------------------------------------------+
+   | t$45 | TREY  | $7AE9    | the walker's bolt: face chosen from a table by |
+   |      |       |          | +$19 ($2522, $256B, $2772)                     |
+   +------+-------+----------+------------------------------------------------+
+   | t$29 | TREY  | -        | the stair floor at the end: spawner children   |
+   |      |       |          | at Y $F9 (script 08 5C 00, FB 1A 00)           |
+   +------+-------+----------+------------------------------------------------+
+   | t$5D | TREY  | -        | the walker: legs free themselves with the head |
+   |      |       |          | at the left edge ($1710, $23EE)                |
+   +------+-------+----------+------------------------------------------------+
+   | t$65 | ZEBA  | $7824    | the coil: path and FUN_1fc9                    |
+   +------+-------+----------+------------------------------------------------+
+   | t$0C | STAB  | $6681    | the twin-eye pod: springs back to the ship     |
+   |      |       |          | ($28ED, $28F5, $2913)                          |
+   +------+-------+----------+------------------------------------------------+
+   | t$97 | -     | $75F5    | secret faces: bounce or a path from a table,   |
+   |      |       |          | 99 points                                      |
+   +------+-------+----------+------------------------------------------------+
+   | t$67 | NEAR  | $7E86    | the sucker: pulls the ship (FUN_2193 up to 3   |
+   |      |       |          | times a tick) and bites it ($22DC)             |
+   +------+-------+----------+------------------------------------------------+
+
+   A bomb that hits is used up: FUN_1fff's t$05 path blasts with
+   FUN_3080 and frees the bomb (functions/collision.txt 6).
+
+8.  Open questions
+
+   o The path handlers at $26F0, $26F3, $26FD and $2732.
+   o $27A0, $27E2, $2522, $28ED-$2913: read them.
+   o Every row of section 7, against its AI.

@@ -1,0 +1,202 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                                  SOUND
+
+
+Abstract
+
+   Mikey's four audio channels are shared between sound effects and
+   music by priority: FUN_36e4 gives a request the voice playing the
+   lowest priority if the request's is at least as high, and refuses
+   it otherwise. Sound effects are 15 numbered streams started by
+   FUN_1cad. A song is carried by an actor whose AI arms it (FUN_3286);
+   it then plays from the timer 6 interrupt, at a rate of its own,
+   not from the frame or the tick.
+
+Table of Contents
+
+   1. Entry points
+   2. Voices and priority
+   3. Sound effects
+   4. Songs
+   5. To the hardware
+   6. Timing, and what it means for comparison
+   7. Open questions
+
+1.  Entry points
+
+   +-------+----------------------------+------------------------------------+
+   | Guest | Port                       | What                               |
+   +=======+============================+====================================+
+   | $1CAD | FUN_1cad                   | sound effect A                     |
+   +-------+----------------------------+------------------------------------+
+   | $1CC2 | goz_1cc2                   | play the stream at $F6, priority Y |
+   +-------+----------------------------+------------------------------------+
+   | $36B5 | FUN_36b5                   | timer 6 from $3A56/$3A57; voices   |
+   |       |                            | off                                |
+   +-------+----------------------------+------------------------------------+
+   | $36C6 | FUN_36c6                   | every voice off                    |
+   +-------+----------------------------+------------------------------------+
+   | $36E4 | audio_voice (FUN_36e4)     | claim a voice for stream XA at     |
+   |       |                            | priority Y; SEC refused            |
+   +-------+----------------------------+------------------------------------+
+   | $371F | -                          | release the voice at priority Y    |
+   +-------+----------------------------+------------------------------------+
+   | $3743 | -                          | reserve a voice: priority $FF, off |
+   +-------+----------------------------+------------------------------------+
+   | $3763 | FUN_3763                   | the weakest voice; carry: Y >= it  |
+   +-------+----------------------------+------------------------------------+
+   | $377E | goz_audio_tick (FUN_377e)  | voices' soft state to Mikey        |
+   +-------+----------------------------+------------------------------------+
+   | $3286 | goz_music_arm (FUN_3286)   | start the song at record + A,      |
+   |       |                            | timer 6 reload Y                   |
+   +-------+----------------------------+------------------------------------+
+   | $3A71 | FUN_3a71                   | load a song's voice streams        |
+   +-------+----------------------------+------------------------------------+
+   | $3B16 | FUN_3b16                   | stop the song                      |
+   +-------+----------------------------+------------------------------------+
+   | $3B36 | FUN_3b36                   | the music tick: timer 6 IRQ        |
+   +-------+----------------------------+------------------------------------+
+
+   All [verified].
+
+2.  Voices and priority
+
+   A voice is one of Mikey's channels, n = 0-3, with its registers at
+   $FD20 + 8n ($39B5,n holds 8n) and soft state in columns from $39B4
+   to $3A57. $39B9,n is its priority, 0 when free [verified].
+
+   FUN_36e4 [verified]: interrupts off; FUN_3763 finds the voice with
+   the lowest priority; if Y is lower, refuse (SEC, X = 4). Otherwise
+   that voice gets priority Y and the stream, its state is cleared,
+   FUN_382c reads the stream's header, FUN_3947 derives its settings,
+   and $3A52,n := $80 arms it for the next FUN_377e.
+
+   So a sound at least as important as the least important one
+   playing always gets a voice, and a sound effect can take a voice
+   from the music or the music from an effect. $3743 reserves a voice
+   at $FF, which nothing can take [verified].
+
+   load_stage turns every voice off (FUN_36c6) [verified].
+
+3.  Sound effects
+
+   FUN_1cad(id) does nothing while $9A is set (load_stage's pre-roll);
+   otherwise it plays stream $1CE8/$1CD9[id] at priority $1CCA[id]
+   [verified]:
+
+   +----+----------+-------+----------------------------------------------+
+   | id | Priority | Stream| Played by                                    |
+   +====+==========+=======+==============================================+
+   | 00 | $65      | $1CF7 | $2311, a harmless bump; a bomb's blast       |
+   |    |          |       | (FUN_3080)                                   |
+   +----+----------+-------+----------------------------------------------+
+   | 01 | $67      | $1D1F | a small blast (FUN_3058)                     |
+   +----+----------+-------+----------------------------------------------+
+   | 02 | $69      | $1D47 | a big blast (FUN_3031)                       |
+   +----+----------+-------+----------------------------------------------+
+   | 03 | $5B      | $1D6F | a bomb ($2F0A); password entry ($105E)       |
+   +----+----------+-------+----------------------------------------------+
+   | 04 | $21      | $1D83 | a kill, a spawn wave; the menu choice; the   |
+   |    |          |       | bonus life's count-up                        |
+   +----+----------+-------+----------------------------------------------+
+   | 05 | $C9      | $1D97 | the dock's zap field switching on ($81FA);   |
+   |    |          |       | password entry ($113D)                       |
+   +----+----------+-------+----------------------------------------------+
+   | 06 | $F9      | $1E15 | three times at $22DC                         |
+   +----+----------+-------+----------------------------------------------+
+   | 07 | $31      | $1DBF | the laser, every 4 frames ($73A8)            |
+   +----+----------+-------+----------------------------------------------+
+   | 08 | $35      | $1DD3 | the full shield's hum ($722B)                |
+   +----+----------+-------+----------------------------------------------+
+   | 09 | $F7      | $1DF5 | the dock's elevator                          |
+   +----+----------+-------+----------------------------------------------+
+   | 0A | $39      | $1E35 |                                              |
+   +----+----------+-------+----------------------------------------------+
+   | 0B | $FB      | $1E5D | touching a portal; leaving the dock          |
+   +----+----------+-------+----------------------------------------------+
+   | 0C | $37      | $1EB1 |                                              |
+   +----+----------+-------+----------------------------------------------+
+   | 0D | $3D      | $1F1D |                                              |
+   +----+----------+-------+----------------------------------------------+
+   | 0E | $FD      | $1F71 | a hit on the ship, three times ($22BA)       |
+   +----+----------+-------+----------------------------------------------+
+
+   The "Played by" column lists the callers read in functions/*.txt;
+   the empty rows are played by stage code not yet read. A kill's
+   effect has the lowest priority of all ($21), so under music it is
+   often refused [observed]. $1CC2 plays any stream, e.g. one in a
+   type's record, at a priority the caller picks [verified].
+
+4.  Songs
+
+   A song lives in a type's record and is started by that type's AI:
+   on NEAR and ANEX a t$9B whose AI is LDA #$0D / LDY #$45 / JMP $3286
+   [observed]. FUN_3286 [verified]:
+
+    the actor's X := $28
+    $DE set (the player turned music off with Opt2): stop any song,
+      $0D := 0
+    $0D set (a song is playing): nothing
+    else $0D := 1; FUN_3a71(record + A); timer 6 reload $FD18 := Y
+
+   So the song's tempo is the Y its type passes, and a song plays
+   until another is armed after $0D is cleared, or the music is turned
+   off [inferred].
+
+   FUN_3a71 [verified]: $3FC6 := the song's address; 4 words from it
+   are the voices' stream offsets, a zero word an unused voice; each
+   used voice gets its pointer ($3F6D/$3F71), active $3F34,n := 1,
+   counters $3F75/$3F79 := $FFFF.
+
+   FUN_3b36, the timer 6 interrupt [verified, the entry]: it guards
+   against running twice ($39B4), re-enables interrupts, and steps
+   each active voice's counter, reading its pattern bytecode when the
+   count is reached. The bytecode [unsourced]: a byte with bit 7 clear
+   is a note - low nibble a period from the table at ($FA), bits 6-4
+   an envelope from ($FC); bit 7 set is a command with an argument -
+   loop marks, jumps through ($FE), a new period or envelope table,
+   or a list of Mikey writes ending $FF. A voice plays its pattern
+   through FUN_36e4 like an effect, so music priorities are in its
+   streams (e.g. $CC, $CA, $32, $28 on BASE).
+
+   FUN_3b16 stops every active voice: $3F34,n := 0 and the voice at
+   that voice's priority released [verified].
+
+5.  To the hardware
+
+   FUN_377e copies each claimed voice's soft state to its channel
+   [unsourced, from probes; the calls verified]:
+
+    +0 VOLUME     $39DA,n
+    +1 FEEDBACK   $3A3E,n
+    +3 SHIFT low  $39C6,n, when changed
+    +4 BACKUP     $3A3A,n
+    +5 CONTROL    read-modify-write with $3A36,n
+    +7 OTHER      read-modify-write with $3A42,n, when changed
+
+   then, for a voice armed in $3A52, +6 COUNT := BACKUP and CONTROL
+   |= $18 (enable reload and count), and clears the arm. It never
+   writes +2.
+
+6.  Timing, and what it means for comparison
+
+   The interrupt vectors at $0372 send timer 2 (the frame) to $40E8
+   and timer 6 to $3B36; the other six go to an RTS at $0612
+   [verified]. Music therefore runs on its own clock, about 240 times
+   a second for a reload of $40 [unsourced], and how far a song has
+   got after N ticks depends on how long those ticks took.
+
+   That is why a voice claim from game code can succeed or fail by
+   the timing of the music, which the port cannot reproduce cycle for
+   cycle: tools/goz_golden.py records FUN_1cad's carry for each call
+   so the port can be fed it, and the music RAM $39xx-$3Fxx is left
+   out of comparisons (tools/README-agent.txt 3.2, 7.1).
+
+7.  Open questions
+
+   o SFX $0A $0C $0D: their callers.
+   o The pattern bytecode: read FUN_3bf4 and record the commands.
+   o The VBL handler $40E8: its whole job beyond $40CD and the idle
+     timer.

@@ -1,0 +1,159 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                          FRAMES, TICKS AND BOOT
+
+
+Abstract
+
+   Boot ends in main_loop_tick at $0515, the gameplay loop. Every
+   screen outside play - the dock, fades, the intros, the menu - runs
+   its own loop on FUN_0f9d or FUN_0fae instead. Each loop counts a
+   frame with INC $08 and ends in FUN_0576, which hands the frame to
+   Suzy, flips the buffers and waits $46 VBLs. $46 is 5 on easy and 3
+   on hard: 12 or 20 game ticks a second.
+
+Table of Contents
+
+   1. Entry points
+   2. Boot
+   3. The gameplay loop
+   4. The frame handoff
+   5. The other frame loops
+   6. Difficulty
+   7. Open questions
+
+1.  Entry points
+
+   +-------+----------------------------+-----------------------------------+
+   | Guest | Port                       | What                              |
+   +=======+============================+===================================+
+   | $0400 | boot_and_run (FUN_0400)    | power-on: hardware, then $0501    |
+   +-------+----------------------------+-----------------------------------+
+   | $0501 | LAB_0501                   | restart; game over JMPs here      |
+   +-------+----------------------------+-----------------------------------+
+   | $0515 | main_loop_tick (LAB_0515)  | one gameplay tick                 |
+   +-------+----------------------------+-----------------------------------+
+   | $0576 | suzy_wait_blit (FUN_0576)  | draw, flip, wait for the tick end |
+   +-------+----------------------------+-----------------------------------+
+   | $0F9D | FUN_0f9d                   | one frame of a scripted screen    |
+   +-------+----------------------------+-----------------------------------+
+   | $0FAE | FUN_0fae                   | the same, plus $190E              |
+   +-------+----------------------------+-----------------------------------+
+
+2.  Boot
+
+    $0501  LDA $7C / CMP #$0B: a blank saved code ($0B) clears $7C-$7F
+    $0507  CLI, CLD, LDX #$FF / TXS
+    $050C  JSR $0765   new game: lives $82 = 4, stage $2F = 4, weapons
+                       $70-$73 and damage $67 cleared, $63 = 0, $AD = 2,
+                       $AF = 1
+    $050F  JSR $0C4B   title, menu, intros, game-start dock
+                       (functions/dock.txt 2)
+    $0512  JSR $07C3   load_stage $2F
+    $0515  main loop
+
+   [verified] Game over ($0DC2) and the life-loss coda with no lives
+   left ($0572) both end at $0501.
+
+   Boot at $0400 clears only pages $00, $02 and $03; the code and
+   tables from $0400 up come from the cart, and the pool's records at
+   $33D0 and $35CA must be in place before FUN_33d8 runs [unsourced].
+
+3.  The gameplay loop
+
+   main_loop_tick, $0515-$0573, one pass a tick [verified]:
+
+    $0515  INC $08                 frame counter
+    $0517  DEC $5A, wrap to 2      a 3-tick phase
+    $051F  FUN_1766                the stage script (functions/stage.txt 4)
+    $0522  FUN_190e                the tile queue (functions/stage.txt 5)
+    $0525  update_objects FUN_15cc every actor's AI
+    $0528  FUN_12cb
+    $052B  $13 != 0: DEC $13; at $10 FUN_0968(0); at 0 FUN_0954 fade,
+           FUN_0de7 dock, load_stage (functions/dock.txt)
+    $0545  FUN_2203
+    $0548  FUN_0b7f                palette nibble fade step
+    $054B  suzy_wait_blit FUN_0576 (section 4)
+    $054E  poll_input FUN_0619
+    $0551  $10 != 0: DEC $10; at 0 FUN_0954, DEC lives $82;
+           $82 < 0 -> $0DC2 game over; else $2F := $84, LAB_0f53
+           (re-dock), load_stage
+
+4.  The frame handoff
+
+   FUN_0576 [verified]:
+
+    $0576  camera $C8/$C9 -> $4459/$445A and VOFF $FC06/$FC07
+    $0586  SCBNEXT $FC10 := $4450 (the actor pool's head)
+    $0590  VIDBAS $FC08 := $36AC/$36AD (the buffer being drawn)
+    $059F  SPRGO, then wait while SPRSYS $FC92 bit 0 (Suzy busy)
+    $05B4  toggle $36B4 bit 7; $36AC/$36AD := the other buffer
+           ($36B0-$36B3: $E018 and $C034)
+    $05DA  $46 := 3 if $63 else 5
+    $05E4  wait for the VBL flag ($36B4 bit 5), until the VBL count
+           $40CD >= $46; STZ $40CD
+    $05FA  $9C != 0: copy the 32 palette bytes at $0320 to $FDA0
+
+   A tick that takes longer than $46 VBLs to compute runs long; the
+   count is not carried over [inferred, $05F7 STZ $40CD].
+
+5.  The other frame loops
+
+   Every loop counts its frame with INC $08 [verified]:
+
+   +-------+---------------+-----------------------------------------------+
+   | INC   | Loop          | Used by                                       |
+   +=======+===============+===============================================+
+   | $0515 | gameplay      | main_loop_tick                                |
+   +-------+---------------+-----------------------------------------------+
+   | $0FA0 | FUN_0f9d      | the dock, FUN_0954 fades, the intros, the     |
+   |       |               | ending. $0B7F, INC $08, $15CC, $12CB, $0576,  |
+   |       |               | JMP $0619                                     |
+   +-------+---------------+-----------------------------------------------+
+   | $0FB1 | FUN_0fae      | the menu ($0C6D), password entry (FUN_1064).  |
+   |       |               | FUN_0f9d's steps, then JMP $190E              |
+   +-------+---------------+-----------------------------------------------+
+   | $0909 | FUN_0906      | load_stage's pre-roll: the world's steps with |
+   |       |               | no $0576, so nothing is drawn or waited for   |
+   |       |               | (functions/stage.txt 2)                       |
+   +-------+---------------+-----------------------------------------------+
+
+   A screen outside play never reaches $0515, so a tool that counts
+   ticks at $0515 sees a dock, a fade or a cutscene as a stop
+   [observed: STEP ticks= ends stop=no-tick in the dock]. The port
+   runs these loops as host state machines, one pass per host frame
+   (goz_pc/goz.c, the attract and dock-land phases).
+
+6.  Difficulty
+
+   $63 is 0 for easy (A at the menu) and 1 for hard (B); new game
+   ($0765) clears it [verified, $0C92-$0C98]. It changes:
+
+   +-------+-----------------------------------------------------------------+
+   | Where | Effect                                                          |
+   +=======+=================================================================+
+   | $05DA | frames per tick $46: 5 easy, 3 hard [verified]. A frame is      |
+   |       | 16.7 ms - timer 0 reload $9E at 1 us is a 159 us line, timer 2  |
+   |       | reload $68 is 105 lines, 59.9 Hz [observed, $FD00-$FD0B]. So    |
+   |       | 12 ticks a second easy, 20 hard [observed: hard ticks 3 frames  |
+   |       | apart]                                                          |
+   +-------+-----------------------------------------------------------------+
+   | $2289 | contact damage FUN_2289: easy goes on only when FUN_1fa0 < $28  |
+   |       | (40 of 256 calls), hard every call [verified]                   |
+   +-------+-----------------------------------------------------------------+
+   | $126F | score HUD FUN_1265: easy draws two blank glyphs, then $35..$32; |
+   |       | hard draws $35..$32, then "00" - the score x 100 [verified]     |
+   +-------+-----------------------------------------------------------------+
+   | $7216 | shield hum SFX 8 (AI $71B3): every 4 ticks easy, 8 hard, twice  |
+   |       | that when $AE < $64 - the same period in seconds [verified]     |
+   +-------+-----------------------------------------------------------------+
+   | $0D1A | the game-start dock route (functions/dock.txt 2) [verified]     |
+   +-------+-----------------------------------------------------------------+
+
+   The title screen runs with $63 = 1 ($0C5A) [verified].
+
+7.  Open questions
+
+   o $5A, the 3-tick phase: who reads it.
+   o FUN_2203, run each tick after the fade check.

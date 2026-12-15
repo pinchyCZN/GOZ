@@ -1,0 +1,227 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                       THE SHIP: INPUT, MOVE, WEAPONS
+
+
+Abstract
+
+   The ship is the t$01 actor at $3F with four parts that follow it:
+   t$02 the laser nose ($52), t$06 the beam tip ($54), t$04 the shield
+   ($56) and t$03 the rear ($58). Its AI ($7402) moves it from the
+   joystick with an accelerating step, keeps it on screen while the
+   world scrolls, steers the camera, fires the bomb on a B press and
+   picks its image by tilt and damage. A held alone raises the shield;
+   B held alone keeps the laser on. Pause and the option buttons are
+   read by poll_input at the end of every frame loop.
+
+Table of Contents
+
+   1. Entry points
+   2. Buttons
+   3. Movement
+   4. Camera
+   5. Image and parts
+   6. Shield
+   7. Laser
+   8. Bomb
+   9. Pause and the option buttons
+   10. Open questions
+
+1.  Entry points
+
+   +-------+--------------------------+------------------------------------+
+   | Guest | Port                     | What                               |
+   +=======+==========================+====================================+
+   | $7402 | ai_player_7402           | t$01, the ship                     |
+   +-------+--------------------------+------------------------------------+
+   | $2DC1 | FUN_2dc1                 | joystick: tilt, steps, buttons,    |
+   |       |                          | clamps, camera, fire, image        |
+   +-------+--------------------------+------------------------------------+
+   | $2FC5 | apply_joy_step (FUN_2fc5)| one step in direction A            |
+   +-------+--------------------------+------------------------------------+
+   | $2D7E | -                        | place the four parts on the ship   |
+   +-------+--------------------------+------------------------------------+
+   | $21AA | FUN_21aa                 | fire control: SEC when a shot may  |
+   |       |                          | go                                 |
+   +-------+--------------------------+------------------------------------+
+   | $2F48 | FUN_2f48                 | spawn a t$05 bomb at the ship      |
+   +-------+--------------------------+------------------------------------+
+   | $71B3 | ai_shield_71b3           | t$04, the shield and its energy    |
+   +-------+--------------------------+------------------------------------+
+   | $738A | ai_weapon_738a           | t$02, the laser nose               |
+   +-------+--------------------------+------------------------------------+
+   | $7376 | ai_part_7376             | t$03, the rear: always in the hit  |
+   |       |                          | list                               |
+   +-------+--------------------------+------------------------------------+
+   | $6F3D | ai_part_6f3d             | t$06, the beam tip: pen cycle only |
+   +-------+--------------------------+------------------------------------+
+   | $0619 | poll_input (FUN_0619)    | pause and the option buttons       |
+   +-------+--------------------------+------------------------------------+
+
+   All [verified].
+
+2.  Buttons
+
+   $FCB0 is active high: bit 0 A, bit 1 B, bit 2 Opt2, bit 3 Opt1,
+   bits 4-7 the pad - left $10, right $20, up $40, down $80 as the
+   player holds the Lynx [observed, README-agent 6]. $FCB1 bit 0 is
+   Pause.
+
+   FUN_2dc1 each tick [verified]:
+
+    $68 := ($FCB0 ^ $FF) & 3: 3 none, 2 A alone, 1 B alone, 0 both
+    $B4 := bits newly pressed this tick, as 0s: (~cur) | ~(cur ^ prev)
+    $B3 := ~cur, for the next tick
+
+   A and B together do neither the shield nor the laser: each tests
+   for its own button alone [verified, $71CC, $7396].
+
+3.  Movement
+
+   FUN_2dc1 [verified]:
+
+    $B1 $B2 := 0; $CC := $23 >> 2
+    $14 set (the dock is parking the ship): no move, $23 := 0
+    the pad nibble ($FCB0 >> 4), or 2 (right) while $1C, through
+      $2FE4 to a direction 0-7 in $CD; none or two opposed: $23 := 0
+    the tilt: $2FDC[d] > 0 (moving down) $B1 := 1, < 0 (up) $B1 := 2
+    FUN_2fc5(d) $CC + 1 times: X += $2FD4[d], Y += $2FDC[d]
+    $23 += 2 while it stays below $1E
+    the knockback $1E/$1F is added to X and Y and cleared
+
+   +-----------+----+----+----+----+----+----+----+----+
+   | d         | 0  | 1  | 2  | 3  | 4  | 5  | 6  | 7  |
+   +===========+====+====+====+====+====+====+====+====+
+   | dx $2FD4  | 00 | 01 | 01 | 01 | 00 | FF | FF | FF |
+   +-----------+----+----+----+----+----+----+----+----+
+   | dy $2FDC  | FF | FF | 00 | 01 | 01 | 01 | 00 | FF |
+   +-----------+----+----+----+----+----+----+----+----+
+
+   d 0 is up and the numbers run clockwise; $2FE4 by pad nibble is
+   FF 06 02 FF 00 07 01 FF 04 05 03 FF FF FF FF FF [verified].
+
+   So the ship moves 1 to 8 pixels a tick on each axis it is pushed
+   along: 1 on the first tick, one more every second tick, 8 from the
+   15th; releasing the pad stops it at once [verified; observed].
+
+   The walk moves every actor 1 left a tick and the ship's AI adds the
+   1 back, so the ship holds its screen position while the world goes
+   by (both skipped in the dock and while $0A bit 2) [verified, $746C].
+
+   Clamps, after the move [verified]: an X with a nonzero high byte
+   becomes 0; X <= $8C outside the dock; X >= 6. In the dock the AI
+   holds Y in [$8A,$89] and X >= $8B, and X >= $8C ends the dock
+   (functions/dock.txt 3).
+
+4.  Camera
+
+   FUN_2dc1 then sets the camera $C8/$C9 from the ship's Y [verified]:
+
+    Y >= $100: Y clamped to $15D; at Y >= $13D the camera is $FF
+    Y <  $100: Y clamped to $A2; below $C7 the camera is $9D
+    between:   the camera follows so that Y - camera stays in
+               [$2A,$3D]
+    in the dock the camera is $9D
+
+   The camera runs from $9D to $FF: the playfield is $62 lines taller
+   than the screen [inferred].
+
+5.  Image and parts
+
+   The image is $2D6C/$2D75[$B1 + 3 x $67]: tilt by damage [verified].
+
+   +--------+-------+-------+-------+
+   | $67    | level | down  | up    |
+   +========+=======+=======+=======+
+   | 0      | $294D | $2A3A | $29BE |
+   +--------+-------+-------+-------+
+   | 1      | $2C11 | $2CEA | $2C6D |
+   +--------+-------+-------+-------+
+   | 2      | $2AC7 | $2B95 | $2B1F |
+   +--------+-------+-------+-------+
+
+   The AI then puts its box in $0368-$036C (functions/collision.txt
+   2) and $2D7E places the parts [verified]:
+
+    t$03 rear  $58   X - 4
+    t$02 nose  $52   X + $17 ($16 while $0A bit 2)
+    t$04 shield $56  X - 1, Y - 5 (Y - 4 when tilted)
+
+   Every second frame the ship cycles pens $0D-$0F and $02-$03 - the
+   exhaust flame - after seeding +$15/+$16 = $C4/$56 and +$10 = $45
+   once [verified, $7410-$7436].
+
+   While a life is being lost ($10 != 0) the ship does not move: at
+   $10 = $12 it explodes (FUN_3031, $1B := 1), at $0D its image
+   becomes the blank $14D8 [verified].
+
+6.  Shield
+
+   t$04's AI [verified]:
+
+    off when in the dock, a fade, the ship dying, or $67 != 0 - so the
+      first hit takes the shield for good, until a dock repairs it
+    A alone held:
+      just pressed with $AE < $14: $AE := 0, stays off
+      just pressed: $AE -= $14
+      each tick $AE -= 1; below $1E it drops
+      shown, $BE := 1, in the hit list (FUN_2f84)
+    otherwise: $AE += 2 up to $F0, $93 := $10, $BE := 0, hidden
+
+   Raised, it grows from small to full: $93 falls by 2 a tick, and the
+   size bytes come from $21EA[$93] - or from $21EA[$2C - $AE] when the
+   energy is lower, so a weak shield is a small one. While the grow
+   runs the energy is not drained ($7206 gives the tick's 1 back)
+   [verified]. At full size it hums (SFX 8, functions/frame.txt 6).
+
+   A full charge holds the shield about 16 seconds on easy and 10 on
+   hard; recharging from empty takes 10 and 6 [inferred: ($F0 - $14 -
+   $1E) ticks of drain, $F0 / 2 of charge, at 12 or 20 ticks a
+   second].
+
+7.  Laser
+
+   t$02's AI shows the beam while B alone is held, $67 != 2, and not
+   in the dock, a fade or a stage exit: SFX 7 every 4 frames, the
+   pen's low nibble a random 4-7 each tick [verified]. The hit and the
+   beam's length are FUN_1fff's (functions/collision.txt 6). The
+   second hit ($67 = 2) takes the laser [verified].
+
+8.  Bomb
+
+   FUN_21aa: with no shot armed, the cooldown $12 counts down; at 0, a
+   B press ($B4 bit 1) outside a fade and the dock arms one: $12 := 8,
+   $11 := 1 [verified]. So at most one bomb every 8 ticks, and holding
+   B fires once.
+
+   Then, unless A is held, FUN_2f48 spawns t$05 before the ship at
+   X + $0E, Y + 6 (Y + 8 tilted), with reserve class 1, kind 0 in
+   +$24, and SFX 3 plays [verified]. It refuses during a stage exit
+   ($1B), or with 36 hit-list entries (25 for a kind other than 0).
+   Damage does not stop the bomb.
+
+   The bomb's AI ($7053) frees it while $E5 is set; with +$24 = 0 it
+   moves it right and lets it fall - +$22 += $0200 a tick integrated
+   into Y ($2878, $1ABA) - and adds it to the hit list with FUN_2f88
+   [unsourced].
+
+9.  Pause and the option buttons
+
+   poll_input, at the end of every frame loop [verified]:
+
+    Pause pressed (edge, $E1): five frames for an option combination,
+      then the pause sprite ($0720) is linked after the HUD, pen 8
+      ($FDA8/$FDB8) is saved and set black and pen 12 ($FDAC/$FDBC)
+      white, $F5 := 1, $3B16 runs, and the game waits for Pause
+      again; everything is put back
+    Pause + Opt2: flip the screen (DISPCTL bit 1, SPRSYS bit 3)
+    Pause + Opt1: restart ($0926, then JMP $0501)
+    Opt2 alone (edge, $69): after 5 frames, $DE bit 7 toggles - music
+      off or on, read when a song is armed (functions/audio.txt 4)
+
+10.  Open questions
+
+   o The bomb's flight ($7053), and t$07's AI $653F.
+   o $0A bit 2: the parts' offsets and the scroll both change with it.
+   o The weapon pods t$0C-$0F and their pickups.

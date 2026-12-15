@@ -1,0 +1,1047 @@
+GOZ port - structured data outline (design notes for port_plan phases C/D)
+===========================================================================
+Draft design. Where a line rests on evidence it says which:
+  [code]  transcribed code in goz_pc/goz.c
+  [cat]   docs/types.txt (tools/goz_types.py over all 51 stage dumps)
+  [plan]  port_plan.txt "WHERE THE PORT IS"
+  [inf]   inferred from addresses / arithmetic, not yet checked by a run
+If this design is adopted, its decisions move into port_plan.txt phase D
+and the naming rules into CLAUDE.md (notes/ is not read by anyone).
+
+
+0. NAMING (decided)
+-------------------
+  Types (struct / union / enum typedefs)  CamelCase      Actor, StagePack
+  Fixed-size ints                         u8 s8 u16 s16 u32 s32
+  Functions, fields, locals, params       snake_case     shield_energy
+  Globals                                 g_ + snake     g_game, g_actor_pool
+  File statics                            s_ + snake     s_attract_phase
+  Macros, constants, enum values          ALL_CAPS       ACTOR_MAX
+
+  - u8..s32 are typedefs of <stdint.h>, identical to Gearlynx's
+    src/types.h, so goz_report.c (built into both) sees one set. They
+    live in one goz_pc/goz_types.h, replacing the five copies of
+    byte/ushort.
+  - Ghidra's byte/ushort/undefined1 go as each function is touched,
+    not in a bulk pass. A `char` used as a signed byte becomes s8 only
+    when its function is converted - never by blanket replace.
+  - ALL_CAPS stays reserved for macros: every DAT_xxxx is one, so an
+    ALL_CAPS type would read as a guest variable.
+  - "Actor" means any pool slot: player, parts, shots, enemies, FX,
+    pickups, scenery, floors, HUD digits, the song-arm stub. The pool is
+    storage; the actor LIST is the chain through next/prev.
+
+
+1. GUEST MEMORY MAP (what has to become structured)
+---------------------------------------------------
+  $0000-$00FF  zero page: game globals + shared scratch          [plan]
+  $0100-$01FF  6502 stack - no port meaning
+  $0300-$033F  HUD digit banks ($300/$310 target, $320/$330 cur) [code]
+  $0368-$036B  player collision box for FUN_2349                 [code]
+  $0400-$3FFF  resident image: code AND read-only tables
+                 $0981 palettes, $0FC6 password table, $14DC/$14E7
+                 digit glyphs, $1CCA.. SFX tables, $33D0 spawn seeds,
+                 $35CA SCB template                               [code]
+                 $1FA0/$15CC: code bytes used as PRNG tables      [plan]
+  $39B4-$3A57  sound-effect voice workspace (4 voices, columns)  [code]
+  $3F34-$40AB  music sequencer state (4 voices)                  [code]
+  $4151-$415B  cart loader state ($4159 = 8-byte fill header)    [code]
+  $4314-$444F  TYPE TABLE: word per type -> type record.
+               ($4450-$4314)/2 = $9E entries, types $00..$9D.     [inf]
+  $4450-$62C7  ACTOR POOL: 200 slots x $27 bytes                 [code]
+  $62C8-$63C3  HIT LIST: 7 parallel arrays x $24 entries         [code]
+                 $62C8 actor lo, $62EC actor hi, $6310/$6334/$6358/
+                 $637C clipped extents, $63A0 off-screen flag;
+                 count in ZP $61, cap $1F
+  $63C4-~$9xxx STAGE PACK (overlay), loaded by load_stage from cart:
+                 common AI for t$01..$0F (same address on all 51
+                 stages, $63D5..$7402) [cat], then per-stage AI code,
+                 type records, the scroll/spawn script stream, path
+                 and sprite data. Contents differ per stage.
+  $FC00-$FFFF  Suzy/Mikey registers - stay host-side, not state
+
+
+2. ACTORS
+---------
+What the pool is [code]:
+  - 200 slots ($C8) at $4450, stride $27.
+  - Live actors form a DOUBLY LINKED LIST through the pool (+3/+4 next,
+    +$17/+$18 back). update_objects (FUN_15cc) walks the LINKS, not the
+    array: update order is link order, and the same list is the Suzy
+    display list, so link order is also draw order.
+  - Head at $4450 is usually a t$A9 list/camera record. The walk ends at
+    a record whose type is $FF; the last link can point OUTSIDE the
+    pool (e.g. $1573) to reach it.                                [code]
+  - Free slot: +4 == $FF (FUN_362a). Free count ZP $36 (init $C8);
+    allocator scans round-robin from ZP $37, wrapping at $62C8.
+  - Actors change type IN PLACE (a hostile becomes t$0B death FX and
+    reuses +$1F). Nothing is "constructed" on a type change.
+
+So the pool is an array, but `for (i = 0; i < ACTOR_MAX; i++)` is not
+the iteration. Keep the links, as slot indices.
+
+Phase D1 shape - a view over the image, no storage move:
+
+  #define ACTOR_MAX 200
+
+  #pragma pack(push, 1)
+  typedef struct Actor {
+      /* +$00..+$16: a Suzy SCB (reload_depth 1 + palette).
+         video.c's soft Suzy reads these bytes directly. */
+      u8  sprctl0;            /* +$00 */
+      u8  sprctl1;            /* +$01  bit 2 = skip draw (death arm) */
+      u8  type;               /* +$02  type id == behaviour id; SPRCOLL */
+      u16 next;               /* +$03  guest addr (D1) -> ActorRef (D3) */
+      u16 image;              /* +$05  SPRIMAGE: sprite data / anim mode */
+      u16 x;                  /* +$07  +x = screen right */
+      u16 y;                  /* +$09  +y = screen down */
+      u16 hsize;              /* +$0B  $0100 = 1.0 */
+      u16 vsize;              /* +$0D */
+      u8  pal[8];             /* +$0F  pen nibbles */
+      /* +$17..: game fields */
+      u16 prev;               /* +$17 */
+      u8  priv_19[2];         /* +$19 per-type */
+      u8  ext[4];             /* +$1B extents (FUN_1662/FUN_11a3) */
+      union {                 /* +$1F..+$26 per-type */
+          u8 raw[8];
+          struct { u8 countdown; } t0b_death;
+          struct { u8 child_type; } t08_spawner;
+          struct { u8 pad, unk, vel_lo, vel_hi; } t05_bomb;
+          /* one member per type, named as phase B names the types */
+      } u;
+  } Actor;                    /* sizeof == $27, checked by static assert */
+  #pragma pack(pop)
+
+  Actor *const g_actor_pool = (Actor *)&g_ram[0x4450];
+
+Little-endian words in a packed struct are exactly the guest bytes on
+x86, so the view changes nothing in the image: goz_sync stays byte
+exact with no map at all in this phase.
+
+Keep a raw byte view available (`((u8 *)a)[off]`): several guest
+helpers take a FIELD OFFSET as a parameter - FUN_1aba(pos_off, frac_off)
+integrates any word pair, FUN_31fc(off) INCs (actor+Y). They stay
+offset-based until each caller is known, then become field pointers.
+
+Actor references outside the pool record convert with it: ZP $3D
+current, $3F player, $41 working, $56 t$04 shield part, $58 t$03
+exhaust part, $F6 child/alloc, and the hit list (lo/hi arrays). In D1
+they are guest addresses; helpers:
+
+  Actor *actor_at(u16 addr);       /* addr -> view */
+  u16    actor_addr(Actor *a);
+  int    actor_slot(u16 addr);     /* (addr-$4450)/$27, or -1 */
+  Actor *cur_actor(void);          /* actor_at($3D) */
+
+Phase D3 shape - structs own the storage:
+
+  typedef s16 ActorRef;            /* slot index */
+  #define ACTOR_NONE  (-1)
+  #define ACTOR_END   (-2)         /* the $FF terminator outside the pool */
+  Actor g_actor_pool[ACTOR_MAX];
+
+  next/prev/$3D/$3F/... become ActorRef. Slot index == guest slot
+  index, ALWAYS - the allocator must keep picking the slot the guest
+  would, or pointers, hit-list order and draw order all diverge.
+
+
+3. TYPES AND DISPATCH
+---------------------
+Fact [cat]: 127 types over 51 stages, and every type runs ONE code
+family on every stage it appears on, only relocated. The type id is the
+behaviour id. So `switch (a->type)` is correct and a switch on the AI
+address is not: one overlay address holds different types' code on
+different stages ($76A8 $7824 $797E $7C04 $7F96). The sketch below is
+the D1 shape, with handlers taking the Actor.
+
+  void FUN_165f(void)  /* phase C */
+  {
+      Actor *a = cur_actor();
+
+      switch (a->type) {
+      case 0x01: t01_player(a); break;
+      case 0x02: t02_weapon(a); break;
+      ...
+      case 0x10: case 0x11: ... case 0x1d: t10_bg_queue(a); break;
+      case 0x9b: t9b_song_arm(a); break;
+      default:   log_missing_type(a->type); break;
+      }
+  }
+
+Notes for the conversion:
+  - Families shared by several ids ($98/$99/$9A; $1B/$1C; BG
+    $10..$1D) are just grouped cases.
+  - Every type has a case (docs/types.txt: MISSING 0). t$98..$9D are
+    song-arm stubs; t$0A (ai_t0a_6761) and t$6D (FUN_27dc) are never
+    seen spawned - no code spawns them with LDA #type, so their
+    spawner, if any, is data.
+  - Keep update_objects' re-dispatch loop (`while ($BA != 0)`): an AI
+    can free or retype its slot and ask to run again.
+  - Handlers still read stage data through the type record ($4A) -
+    path tables, sprite bases. That is relocated per stage and is why
+    a static switch is enough (no per-stage handler table needed).
+  - A TypeRecord [plan]: sprite, AI entry (+2/+3), script, palette,
+    extents. Once dispatch is by type, +2/+3 is only needed to keep
+    $2D in the image for the compare.
+
+
+4. GLOBALS
+----------
+Zero page mixes four kinds of byte; only the first two become fields.
+
+  a) Game state that lives across ticks - one struct per subsystem,
+     all inside one root:
+
+     typedef struct Game {
+         Session    session;
+         Ship       ship;
+         Camera     camera;
+         Dock       dock;
+         ActorSys   actor_sys;
+         Hud        hud;
+         Rng        rng;
+         SfxVoice   sfx[4];
+         MusicVoice music[4];
+     } Game;
+     Game g_game;              /* g_game.ship.shield_energy */
+
+     Session    stage $2F, saved stage $84, $87, lives $82,
+                score $32-$35 (BCD), score inhibit $6F.7, pending
+                kill points $BB, damage stage $67, death arm $88/$1B,
+                frame delay $10, stage transition count $13, idle
+                timers $2A-$2C
+     Ship       tilt phase $23, tilt row $B1/$B2, step count $CC,
+                dir $CD, knock $1E/$1F, fire armed $11, ROF $12,
+                buttons $68, shield energy $AE, shield on $BE, shield
+                pulse $93
+     Camera     $C8/$C9 camera word, scroll gate $0A, dock flag $62,
+                script stream ptr $30, frame counter $08
+     Dock       $14-$1C (park/land/elevator/pilot), $83, $89-$8B
+                bounds, $DF bonus-life flash
+     ActorSys   $36 free, $37 scan, $3D cur, $3F player, $56, $58,
+                $61 hit count, $65 cull skip, $BA redispatch, $2D AI
+                vector, $4A/$4C type rec/slot
+     Hud        $0300-$033F banks, $9B anim busy
+     Rng        $09, $5F/$60
+     SfxVoice   one column of $39B4-$3A57
+     MusicVoice one column of $3F34-$40AB
+
+     One root gives pack()/unpack() one thing to walk, and two-player
+     (phase G) becomes `Ship ship[2]` instead of a port-wide rename.
+
+  b) Hardware shadows ($FCB0 joypad etc.) - host input, not state.
+
+  c) Shared scratch ($F6/$F7, $46/$47, $C0-$C3, $E8-$EB, $F1-$F4,
+     $41) - stays in the image until phase D4. Each byte becomes a C
+     local only after replay shows nothing reads it later; the port
+     has broken on exactly this before.
+
+  d) Unknown - stays in the residual image (section 5) until named.
+
+Cheapest first step: alias the DAT_ macros in goz_ram.h by name
+(`#define g_lives DAT_0082`), keeping the address in the comment
+(rule 3). Storage unchanged, call sites read as game code. These
+aliases are lower-case macros by necessity - they stand for a
+variable and are deleted when g_game owns the storage.
+
+
+5. THE MAP (dump <-> structs), for piecemeal migration
+------------------------------------------------------
+One table drives load, pack, the GOZ report and goz_sync, so a struct
+and its addresses cannot drift apart. An X-macro gives both the struct
+and the table from one list:
+
+  #define SHIP_FIELDS(X) \
+      X(tilt_phase,     u8, 0x0023) \
+      X(shield_energy,  u8, 0x00ae) \
+      X(knock_x,        s8, 0x001e) \
+      ...
+  -> typedef struct Ship { u8 tilt_phase; u8 shield_energy; ... } Ship;
+  -> const MapEntry g_ship_map[] = { {"tilt_phase", 0x23, 1, off}, ...};
+
+  typedef struct MapEntry {
+      const char *name;
+      u16         guest_addr;
+      u8          width;       /* 1 or 2 bytes, little-endian */
+      u16         host_off;    /* offsetof within the struct */
+  } MapEntry;
+
+  game_unpack(image) : image -> g_game, g_actor_pool  (dump/state load)
+  game_pack(image)   : g_game, g_actor_pool -> image  (goz_sync, report)
+
+The residual image: g_ram stays allocated and holds every byte NOT yet
+mapped. game_pack() writes the mapped fields over it. Migration is then
+one subsystem at a time: move its bytes from residual to struct, and
+the byte compare against Gearlynx keeps working unchanged.
+
+Pool pack/unpack converts ActorRef <-> address ($4450 + slot*$27); the
+end-of-list sentinel and any pointer outside the pool round-trip as an
+address, not a slot.
+
+Offline test that needs neither program running: for every dump in
+captures/_stages and the canonical dump_*.bin,
+  game_unpack(dump) -> game_pack() == dump  (byte for byte)
+Run it after every migration step, before the replay regression.
+
+
+6. LEVEL DATA
+-------------
+Level data is not in the actor pool, and there is no tile map. A stage
+is the STAGE PACK [code]:
+  - load_stage reads ~6 cart chunks (8-byte header at $4159, payload
+    via $41D3/$41FE) into the overlay: AI code, type records, the
+    scroll/spawn script stream, path/sprite data.
+  - The script stream (ptr ZP $30, e.g. NEXA $74B3..) is bytecode run
+    by cart_script_vm ($1784) as the camera moves; it SPAWNS actors.
+  - Everything visible - floors (t$29/$64/$6A), BG strips (t$10..$1D),
+    buildings, barriers - is an actor in the pool once spawned.
+
+Structured form (phase F, after D):
+
+  typedef struct TypeRecord {
+      u16 sprite_id;
+      u16 script_off;
+      u8  palette[8];
+      u8  ext[4];
+  } TypeRecord;              /* handler comes from the type switch */
+
+  typedef struct StagePack {
+      TypeRecord types[0x9e];
+      const u8  *script;
+      u32        script_len;
+      /* path tables, sprite data refs, song id */
+  } StagePack;
+
+The script stays bytecode (it is the level format) but is addressed by
+offset into the pack, not by guest address. Decoding its opcodes is the
+work that makes levels editable.
+
+
+7. TRAPS THAT KEEP g_ram ALIVE
+------------------------------
+  - $1FAF PRNG reads $0000-$7FFF through ($5F) as entropy: code, the
+    pool and music state [plan]. Until phase G replaces it, the image
+    must be fully packed before that PRNG runs, or it gives different
+    numbers. game_pack() per tick (or per call) is the price.
+  - $1FA0 PRNG indexes code bytes at $1FA0/$15CC [plan]: copy those
+    256-byte ranges into constant tables.
+  - Draw order and update order are link order; never re-sort the
+    list, never compact it.
+  - Slot choice must stay guest-identical (allocator scan from $37).
+  - The hit list holds actor ADDRESSES and is matched by address
+    (update_objects clears a bomb's entry by comparing lo/hi).
+  - Generic-offset helpers (section 2) need the raw view.
+  - Sound-coupled reads (README-agent 7.1) already cannot lock-step;
+    the structs do not change that.
+
+
+8. FIRST STEPS, IN ORDER
+------------------------
+Each step is behaviour neutral and gated by the full goz_sync replay
+regression; none moves storage until step 6.
+
+  1. goz_types.h: u8..s32 over <stdint.h>; drop the duplicate
+     byte/ushort typedefs to one place.
+  2. Phase C: dispatch by type - one switch(type), t$0A and t$6D
+     written. Removes the address-collision class outright.
+  3. [done] D1, pool view: Actor with word fields + static size
+     assert, g_actor_pool, actor_at/cur_actor (actor_addr/actor_slot
+     wait for a caller). Every g_ram[(ushort)(DAT_003d + k)] site is
+     a field access. The 128 functions that take
+     `byte *obj = GUEST_PTR(DAT_003d)` are left: 420 of their 577
+     accesses are +$1F..+$26, so they convert in step 4 with the
+     per-type members.
+  4. [done] D1, per-type union members: 84 tNN_name members plus
+     shared-helper members (bounce, pickup, scale_latch); all 129
+     current-actor functions use Actor. Still raw (u8 *)a by design:
+     the offset-parameter helpers (FUN_1aba, goz_284c, FUN_1bfe,
+     goz_2913 callers), FUN_1fff, FUN_3420/FUN_347d. Pointers to OTHER
+     actors (_DAT_00f6, child, $3F) are still byte pointers - next.
+     Checked by an old-vs-new harness: 356 dumps x 3000 ticks, random
+     input, byte-identical RAM (%TEMP%\claude\step4).
+  5. [done] D1, globals: g_ names at the end of goz_ram.h, grouped
+     Session / Ship / Camera / Dock / Actor system / HUD / PRNG; every
+     code use in goz.c goes through them (884 sites). Word pairs the
+     code used byte by byte are one u16 name: g_player_addr $3F,
+     g_type_slot $4C, g_camera_y $C8; their byte DAT_ macros are gone.
+     293 + 25 mirror writes (g_ram[0xNN] = the value DAT_00NN was just
+     given, left from when DAT_ were separate C globals) deleted.
+     Arrays: g_score $32-$35, g_idle_timer $2A-$2C. Not named: scratch
+     ($F6/$F7, $46/$47, $E8.., $41) and the unknowns. _DAT_003f /
+     _DAT_00f6 / _DAT_004c are still HOST pointer copies, not g_ram -
+     they go with the other-actor-pointer slice. Same harness: 356
+     dumps x 3000 ticks byte-identical (%TEMP%\claude\step5; cmp.py
+     there reads step5, and 3 dumps of the list do not load in either).
+  6. [done] D2: goz_pc/goz_map.h (X-macro lists per subsystem ->
+     structs, Game g_game, MapEntry g_game_map[]), goz_map.c
+     (game_unpack/game_pack, checks), `goz_pc.exe --map / --maptest`,
+     tools/goz_maptest.py. 67 entries, 8730 bytes; zero page 74 of
+     256 (`--unmapped` lists the other named DAT_ bytes). Regions with
+     no names yet: pool (raw $27 slots, links still addresses), hit
+     list arrays, HUD digit banks, SFX/music voice workspace. Checks
+     shown to fire: overlap, alias address/width/sign, pack width,
+     missing goz_ram.h name. Not done from D2's list: the GOZ report
+     and goz_sync do not read the table yet (goz_sync could name the
+     field of a first differing byte).
+  7. D3: move storage, g_game first, then g_actor_pool, then the
+     stage pack. game_pack() feeds goz_sync each tick.
+     a. [done] g_game owns the 74 zero-page bytes of goz_map.h. The
+        g_ aliases are gone (code says g_game.ship.knock_x) and so are
+        those bytes' DAT_ macros; the alias comments moved onto the
+        map lines. Regions not moved (pool, hit list, digit banks,
+        voices) are IMAGE_REGIONS, MapEntry.owned = 0. g_ram keeps a
+        copy: game_pack in goz_sync_to_ram (every tick, every dump
+        write, every agent read); game_unpack where the image is
+        written from outside (goz_load_dump, agent WRITE);
+        game_unpack_range after guest code clears zero page by index
+        (both page-0 clears, the $06..$2C clear in load_stage,
+        which replaced 44 lines of hand-kept field clears that missed
+        $09 and $2A-$2C). Score loops use the array. FUN_1faf reads
+        through game_peek. video.c reads g_game.camera.y.
+        goz_maptest.py: --exe, and a check that no DAT_ macro or
+        literal g_ram[0xNN] in goz_pc/ reaches an owned byte (it
+        found goz_audio_dbg.h, uncompiled; fixed anyway).
+        Harness %TEMP%\claude\step7 (h7.c, b7.bat, run.ps1, cmp.py,
+        cold.ps1): vs step 6, 356 dumps x 3000 ticks and 40 cold
+        boots x 20000 ticks byte-identical, also with every owned
+        g_ram byte XORed after each tick (POISON build) - a stale raw
+        read or a lost raw write would show. Mutations caught: raw
+        score read (356 differ), no $06..$2C unpack (13 differ).
+        The step-7 Debug exe was linked to scratch: goz_pc\Debug's
+        exe was held open.
+     b. g_actor_pool: the pool and the hit list.
+        b1. [done] g_actor_pool owns the 200 slots. Actor and the pool
+        constants moved to goz_pc/goz_actor.h. guest_ptr(addr) sends a
+        pool address to g_actor_pool, anything else to g_ram;
+        GUEST_PTR, GUEST_ADDR (guest_addr) and actor_at go through it,
+        so _DAT_00f6/_DAT_003f/_DAT_004c host pointers land in the pool.
+        RAM(addr) = *guest_ptr(addr): 176 computed g_ram[expr] sites
+        whose address can reach the pool converted (variable base, or a
+        constant base within $100 below the pool); zero-page (byte)
+        indexes and fixed tables far from it left raw. Literal pool
+        bytes: g_ram[0x4453..] head link -> g_actor_pool[0].next,
+        suzy_wait_blit's $4459 -> g_actor_pool[0].y. Orphan C globals
+        DAT_4453/4454/1509/150a deleted. MapEntry.host (a pointer)
+        replaces host_off/owned; OWNED_STORAGE(O) lists storage outside
+        g_game (the pool); game_peek is a lazy 64K pointer table, so
+        the $1FAF PRNG reads pool bytes from the pool. Cold boot unpacks
+        after its full memset. video.c walks the list with actor_at and
+        reads SCB bytes through guest_ptr. Links are still guest
+        addresses.
+        Fixed in both old and new for the harness: 13 writes of the
+        form g_ram[(ushort)(_DAT_003f + k)] (host pointer truncated to
+        16 bits, a garbage address) -> _DAT_003f[k] - dock exit/land
+        cutscene and death coda. That is a behaviour change vs the
+        committed exe in those paths; it now matches the guest STA
+        ($3F),Y.
+        Harness %TEMP%\claude\step7b: vs 7a (+ the 13 fixes), 356 dumps
+        x 3000 ticks and 40 cold boots x 20000 ticks byte-identical,
+        also POISON (pool copy XORed each tick). Mutation: one script
+        VM write left raw -> 350 of 356 differ. loc.c/loc.exe is a
+        locator: page-protects g_ram's pool copy during the tick and
+        logs each faulting instruction (DbgHelp file:line); after the
+        conversion it reports none over 366 runs.
+        b2. [done] g_hit_list (HitList, goz_actor.h) owns $62C8..$63C3:
+        seven HIT_MAX arrays actor_lo/actor_hi/top/right/bottom/left/
+        offscreen, OWNED_STORAGE entry, IMAGE_REGIONS lines removed.
+        Locator over $62C8..$63C4 on the unconverted code found only the
+        20 literal sites (update_objects, goz_hitlist_register,
+        goz_1fff_kill_addon, FUN_1fff), all converted. Harness
+        %TEMP%\claude\step7b2: vs 7b1, 356 dumps x 3000 + 40 cold x 20000
+        byte-identical, also POISON. Maptest 8126 owned bytes.
+        b3. [open, needs a decision] Links and pool pointers as ActorRef.
+        Facts against the section-2 shape (s16 slot, NONE, END):
+        - the list is not pool-only: head $4450 -> $14F2 score-digit
+          SCBs (FUN_12cb sets $3D=$14F2 and runs $366B over them), and
+          the walk ends at a type-$FF record outside the pool. A ref must
+          hold a non-pool SCB address, so it is a tagged value, not a
+          slot index.
+        - next is SCBNEXT: video.c's soft Suzy follows it.
+        - ~100 byte-wise link accesses (+3/+4/+$17/+$18; free = +4==$FF),
+          ~125 lo/hi splits/joins of actor addresses ($F6/$F7, $21/$22,
+          hit list lo/hi), ~300 cur/player/part address uses, 235
+          _DAT_00f6 host-pointer uses, 49 pool-range tests.
+        Route chosen: unit by unit, each unit an accessor pass (no
+        behaviour change, harness byte-identical) then a flip pass
+        (storage type, helpers, pack/unpack). Units: next/prev, $3D,
+        $3F/$56/$58, hit-list actor lo/hi, _DAT_00f6.
+        Step 0 [done]: ActorRef (goz_actor.h) is a u16 - guest_ptr maps
+        pool addresses by byte offset, so Actor must keep the guest
+        layout and a wider tagged ref is out. 0 = ACTOR_NONE (guest
+        null), slot k start = k+1, addresses 1..200 swap with the slot
+        starts, all else unchanged: an involution, so actor_ref_addr ==
+        actor_ref and every u16 round-trips (a free slot's $FFxx keeps
+        hi $FF, so the +4 free test survives the flip). goz_pc
+        --maptest checks all 65536 values, null, and the 200 slots, and
+        prints a census. Census over 57 dumps: 3284 links/pointers, 2999
+        to slot starts; the rest: head prev $0000, t$06 next $14F2 (the
+        glyph chain), $3D=$1573 (end record), and slot 109 - the same
+        non-actor bytes in every dump, +4 != $FF but not on the list
+        (next $46C3/$4600 = some slot's +3, prev $0E9A); not a link.
+        Not wired into pack/unpack yet: no storage uses it until a flip.
+        (Slot 109 = $54EB: FUN_33d8 writes its +4=$46 and counts it used.)
+        Unit 1 accessor pass [done]: actor_next/set_next/prev/set_prev
+        (guest addresses in and out, any record incl. $14F2 glyphs),
+        actor_is_free (+4==$FF), actor_poke (one guest byte that may be
+        half a slot link - pool reset +4, the $35CA defaults copy, the
+        template decode byte/word stores at template-chosen offsets, the
+        $362A free mark). Converted: FUN_129d/12a7 glyph walk,
+        update_objects free test, goz_2391, FUN_2385, FUN_23a1, FUN_239d,
+        the t$2D child test, FUN_33d8, FUN_3420, FUN_347d, FUN_34b1,
+        FUN_35f7, FUN_362a, goz_pool_live_with_back, FUN_366b, FUN_368a,
+        goz_find_player, load_stage head link, video.c's list walk.
+        goz_report.c reads the packed image and stays as is.
+        Harness vs step 0: 356 x 3000 + 40 cold x 20000 byte-identical,
+        also POISON. loc2.c: page-protects g_actor_pool itself and logs
+        instructions touching +3/+4/+$17/+$18 of any slot.
+        Unit 1 flip [done]: Actor.next/prev are ActorRef. The helpers
+        test actor_is_slot(addr) (a slot's first byte): a slot stores
+        actor_ref(v) and returns actor_ref_addr(stored); the $14F2 glyphs
+        and the end record keep guest bytes. goz_map.c pool_swap_links
+        swaps each slot's +3/+$17 words in game_unpack (owned storage,
+        only words wholly inside the unpack range) and game_pack (the
+        image); game_peek answers pool link bytes via actor_next/prev.
+        video.c needed nothing. Harness vs the accessor pass: 356 x 3000
+        + 40 cold x 20000 byte-identical, POISON too; maptest 57 dumps.
+        Harness note: in PowerShell, `cmd` can resolve to msys's cmd -
+        call $env:SystemRoot\System32\cmd.exe for b7.bat.
+        Unit 2 accessor pass [done]: cur_addr() / set_cur_addr(u16)
+        (goz.c, before cur_actor) are the only touches of
+        g_game.actor_sys.cur_addr: 39 writes, 59 reads converted, none
+        compound, no g_ram[$3D] by index. goz_audio_dbg.h (untracked,
+        included nowhere) still names the field. Harness vs the unit 1
+        flip: 356 x 3000 + 40 cold x 20000 byte-identical, POISON too.
+        Unit 2 flip [done]: the field is actor_sys.cur, an ActorRef
+        (goz_map.h now includes goz_actor.h); cur_addr/set_cur_addr
+        convert. goz_map.c s_game_refs lists the g_game words holding an
+        ActorRef by guest address - $3F/$56/$58 and $F6 join it in their
+        flips. game_unpack_range converts each one whose two bytes are in
+        range (the zp-clear unpacks in boot_and_run / goz_cold_boot
+        included), game_pack writes it back as an address, game_peek
+        answers its bytes ($1FAF RNG read). gearctl --port get
+        actor_sys.cur shows the ref, guest reads show the address.
+        Harness vs the unit 1 flip (HEAD; accessor pass + flip together):
+        356 x 3000 + 40 cold x 20000 byte-identical, POISON too; maptest
+        57 dumps.
+        Unit 3 accessor pass [done]: player_addr / shield_part_addr /
+        exhaust_part_addr () and set_* (goz.c, before cur_actor) are the
+        only touches of those actor_sys fields: 13 writes ($3F 11, $56 1,
+        $58 1), 52 reads, none compound, no g_ram index. _DAT_003f is a
+        host-pointer cache of the player (set in load_stage, FUN_0c4b,
+        FUN_0de7, FUN_0f53, FUN_2326, the dock host helpers and
+        goz_sync_from_ram) - it holds no guest bytes, so it
+        is not part of the flip; it goes with the _DAT_00f6 unit.
+        Harness vs the unit 2 flip: 356 x 3000 + 40 cold x 20000
+        byte-identical, POISON too.
+        Unit 3 flip [done]: actor_sys.player / shield_part / exhaust_part
+        are ActorRef (renamed from *_addr); the helpers convert; $3F,
+        $56, $58 joined s_game_refs. Maptest 57 dumps pass. Harness vs
+        the unit 3 accessor pass: 356 x 3000 + 40 cold x 20000
+        byte-identical, POISON too.
+        Unit 4 accessor pass [done]: hit_actor(x) / hit_set_actor(x, a)
+        are the only touches of g_hit_list.actor_lo/hi; hit_live(x) (hi
+        != 0) and hit_drop(x) (hi = 0, lo kept - the guest's retire) sit
+        on top. Sites: update_objects t$05 retire, goz_hitlist_register,
+        goz_1fff_kill_addon, FUN_1fff walk (live test, $F6 load, t$05
+        retire). No g_ram index of $62C8..$630F. Harness vs the unit 3
+        flip: 356 x 3000 + 40 cold x 20000 byte-identical, POISON too.
+        Unit 4 flip [done], option (b): HitList.actor is ActorRef[HIT_MAX]
+        in place of actor_lo/actor_hi - the same 72 bytes, so the box
+        arrays keep their guest offsets and the OWNED_STORAGE entry stays
+        one block (HIT_BASE $62C8; size check 7 * HIT_MAX). goz_map.c
+        hit_unpack joins lo $62C8,X / hi $62EC,X into actor[x] (only when
+        both bytes are in the unpack range) after the byte copy;
+        hit_pack splits it back; game_peek answers $62C8..$630F. Maptest
+        57 dumps pass. Harness vs the unit 4 accessor pass: 356 x 3000 +
+        40 cold x 20000 byte-identical, POISON too.
+        Unit 5 accessor pass: f6_addr / set_f6_addr (+ f6_lo, f6_hi,
+        set_f6_lo, set_f6_hi for byte use) are the only touches of
+        g_ram $F6/$F7; DAT_00f6/DAT_00f7 macros deleted from goz_ram.h.
+        The host-pointer caches _DAT_00f6 and _DAT_003f are gone:
+        f6_ptr() = guest_ptr(f6_addr()), player_ptr() =
+        guest_ptr(player_addr()). Basis: a checker build (chk/goz.c via
+        mkchk.py, chkall.ps1) compared each cache with guest_ptr of its
+        bytes at every evaluation over 356 dumps x 3000 + 10 cold x
+        20000: every mismatch was on a line assigning the cache (stale
+        value just before overwrite); no read ever disagreed.
+        Guest-faithful where the port set only the cache: FUN_33d8 tail
+        now stores $F6/$F7 = $37/$38 (guest $35B9; goz_disasm on
+        bare.bin), FUN_34b1 failures STZ $F7 only (guest $35C5),
+        FUN_0c4b / FUN_0de7 dock paths store $F6 = $3F, FUN_0c4b stores
+        $3F = $F6 after FUN_23b6(1) like its three twins.
+        Ghidra MCP had the fulcrum project open, not GOZ - used
+        tools/goz_disasm.py on a dump instead.
+        Harness vs the unit 4 flip: 356 x 3000 + 40 cold x 20000
+        byte-identical, POISON too (the guest-faithful stores are not
+        visible at the harness's 20-tick hash points).
+        Unit 5 flip: $F6/$F7 are owned - actor_sys.work, an ActorRef
+        (goz_map.h ACTOR_SYS_FIELDS, s_game_refs entry); f6_addr /
+        set_f6_addr convert, the byte forms go through them. Maptest:
+        65 entries, 8128 owned, zero page 76; 57 dumps pass. Its source
+        scan caught goz_audio_dbg.h (untracked probe) reading
+        g_ram[0xf6/0xf7]; pointed it at f6_lo/f6_hi and cur_addr()
+        (CRLF kept; backup in step7b2). Harness vs the unit 5 accessor
+        pass: 356 x 3000 + 40 cold x 20000 byte-identical, POISON too.
+        b3 (ActorRef) is complete: links, $3D, $3F/$56/$58, hit list,
+        $F6 all stored as ActorRef; no host-pointer caches remain.
+        After a flip, gearctl --port get / portsym on g_actor_pool show
+        refs (host storage); guest reads (packed image) show addresses.
+     c. The stage pack (section 6).
+        Facts: the region is $63C4..$C033 (23,664 bytes): common AI
+        $63D5..$7402, per-stage heap from $74AF ($50/$51, the same in all
+        356 dumps), fill pointer $4E ends $7AE8..$9B75 in the dumps; the
+        loader stops at $C034 because the frame buffers are $C034/$E018
+        (VIDBAS ping-pong). Song stubs/banks are inside the heap. The
+        cold-boot resident copy is $0400..$444F, below it.
+        c1 [done] accessor pass. locsp.exe (loc.c, LOC_LO $63C4, LOC_HI
+        $C034; locsp.ps1, out LS/) over 356 dumps x 300 + 10 cold x 3000,
+        0 hung: 57 goz.c lines touch the range, all through RAM / GUEST_PTR
+        / f6_ptr already except goz_verify_load_stage_fill (raw g_ram ->
+        RAM). Outside the tick (locator blind): video.c SuzyBits and the
+        line-offset read -> guest_ptr per byte; goz_music_vm.h's 7 song
+        reads through $FA/$FC/$FE -> RAM ($F8 is GUEST_PTR already; file
+        is CRLF and space-indented, kept). agent_cmd / audio / goz_pc
+        touch registers or the packed copy only. Harness vs the unit 5
+        flip: 356 x 3000 + 40 cold x 20000 byte-identical, POISON too.
+        c2 [done] flip: StagePack { u8 image[STAGE_END - STAGE_BASE]; }
+        g_stage (goz_map.h / goz_map.c), OWNED_STORAGE "stage.pack";
+        guest_ptr and guest_addr route $63C4..$C033 to it. Maptest: 66
+        entries, 31792 owned; 57 dumps pass; source scan clean. Harness
+        vs c1: 356 x 3000 + 40 cold x 20000 byte-identical, POISON too.
+        video.c is not in the harness: port launched on nexa.bin (30
+        ticks) and trax.bin (60 ticks), SCREEN vram -> goz_vram.py png;
+        both draw correctly (trax: buildings, dome, shots, score).
+        Typed TypeRecord / script offsets stay phase F.
+
+goz_test (testing rec #1) [done]:
+  goz_pc/goz_test/goz_test.vcxproj in goz_pc.sln (Win32 only; OutDir
+  goz_pc/<cfg>, IntDir goz_pc/<cfg>/goz_test). Links goz.c goz_map.c
+  goz_tick.c audio.c (SDL2.lib for the mutex symbols only; no device).
+  goz_tick.c (new, also in goz_pc.vcxproj): goz_tick / goz_tick_sync_ram
+  / goz_tick_load / goz_music_host_step moved out of goz_pc.c so the
+  agent and the test run one tick; agent_cmd.c calls them.
+  Cases: _stages dumps, _starts library (base + w-all), capture replays
+  (start.bin + input.txt, cheats from start bytes), goz_sync run dumps
+  (full only), cold seeds. Hash of 64K every tick; ref in
+  captures/_test/ref (blessed from full; suites compare prefixes).
+  Times (Release, 12 cores): smoke 171 cases 2s, standard 281 12s,
+  full 335 23s. Debug ~10x slower. Debug == Release on all 335.
+  Found: audio.c clocked Mikey only with an SDL device open, so the
+  LFSRs ($FD2x) - which ROXX/ANEX/XTNT randomness reads - depended on
+  the host having audio. Fixed: clock always; no device = one
+  mikey_clock_ch per channel (cycle-linear, verified identical over
+  335 cases), counter decrement skipped to the next underflow.
+  Agent equivalence: replay base-sweep-n 540 ticks via port pipe ==
+  goz_test --dump-at 540, all 64K. roxx 1337 ticks: equal but
+  $42C7/$42C8 (FUN_428d from DAT_36aa, a C global the dump never
+  loads; agent's comes from its RESET before LOADRAM). 78 such DAT_
+  globals (goz_sync c_only + used): $0368.., $36A8..$36B4, $4151..,
+  $428B/C, $42C7/8, $4312/3, FCxx/FDxx hw copies. goz_sync's CVars
+  writes them; goz_load_dump does not. Needed before golden traces.
+  Mutation: STAB urchin >= $64 -> $63 not caught (value never hit);
+  -> $10 caught in all 5 STAB cases at tick 106/107.
+
+Open questions:
+  - port_plan orders D after A completes. Steps 3-5 do not move
+    storage, so they could start now - is that acceptable?
+  - Exact semantics of ext[4] (+$1B..+$1E) per edge, and of +$19/+$1A.
+  - Where Suzy's frame buffers sit in guest RAM, and whether any guest
+    code reads them back (would add another region to the map).
+
+C-held guest bytes -> g_ram aliases [done]
+  The 56 DAT_xxxx C globals below $FC00 (goz_sync c_only) are now
+  #define DAT_xxxx (g_ram[0x....]) (char ones via *(char *)&), so dumps
+  load them and dumps show them. Self-mirror lines removed. Fixed with
+  it: $0372 IRQ vector table was a 1-byte global indexed [0..15] (wrote
+  15 bytes into BSS neighbours); $36AC-$36B4 init went to C while
+  suzy_wait_blit flipped g_ram; $036C split copies.
+  Verified: new goz_test vs old port + goz_sync CVars load, 6 captures:
+  identical below $FC00 except $036C (new = the copy code reads). All
+  295 dump/start/replay cases identical to old exe on every non-aliased
+  byte at their last tick; 40 cold boots differ in $0373-$0381 and,
+  via $1FAF walking those bytes (e.g. cold:30 tick 5342), the arms' RNG.
+  Refs re-blessed; full + poison 335 pass. Hardware DAT_ ($FC00+) left
+  as C. Next: name them into owned subsystems (cart loader $4151-$4313,
+  Suzy shadows $36A8-$36B4, IRQ vectors $0372-$0381, hitbox $0368-$036C).
+
+Named state for the former C globals [done]
+  goz_map.h: ship.hit_box[4]/$0368, ship.hit_box_off/$036C,
+  camera.crawl_phase/$0382, actor_sys.link/$3688, new subsystems
+  video ($36A8 sprsys, $36A9 dispctl, $36AC draw_base, $36AE shown_base,
+  $36B0 buf_lo[2], $36B2 buf_hi[2], $36B4 flip), cart ($36AA iodat,
+  $36AB iodir, $4154 seek, $4156 page, $4157 count, $428B page_left,
+  $42C7 pin_hi, $42C8 pin_lo, $4312 index), irq ($0372 vector[8],
+  $4151 chain). Image regions: cart.header $4159 (cart-filled),
+  hud.pause_y $0729 / hud.pause_link $1576 (SCB fields: soft Suzy walks
+  SCBs through g_ram - owning them failed POISON). $0371/$40CD stay g_ram
+  aliases (written, never read). Cart loads: FUN_41fe stores through
+  game_store; goz_load_cart_resident unpacks $0400-$444F. Pure refactor:
+  full 335 pass vs unchanged ref, poison 335 pass.
+
+goz_test golden [done]
+  golden:NAME:N case + `golden` suite (captures with golden.bin). inflate.c
+  (puff-style). Feeds g_feed_1faf / g_feed_1cad in goz.c; FUN_1cad now
+  keeps s_1cad_carry ($FF muted) which dish_shotgun_63 reads. Mask = copy
+  of goz_sync NOISE (k_noise) + every fb base seen. roxx/tera/xtnt/zort:
+  all ticks pass (12066 ticks, 1.2 s). Mutant ai_shot_7053 FUN_1b02(3->4)
+  caught on all four at the first bomb (actor+$07). Feed off -> $1CAD
+  count diff reported.
+  Open: k_noise and goz_sync.NOISE are two copies - give them one home.
+  $0368-$0371 still masked; now real state, try unmasking.
+
+D3 zero page, script VM section [done]
+  goz_map.h SCRIPT_FIELDS (g_game.script): in_list $0B, ended $0E,
+  active[4] $24, queue_at $28, poke_target $44, lane $64, cull_left
+  $8D, wait[5] $8E, read[4] $94, queue_side $A3, copy_left $A4. Lane 4
+  is the stage script ($30 camera.script_ptr), lanes 0..3 read page
+  $0200. $98 (lane 4's unused read slot) stays: load_stage uses it as
+  scratch. Two dock-path g_ram[0x0e] = 0 -> script.ended (maptest's
+  source scan; goz_test never reaches host dock code). Full 335 vs
+  unchanged ref, poison 335, golden 40, maptest pass.
+  Next slices: shared state ($9A $AD $85 $63 $1D $7C $AF $E5, part
+  refs $52/$54 as ActorRef), then D4 scratch.
+
+D3 zero page, shared state slice [done]
+  session: pickups_off $1D, mode_b $63, scripted $9A, stage_flags $AD,
+  warn_pending $AF, warn_arm $B0, bombs_off $E5. dock.gate_passed $85.
+  actor_sys.nose_part $52 / tip_part $54 are ActorRefs (s_game_refs,
+  nose_part_addr / tip_part_addr like shield_part). The `$AD | g_ram[0xad]`
+  double reads collapse to the field. goz_audio_dbg.h reads
+  session.scripted. Left out: $7C (array $7C..$7F, menu/password code
+  indexes it - study first).
+  Checks: full 335, poison 335, golden 40, maptest pass. Death path:
+  HEAD vs working tree built with damage ON for cold seeds (scratch
+  dm_head / dm_new), 40 x 20000 byte-identical; seed 3 shows lives
+  4->3->0, death coda, game over, new game. Dock exit gate / portals
+  still not reached by any automated case.
+  Next: $7C..$7F with the menu/password study; then D4 scratch ($00/$01,
+  $41, $46/$47, $E8-$EC) one by one.
+
+D3 zero page, password section [done]
+  goz_map.h PASSWORD_FIELDS (g_game.password): opened $29, shown[4] $74,
+  trial[4] $78, saved[4] $7C, stage $80, pad_last $81, cursor s8 $86.
+  ship.weapons[4] $70 (same block, 9 sites). $5D left: the t$5A fractal
+  and digi AIs use $5D/$5E as scratch too (D4).
+  Study: resident disassembly (scratch dis.py, recursive descent from
+  the port's FUN_/LAB_ entries over captures/_stages/base.bin): $80 is
+  stored at $0781/$1129 and read nowhere; $29 only INC @$1064, read by
+  the t$4D letter AI. Ghidra had the HEAVEN7 project open - not used.
+  Bugs it found: ai_dock_hud_7fb2 read RAM(0x74 + idx) - maptest's scan
+  missed it, golden ZETA caught it (t$4D +$01 SKIP bit). maptest now
+  flags an owned literal used as a base too (RAM(0xNN + i),
+  g_ram[(u8)(0xNN + i)], Ghidra's g_ram[(ushort)(byte)(i + 0xNN)]),
+  RAM() exempt only in the pool and stage pack. It flagged digi_bake_pcm
+  g_ram[0x7a90 + i] (stage pack, raw) -> RAM().
+  commentbudget: a code line with a trailing /* */ no longer counts as
+  comment (the last row of every X-macro list did); selftest case added.
+  Mirror leftovers removed: `$7C == 11 || g_ram[0x7c] == 0xb`, the
+  DAT_0074..77 = $0B repeats after the blanking loop, DAT_007c = 0
+  after loops that already zeroed it, `$80` stored twice in
+  goz_dock_set_stage.
+  Checks: full 335, poison 335, golden 40, maptest pass. No goz_test case
+  opens password entry ($29 = 0 in all 40 cold seeds at 20000), so it
+  was driven over the port pipe: Opt1 from the title, ZORT typed, A ->
+  $80 = $84 = $87 = 6, saved = 07 05 04 0A, intro starts.
+  New, not blessed: captures/zort/run/_gear,_port,_pre (3 NEW cases).
+  Next: D4 scratch ($00/$01, $41, $46/$47, $5D/$5E, $E8-$EC) one by one.
+
+D4 scratch, first pass [done]
+  The plan said scratch -> C locals. Wrong: FUN_1faf (t$3B/t$3C jitter
+  and others) walks all of $0000-$7FFF as its table, so a byte the port
+  stops writing changes its draws. Tried $41 as a pure parameter with a
+  GOZ_SCRATCH list (noise + hash skip) and a temp baseline ref built from
+  the old code with the same hash: 62 of 338 cases diverged (anex tick
+  28). Backed out; port_plan D4 reworded: owned fields that hold the
+  guest's value; a parameter is fine if the field is stored too.
+  Done, one at a time, each full 335 vs the unchanged ref + poison 335 +
+  golden 40 + maptest:
+    $00/$01 cart.dst (FUN_41fe's store pointer, read back by load_stage
+      paths as $4E/$4F; palette copies set $0320; FUN_0926 now stores
+      it too, as $093F does). Dead `_DAT_0000` global removed.
+    $41/$42 box.actor; FUN_11a3(u16 actor) stores it.
+    $46/$47 scratch.tmp[2] (77 sites, 7 raw g_ram, 2 mirror dupes in
+      t$2A rock removed, dead `_DAT_0046` pointer removed). $46 stays
+      in goz_noise.h (the VBL count at $05E2 is not in the port).
+    $5D password.repeat (resident auto-repeat), $5E scratch.page;
+      t$5A writes both via fractal_board_ptr(); digi t$95 STZ $5D.
+    $E8-$EC box.top/right/bottom/left/off.
+  New g_game sections: box, scratch. commentbudget +0 comment.
+  No case opens password entry: $5D's password half is a rename only.
+  Pre-existing, not ours: noise $F6-$FD and the stack also differ from
+  the guest, so FUN_1faf's walk through page 0/1 already draws other
+  numbers there [open: worth a look].
+  Next candidates (maptest --unmapped): $06 $07 $0D $20-$22 $39 $3B $3C
+  $43 $4E-$51 $5A $69-$6B $8C $98 $99 $9C $A8-$AC $B3 $B4 $B9 $BC $BD
+  $BF $C7 $DA-$DC $DE $E1 $E2 $E6 $E7 $F5. $4E/$4F (fill pointer) and
+  $50/$51 (heap start) pair with cart.dst.
+  Actor per-type struct ideas: notes/actor_struct_ideas.txt (after D).
+
+D4 scratch, $4E-$51 [done]
+  cart.fill u16 $4E (stage pack fill pointer), cart.heap u16 $50 (heap
+  start, $4E after FUN_0765's 15 common types). Byte pairs folded to the
+  word: FUN_1a58's fatal check is now fill >= $C034. Not under a
+  `stage.` name: maptest treats stage.* as a RAM() route.
+  Orphaned "Ghidra overlay" comments over DAT_fc04 and DAT_35f6 removed.
+  Full 335, poison 335, golden 40, maptest pass; budget -2 comment.
+
+D4 zero page, palette section [done]
+  g_game.palette: stage $06 (template from the stage header, $0848;
+  FUN_0968 arg @$0901), fade $07 (last $F1 byte, bit 7 = every 8th
+  frame in FUN_0b7f), dirty $9C (flip pushes $0320 -> $FDA0, $05FA).
+  load_stage's STZ $06..$2C loop already goes through game_unpack_range.
+  Attract BRAIN setup: duplicate g_ram[0x07] = 0 after FUN_0968 removed.
+  Full 335, poison 335, golden 40, maptest pass; budget +0 comment.
+  commentcheck: 2 stacked (goz.c 9616, 15058) pre-existing, not touched.
+
+D4 zero page, $20 $0D $5A [done]
+  palette.blackout $20 (FUN_0954 fade to black, $0958/$0965; read by
+  goz_0bed flash, dock land gate, digi eye pens), session.object_song
+  $0D (goz_music_arm $3286 sets; $0694 pause exit, $DE stop clear),
+  camera.phase3 s8 $5A ($0517 DEC, $051D reload 2; no reader in port).
+  goz_audio_dbg.h converted too ($0D) - no file includes it, so it is
+  not compiled; checked by eye only.
+  Full 335, poison 335, golden 40, maptest pass; budget +0 comment.
+
+D4 zero page, laser / hit / tile wait / pause pad [done]
+  ship.laser_next u16 $21 (byte compares folded to the word in FUN_1fff,
+  FUN_2203, FUN_35f7), ship.laser_x $6B, box.hit_type $6A (22 sites),
+  session.pause_pad $69 (FUN_06ff Opt2 edge), camera.tile_wait $43.
+  Related, still unmapped: $E6/$E7 (laser target this frame, from $21).
+  Full 335, poison 335, golden 40, maptest pass.
+
+D4 zero page, $E6/$E7 $A5-$AC $B3/$B4/$B9 [done]
+  ship.laser_target u16 $E6 ($0101 at load; FUN_2203 copies laser_next;
+  FUN_1fff compares), ship.pad_prev $B3 / pad_new $B4, session.spare $B9
+  ($FF at $07D4, no reader in resident code or port; overlay byte scan
+  hits look like sprite data - not proven). scratch.add_sign/add_frac/
+  add_vel $A5-$A7 (FUN_1aba, were raw g_ram writes), scratch.sign s8 $A8,
+  scratch.pen/pen_first/pen_last/pen_saved $A9-$AC.
+  Trap hit: the scratch helper anchored on the first `N(page,` which is
+  cart.page - rows landed in CART_FIELDS; build caught it, moved.
+  Full 335, poison 335, golden 40, maptest pass; budget -1 comment.
+
+D4 round: $39/$3A -> scratch.ptr, $3B/$3C -> scratch.ptr2, $8C -> session.restarted.
+Dropped two inline comments in FUN_1265/FUN_129d (an LDX/LDY listing, a host-pointer note)
+and the "guest $39/$3A" trailers in FUN_3420/FUN_347d. $8C: no resident reader (dis.py over
+base.bin: only STA at $0CE3, $0F59); zpscan overlay hits look like data, not ruled out.
+Full 335 / poison 335 / golden 40 / maptest pass (158 entries, zero page 177).
+
+D4 round: $98 -> ship.start_y, $99 -> session.preroll, $BC -> box.kill_alt, $BD ->
+actor_sys.brain_ran, $BF -> scratch.find_type, $C7 -> scratch.shot_kind. Removed the duplicate
+g_ram[0xbf] write in goz_240c, the $98/$99 mirror note, "X = DAT_0099", and the $08E0 history
+block in load_stage. actors.txt's $BD open question deleted (reader: ai_station_774d).
+Full 335 / poison 335 / golden 40 / maptest pass (164 entries, zero page 183).
+
+D4 round: $DA/$DB -> box.edge, $DC -> hud.digits_on, $DE -> session.music_off, $E1 ->
+session.opt_pad, $E2 -> cart.load_type, $F5 -> session.paused. data.txt's "$E0 $E1" row was
+wrong: $E0 has no resident reader; $070A (FUN_06ff) uses $69. Row is now $E1 alone.
+goz_ram.h has no zero-page DAT_ macros left; raw g_ram[0x..] zero-page sites remain for
+0C 0F 18 48 49 5B 5C 66 6C-6E 9D-A0 B5-B8 C0-C6 CA CB CE-D9 DD E3 E4 ED F1-F4 F8 F9 FE FF.
+Full 335 / poison 335 / golden 40 / maptest pass (170 entries, zero page 190).
+
+D4 round: $0C -> session.boss_dead, $0F -> session.portal_seen, $18 -> palette.no_flash,
+$48/$49 -> scratch.image[2] (A(), lo first, so the byte-wise writes keep their order). No
+resident writer clears $0C/$0F/$18: load_stage's $06-$2C clear does. Dropped the "first byte ->
+$49" in-body comment at goz_256b. Full 335 / poison 335 / golden 40 / maptest pass (174, zp 195).
+
+D4 round: new Path section: $5B/$5C path.base, $6C path.pc, $6D path.op, $6E path.event;
+$66 -> box.hit_kind. $B7 (the path pick) is a path byte too, left for its own round.
+Full 335 / poison 335 / golden 40 / maptest pass (179 entries, zero page 201).
+
+D4 round: $9D-$A0 -> scratch.seg_x/seg_y, $B5/$B6 -> scratch.size, $B7 -> path.pick, $B8 ->
+scratch.seg. The NEAR heart's byte-pair size reads/writes are single u16 accesses now; its
+"$B6 != 0 || $B5 >= $5A" test is "size >= $5A". Seen, not touched: ai_dragon_75d8 writes
+DAT_35f6 = 1 and g_ram[0x35f6] = 1 back to back (same byte).
+Full 335 / poison 335 / golden 40 / maptest pass (184 entries, zero page 209).
+
+D4 round: new Aim section: $C0 y_side, $C1 x_side, $C2 dx, $C3 dy, $C4 dir, $C5/$C6
+spring_dx/dy; $CA/$CB -> camera.y_prev. goz_24a8 keeps its locals and stores $C0-$C4 at the
+guest's end values (the guest's intermediate $C4 writes are not visible: no FUN_1faf between).
+Full 335 / poison 335 / golden 40 / maptest pass (192 entries, zero page 218).
+
+D4 round: $CE/$CF scratch.jitter_mask/half, $D0/$D1 session.song_off/song_fd18, $D2/$D3
+scratch.cell/born, $D4 scratch.bounced, $D5/$D6 scratch.floor (u16), $D7 scratch.eye_x,
+$D8/$D9 scratch.eye_y (u16), $DD scratch.retarget. FUN_288f's byte-wise "DEC $D6 if $D5==0;
+DEC $D5" is floor - 1. $CE-$D9 are not the music bytes (only $D0/$D1 touch music).
+Full 335 / poison 335 / golden 40 / maptest pass (203 entries, zero page 231).
+
+D4 round: $E3/$E4 scratch.child_1f/child_0f, $ED-$F0 scratch.ext_base[4] (FUN_27e2 wrote all
+four through RAM(0xed + i), so the "no port use" list missed $EE-$F0), $F1/$F2 box.mid_x,
+$F3/$F4 box.mid_y. $F2 has one writer (0 at $1BA7), so $24A8's fx = mid_x is unchanged.
+Full 335 / poison 335 / golden 40 / maptest pass (208 entries, zero page 241).
+
+D4 round: new Music section: $F8/$F9 music.ptr, $FE/$FF music.tab. The music VM
+(goz_music_vm.h) and audio_voice kept $F8 as a host pointer (DAT_00f8) that never reached
+g_ram; now every guest store of $F8/$F9 ($36E6, $3C39, FUN_382c, $3A71/$3AA6) lands in the
+field, and the reads go through RAM(ptr + y). Effect on goz_test full: 334 cases' hashes move
+on the ticks a sound starts (old $F8/$F9 held a stale $4093). Proved it is only those two
+bytes: scratch builds of HEAD and the working tree with ram_hash ignoring $F8/$F9 match on all
+338 cases every tick, plain and --poison (scratchpad maskbuild.py). Golden 40 pass. The ref
+needs a re-bless (user). goz_noise.h still masks $F6-$FD; $FA-$FD are still mirrored writes.
+
+D4 round: $FA/$FB music.periods, $FC/$FD music.envelopes (were a local plus a mirrored write in
+FUN_3bf4). Masked-hash compare vs HEAD: 338/338 plain and poison, so nothing beyond last round's
+$F8/$F9 change. Golden 40. Noise experiment (scratch copy, noisetry.py): with $F8-$FD unmasked
+golden fails 40/40 from tick 1-3 ($F8 port $1D gear $27 etc.): the guest runs the sound engine
+from Mikey timer 6 ($3B36) at its own points inside a tick, so the pointers' end-of-tick values
+follow that clock. $F6/$F7 (actor_sys.work) unmasked also fails from tick 1 ($44C5 vs $45AF).
+The mask stays until the music IRQ runs in step with the guest's timer.
+
+Tests: smoke and standard removed from goz_test (full is the default suite; same 338 cases).
+Golden traces recorded for the 76 generated recordings (sweeps, weapons) with
+goz_golden.py record NAME... on a build.py-run Debug Gearlynx; the 40 hand recordings were not
+re-recorded. Golden 116/116 pass, plain and --poison. Stops before the end (portal/death):
+anex-sweep-n 321, beta-sweep-n 112, botz-sweep-n 190, near-sweep-n 42, nerb-sweep-n 379,
+roxy-weapons-w-all-n 327, final-weapons-w-all-n 1302 of 1440. Not yet hand-recorded full-level
+goldens: bare brex eyes nyxx snax snex ssss stob xrxs zaxx zest zybx, final (user: much later).
+
+Dedup round (step 1 of the code split). Script VM: the four Ghidra clones of LAB_1794
+(cart_script_vm_19c2/19d1/19e5/1a04) are gone; cart_script_vm is the one loop and the guest
+prologues are FUN_19c2/19d1/19e5/1a04 (prologue only, then goto LAB_1794 with vm_ops reset,
+which equals the old tail recursion). Sister pairs folded onto shared bodies: FUN_0fae =
+FUN_0f9d + FUN_190e; actor_copy_xy (1bad/1bbe); spawn_place (1b34/1b42); blast_kind2
+(3026/3031; 3058 left alone, its order differs); score_add (225e/2269); goz_313c returns the
+word (3124/312f); boot_hw_init shared by boot_and_run and goz_cold_boot. FUN_1935's doubled
+$35F6 store dropped. goz.c -678 code lines. Full 338 and golden 116 pass, plain and poison,
+against the existing ref (no bless).
+Seen, not changed: $F2 on lane 4 writes script.read[4]; the guest writes $98 (start_y), the
+port writes past the 4-entry read[] into whatever g_game puts next. Only matters if a stage
+script (lane 4) uses $F2.
+
+tools/goz_fnmap.py written (function map for the code split). First run: 437 functions,
+11474 body lines; groups actors 35, ai 183, audio 21, collision 18, dock 13, frame 17, host 52,
+hostiles 15, render 21, screens 4, script 7, ship 28, stage 23. Remaining near-duplicates >= 85%
+are all small: shroom_tab8/cry_tab8, FUN_07bb/FUN_1281, goz_2442/goz_2458, knock_tab/cloud_step.
+
+Audio split (steps 1-6). goz_fnmap.py: --order GROUP|all (callee first, address ties,
+PROTO for a cycle; the whole program needs 4: main_loop_tick, poll_input, FUN_0699, FUN_0c4b,
+the screen-loop cycle) and an include-between report; seeds FUN_3a58 -> audio, FUN_40ca/40e8 ->
+frame, goz_music_arm -> ai. goz_audio_dbg.h deleted (nothing included it; Gearlynx side already
+gone; game_notes entry removed). goz_sound.c: the 19 audio functions from goz.c and
+goz_music_vm.h (deleted), callee first, #included after goz.c's declaration block; 15 audio
+prototypes dropped from goz.c. No project entry (the projects list no headers; MSBuild tracks
+includes). goz_sync.py port_source() splices included .c files for its goz.c reads. Full 338 and
+golden 116 pass, plain and poison; maptest pass; calls.py step 60 counts FUN_372f/3763/382c/
+3947/3bf4. Open: goz_sound.c has 34 in-body comment lines carried over unchanged (commentbudget
+--inline flags them as new); FUN_36b5 repeats FUN_36c6's body (guest falls through).
+tools/_gen_music_vm.py is the dead generator of the old goz_music_vm.inc.
+
+goz_sound.c comment pass. FUN_36b5 now calls FUN_36c6: $36B5 is PHP/SEI, timer 6 from
+$3A56/$3A57, PLP, and falls into $36C6 (disassembled from captures/_stages/base.bin). The port's
+extra $39B5 offset-table write (0,8,$10,$18) is kept and marked a divergence; every stage dump
+already holds those bytes. 24 in-body comments: listings deleted, facts moved to headers
+(FUN_3763, FUN_382c, audio_voice, FUN_1cad, goz_music_song_load). FUN_3bf4 got a header, which
+also restores the landmine from the deleted goz_music_vm.h header (Ghidra's borrow left $3FFC=$FF
+and skipped the $3FF1 restore). Moved here from FUN_382c's header: portal ch1 $7781 - first
+fe=$90 (no integrate); next hdr `$09 00 B8 86`, so ~8 IRQs then fe=$B8 / a46 bit5; Gear frame
+snapshots miss that short window, not a port bug. Dropped from FUN_3bf4's header: L1 pattern banks
+~$82BA/$85FA/$83E2/$84BC. Full 338 / golden 116 pass, plain and poison.
+
+Rule 4 in CLAUDE.md now says callee-first order (address order as the tie-break, one prototype per
+call cycle, goz_fnmap.py --order). tools/_gen_music_vm.py deleted.
+
+2026-12-07 secret golden diverged at tick 35: a t$97 face killed via
+JMP $1FC9 (tail call) - guest's PLA PLA drops update_objects' return, walk
+ends; port lacked s_walk_abort there. Fixed; scanned every capture's
+overlay for 4C C9 1F / 4C C1 1F - all other sites already abort. cold.15
+re-blessed (reaches secret level at ~4919); tera ref stale (re-recorded
+7:30 PM) and 14 new replays blessed. goz_test --dump-at now works for
+golden cases.
+
+2026-12-07 split steps 1-3: goz_base.c (accessors + goz_find_player,
+actor_copy_xy, goz_bcd8_adc; included at the old accessor spot), goz_cart.c
+(FUN_4161..42c9, goz_cart_read) and goz_actors.c (27 library fns) included
+after goz_sound.c. Done by scratchpad split.py (extent = def + comment block
+directly above). Callee-first inside each file, 0 PROTO. 37 prototypes
+dropped; score_add got one. goz_actors.c still calls FUN_11a3 FUN_1a45
+FUN_2385 FUN_23a1 score_add through prototypes (they live lower in goz.c).
+FUN_366b's header had been sitting above goz_pool_live_with_back; fixed.
+Comment cleanup in the new files to pass commentbudget (in-body -> headers).
+goz_fnmap: FILE_GROUP rule (file > seed), 'walk' group, blast_kind2 ->
+hostiles. Tests 130/352 plain+poison, maptest, calls.py step 60 ok.
+Next: whole-goz.c callee-first pass (user's choice), before step 6 (AIs).
+
+2026-12-07 callee-first pass over all of goz.c. Scratchpad: pre_edit.py
+(re-attach detached headers: main_loop_frame gets the LAB_0515 block,
+goz_attract_active the attract block, ai_vlaser_653f, FUN_1fff; drop head
+comments that only labelled prototypes; 3 prototype-comment facts into
+headers), movein.py (FUN_1a45/1a4c/1a58/1aaa -> goz_actors.c: FUN_345d ->
+FUN_1a45 -> FUN_15b5 made the actors file a false cycle), reorder.py
+(included files as single nodes, goz_fnmap.order_nodes, hoist the 8
+interstitial table/define chunks + goz_rd16_lo/hi to the end of the head).
+First try kept prototypes for the wrong side of the cycle (the function
+placed early, not its callee) -> C2371; fixed order_nodes to mark callees
+used before definition, with a fewest-prototypes lookahead. Result: 3
+prototypes (main_loop_frame, FUN_0699, FUN_1064). 0 warnings, 130/352
+plain+poison, maptest; calls.py step 60 totals drift 205095-205119 between
+runs of one build (host timing). --inline now lists 107 old in-body lines in
+goz.c because every moved function counts as added - debt, not new.
+
+2026-12-07 step 6: goz_enemies.c = fnmap group ai (184 fns, closed: only
+FUN_165f calls in, no loop-backs) + 13 ai-only tables (s_eye44_bob,
+s_shroom_*, s_cry_*, s_cloud_*). Scratchpad mk_enemies.py then reorder.py
+(BLOCKS += goz_enemies.c; include lines between functions are no longer
+treated as interstitial text). asciify --fix on the new file (113 lines).
+goz.c 12019 -> 5791. Budget needed the file header at 2 lines plus moving
+6 in-body lines into one-line OURS headers. calls.py step 60 totals vary
+194913-208073 between runs of one build (startup free-run before CALLS on):
+not usable as a regression check; goldens are.
+
+2026-12-07 enemies split corrected: the ai seed (every FUN_165f dispatch
+target) pulled in non-enemy actors. move_out.py put 35 back in goz.c:
+screens (menu pin, menu digit $9E7F, dock HUD digits $7FB2), dock (park,
+elevator, pilot, electric pad, warn sign), ending (ENTER PORTAL sign +
+2 helpers, gate, suit, ending_27..81, goz_3182/31fc/3128), ship (weapon
+pods t$0C-$0F + container, FUN_1a0e/1a28, goz_242a), stage (scroll hold,
+ai_queue_1750, song-arm stub, goz_music_arm). goz_fnmap SEEDS name them
+(new 'ending' group). ai_scenery_7b72 calls ai_queue_1750, so the stub sits
+above the include. goz_enemies.c 149 fns, all group ai. Tests unchanged.
+
+2026-12-08  t$26 THE END (game over, $7CCA)
+  Ghidra was down; stage-2 RAM made in the port (LOADRAM xtnt.bin, $82=$FF,
+  STEP 3), goz_disasm at $7CCA. ai_the_end_7cca added; host TITLE phase now
+  766 FUN_0f9d passes (FUN_2326 after the first) and exits only on t$26's
+  JMP $0501 (s_jmp_0501, FUN_0f9d returns after update_objects).
+  full suite: 54 differ vs captures/_test/ref, but HEAD's goz.c alone also
+  gives 54 (menu $04 and ending $05) - the ref predates the 12-08 commits.
+  Not re-blessed. Golden of game over not possible yet: ticks are $0515.
+  Key carry-over: $0C4B checks A/B one FUN_0fae pass after load_stage(3);
+  port load is instant so the A that ended game over started a game.
+  s_menu_key_up_wait (divergence, in goz_host_attract_tick's header).
+  Tick unit for screen loops: every pass is one INC $08 - $0515 (play),
+  $0FA0 in FUN_0f9d, $0FB1 in FUN_0fae; FUN_0f92 = 5 x $0F9D, FUN_1064
+  calls $0FAE. Gearlynx TICK takes one pc (g_goz_agent_tick_pc).
+  Pass check: $08 is no pass count (load_stage writes it; the walk INCs it
+  at $159C for some types; FUN_0906 $0909 pre-roll passes draw nothing).
+  g_guest_passes counts $0515 + $0F9D passes; goz_test --passes. Full suite:
+  577 ticks in 176 cases - play stage change n=2 (x339) and n=17 (x106,
+  $10 coda FUN_0954), play->TITLE n=17, same-stage n=19 (zeta boss, final),
+  DOCK_SETUP->DOCK_ELEV n=0. Goldens: zeta-boss t772, one more, n=19.
+  Gearlynx tick list: TICK pc=0515,0F9D (max 4). One pc keeps the run-to
+  breakpoint; a list stops via goz_debug_hook -> goz_agent_after_exec
+  (after the insn, where the core checks run-to). goz_sync record start
+  NAME --screens writes 'tick pcs 0515,0F9D' to start.txt; run/goto/golden
+  set TICK from it. Link blocked: the user's Gearlynx Debug exe was open.
+  Screen list is 0515,0F9D,0FAE: guest FUN_0fae is its own copy of the pass
+  (no JSR $0F9D); the menu never ticked with 0F9D alone. Old goldens
+  re-record byte-identical (zeta-boss, near-sweep-n). captures/gameover
+  (idle 1000) and gameover-key (A at 200) from gates.state3; goz_test
+  golden advances records by passes (g_play_passes, or g_guest_passes
+  for --screens), rng/carry one stream. Both pass; t$26 unhooked fails.
+  Reset capture: goz_sync record start NAME --reset (RESET, RUN_TO $0FAE,
+  start.txt 'host menu'; port LOADRAM host=menu / goz_test start_host).
+  Menu A waits at $0C9D (tight key-up loop): tick pc 0C9D, hook logs only
+  key-up; port JOY_REL = one wait, no pass (it ran FUN_0fae - fixed).
+  boot-a20 golden found: $63 set at A not release; t$7F +$1F not stored on
+  free; portal 79 passes vs 78; portal fade skipped (now FUN_0954).
+  Stops at rec 142: brain digi is host PCM (no blocking pass, writes
+  $0327/$0337 shadow, $5D/$5E end state missing). Awaiting user's call.
+  Option 3 (user): brain laugh left as host PCM; capture boot-skip-brain
+  presses A at 125 (brain) to skip it; boot-a20 deleted. Fixes found on the
+  way: dock setup in the key's tick (goz_host_attract_dock_setup), t$4D
+  FUN_1a4c only when empty ($E2), BOARD 4 not 5, $85 kept to the load,
+  $13=1 in screen loops, black hold settle 15. $A8 added to goz_noise.h
+  (every reader writes it first). Capture ends at tick 239: the first stage
+  load after the dock differs (108 bytes, pool/free slots, t$09) - next.
+  Full suite 175 differ vs stale ref: all at dock entry ($E2 fix) or menu
+  t2 ($63 at press); needs re-bless.

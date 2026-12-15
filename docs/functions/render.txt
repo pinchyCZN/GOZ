@@ -1,0 +1,135 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                       DRAWING, PALETTES AND THE HUD
+
+
+Abstract
+
+   The game draws nothing itself: Suzy paints the actor list once a
+   frame, in list order, into one of two frame buffers (FUN_0576,
+   functions/frame.txt 4). What the code does is choose each actor's
+   image and pens, keep a 16-colour palette fading toward a target,
+   and write the score into ten digit sprites that end the list.
+
+Table of Contents
+
+   1. Entry points
+   2. The picture
+   3. Palettes and fades
+   4. An actor's image and pens
+   5. The score
+   6. Open questions
+
+1.  Entry points
+
+   +-------+-----------+---------------------------------------------------+
+   | Guest | Port      | What                                              |
+   +=======+===========+===================================================+
+   | $0576 | FUN_0576  | hand the frame to Suzy, flip, wait                |
+   +-------+-----------+---------------------------------------------------+
+   | $0926 | FUN_0926  | target and current palette black, pushed now      |
+   +-------+-----------+---------------------------------------------------+
+   | $0954 | FUN_0954  | fade to black and wait for it                     |
+   +-------+-----------+---------------------------------------------------+
+   | $0968 | FUN_0968  | target palette := template A                      |
+   +-------+-----------+---------------------------------------------------+
+   | $0B7F | FUN_0b7f  | one fade step toward the target                   |
+   +-------+-----------+---------------------------------------------------+
+   | $0BED | -         | pen 13 flicker (BROT, BYTE)                       |
+   +-------+-----------+---------------------------------------------------+
+   | $1265 | FUN_1265  | write the score into the HUD                      |
+   +-------+-----------+---------------------------------------------------+
+   | $12CB | FUN_12cb  | pin the HUD to the camera                         |
+   +-------+-----------+---------------------------------------------------+
+   | $1C37 | FUN_1c37  | rotate pens X..Y of the running actor down        |
+   +-------+-----------+---------------------------------------------------+
+   | $1C55 | FUN_1c55  | rotate pens X..Y up                               |
+   +-------+-----------+---------------------------------------------------+
+   | $1C6F | FUN_1c6f  | write pen Y := A; $1C98 reads it                  |
+   +-------+-----------+---------------------------------------------------+
+   | $276E | FUN_276e  | image := the type record + YX - 1                 |
+   +-------+-----------+---------------------------------------------------+
+   | $2784 | -         | the same for the actor at $F6                     |
+   +-------+-----------+---------------------------------------------------+
+
+   All [verified].
+
+2.  The picture
+
+   Suzy draws the list from the head $4450 through the score HUD, an
+   actor over the ones before it: there is no depth but the order
+   [verified, SCBNEXT := $4450]. Background tiles go in at the front
+   (functions/stage.txt 5), so they are behind; the HUD is last, so it
+   is on top. An actor with SPRCTL1 bit 2 set is skipped - how the
+   game hides one without freeing it.
+
+   The screen is 160 x 102. The camera $C8/$C9 is written to VOFF; X
+   needs no offset because the world scrolls past a fixed camera X
+   [verified, FUN_0576; inferred for the size, Lynx hardware].
+
+3.  Palettes and fades
+
+   Two palettes in RAM, each 16 green bytes then 16 blue-red bytes as
+   the hardware lays them out: $0300-$031F the target, $0320-$033F
+   the one shown. FUN_0576 copies $0320 to $FDA0 when $9C is set
+   [verified].
+
+   FUN_0968(n) copies template n, 32 bytes at $099F + 32n (n = 0-15,
+   table $0981), to the target and sets $9B. Template 0 is black
+   [verified].
+
+   FUN_0b7f, once a tick in every loop, moves each of the 48 nibbles
+   of $0320 one step toward $0300 while $9B is set; $9B stays set
+   while any nibble moved, and every step sets $9C. It
+   steps every frame, or only every 8th frame while $07 bit 7 is set
+   [verified]. A full fade is therefore at most 15 steps.
+
+   FUN_0954 fades to black and waits: $07 := 0 (fast), $20 := 1,
+   FUN_0968(0), then FUN_0f9d until $9B clears, $20 := 0. FUN_0926 is
+   the cut: both palettes zeroed and pushed at the next VBL [verified].
+
+   Who sets the target: load_stage ends with FUN_0968($06), the
+   stage's palette; the script's $F1 changes it mid-stage and sets
+   $07; the dock picks one by destination ($0DBA) [verified].
+
+   $0BED, called only by BROT ($76CB) and BYTE ($75EB): while no fade,
+   $20 or $18 is running, pen 13 of the target is set at random to
+   bright or dark [verified; the look inferred].
+
+4.  An actor's image and pens
+
+   +$05/+$06 is the image Suzy draws. Most AIs set it with FUN_276e,
+   an offset into the type's own record, so a type's frames live in
+   its record and move with it when loaded [verified].
+
+   +$0F-+$16 is the actor's pen map: 16 pens, two to a byte, the even
+   pen in the high nibble. FUN_1c37(X,Y) moves each pen's colour from
+   the pen above it and wraps the first to Y; FUN_1c55 the other way.
+   Called every tick or every few, they make flames and beams shimmer
+   without new images [verified, $1C37-$1CAC; ship.txt 5 and 7].
+
+5.  The score
+
+   $32-$35 hold the score in BCD, $32 the lowest two digits. FUN_2269
+   and FUN_225e add to it (functions/collision.txt 7, dock.txt 3) and
+   then FUN_1265 rewrites the HUD [verified].
+
+   The HUD is ten SCBs from $14F2. FUN_1265 walks them through their
+   next words and gives each a digit image from $14DC (low) and $14E7
+   (high), digits 0-9 and 10 the blank; leading zeros are blank ($DC
+   is set at the first non-zero digit). On easy the first two are
+   blank and the eight score digits follow; on hard the eight score
+   digits come first and two zeros follow, so the screen shows the
+   score x 100 [verified]. FUN_12cb sets their Y to the camera each
+   tick (functions/actors.txt 3).
+
+   The dock's lives digit uses the same glyph tables (functions/dock.txt
+   6) [verified].
+
+   Kills on BASE score 5 for a t$2D and 27 for a t$66 [observed].
+
+6.  Open questions
+
+   o $18 and $20: $0BED waits on both; $20 is set during FUN_0954.
+   o The palette templates' colours, by number.

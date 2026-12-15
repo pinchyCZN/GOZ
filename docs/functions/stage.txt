@@ -1,0 +1,313 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                       THE STAGE: LOAD, SCRIPT, SCROLL
+
+
+Abstract
+
+   load_stage (FUN_07c3) clears the world, reads the stage's pack from
+   the cart into the stage heap, loads the types its header lists,
+   builds the ship, and pre-rolls the stage a few ticks without
+   drawing. From then on FUN_1766 runs the stage script each tick:
+   five lanes of bytecode that spawn actors at the right edge, wait,
+   poke into what they spawned and switch palettes. FUN_190e spawns
+   background tiles in pairs from a queue the script fills, and the
+   tiles scroll at half the actors' speed.
+
+Table of Contents
+
+   1. Entry points
+   2. load_stage
+   3. The cart
+   4. The script
+   5. Background tiles
+   6. The scroll and its gates
+   7. Open questions
+
+1.  Entry points
+
+   +-------+----------------------------+-------------------------------------+
+   | Guest | Port                       | What                                |
+   +=======+============================+=====================================+
+   | $07C3 | load_stage (FUN_07c3)      | load and start stage $2F            |
+   +-------+----------------------------+-------------------------------------+
+   | $0906 | FUN_0906                   | X ticks of the world, not drawn     |
+   +-------+----------------------------+-------------------------------------+
+   | $0926 | FUN_0926                   | black palette now                   |
+   +-------+----------------------------+-------------------------------------+
+   | $1766 | FUN_1766                   | run the script's lanes for a tick   |
+   +-------+----------------------------+-------------------------------------+
+   | $1784 | cart_script_vm (FUN_1784)  | run lane $64 if its wait is up      |
+   +-------+----------------------------+-------------------------------------+
+   | $19A5 | FUN_19a5                   | the lane's next script byte         |
+   +-------+----------------------------+-------------------------------------+
+   | $190E | FUN_190e                   | the tile queue's tick               |
+   +-------+----------------------------+-------------------------------------+
+   | $191C | FUN_191c                   | spawn the next pair of tiles        |
+   +-------+----------------------------+-------------------------------------+
+   | $1750 | -                          | a tile's crawl: X += 1 every second |
+   |       |                            | tick                                |
+   +-------+----------------------------+-------------------------------------+
+   | $1A4C | FUN_1a4c                   | load type A if it is not in RAM     |
+   +-------+----------------------------+-------------------------------------+
+   | $1A45 | FUN_1a45                   | load type A                         |
+   +-------+----------------------------+-------------------------------------+
+   | $42C9 | FUN_42c9                   | find cart directory entry A         |
+   +-------+----------------------------+-------------------------------------+
+   | $4161 | FUN_4161                   | read the entry, seek to its data    |
+   +-------+----------------------------+-------------------------------------+
+   | $41D3 | FUN_41d3                   | read the entry's data to RAM        |
+   +-------+----------------------------+-------------------------------------+
+
+   All [verified].
+
+2.  load_stage
+
+    $07C3  $3B16, FUN_36c6; FUN_0926: palette black
+    $07CC  $B3 $B4 $68 $B9 := $FF (no buttons); $93 := $14
+    $07DA  $06-$2C := 0
+    $07E1  $E6 $E7 $43 $92 $EC $036C $0371 := 1; $AE := $F0 (a full
+           shield); $6B := $C8; $64 := 4; $9A := 0
+    $0801  FUN_33d8: an empty pool (functions/actors.txt 6)
+    $0804  $4E := $50: the heap starts empty
+    $080C  cart entry $2F + $9F, the stage pack, read to the heap; the
+           script $30 := its start; $4E := its end
+    $0828  types $10-$9D are unloaded (record high byte 0); $00-$0F
+           stay
+    $0845  the header, from the script: $06 the palette, $98 the
+           ship's start Y - $9D, $99 the pre-roll; then types to load
+           until $FF (FUN_1a4c)
+    $0860  head $4450 -> the score HUD $14F2
+    $087D  after the head, each inserted first: t$06 tip, t$02 nose,
+           t$01 ship ($3F), t$03 rear, a pod t$0C+n for each $70+n
+           owned (+$1F := 1, attached), t$04 shield
+    $08D7  score drawn; camera $9D; ship Y := $9D + $98 when $98
+    $08F2  FUN_0906($99) unless $99 is 0, FUN_0906(4); one frame; fade
+           to palette $06
+
+   So the list starts head, shield, pods, rear, ship, nose, tip, HUD
+   [inferred, from the insert order], and the parts and pods add
+   themselves to the hit list before any hostile runs.
+
+   FUN_0906 runs X ticks with $9A set - FUN_1766, update_objects,
+   FUN_190e, FUN_12cb, FUN_0b7f, FUN_2203, $10 := 0 - and no FUN_0576:
+   the stage starts already in motion, unseen, and with $9A nothing
+   touches the ship and no sound plays [verified].
+
+   +------+------+-----------------------------------------------------+
+   | $98  | $99  | Stages                                              |
+   +======+======+=====================================================+
+   | $00  | $00  | the screens: DOCK INTRO GAMEOVER TITLE ENDING BRAIN |
+   |      |      | FINAL                                               |
+   +------+------+-----------------------------------------------------+
+   | $14  | $00  | STAR NERB TRAX EBYX TRYX SNEX STAX ZEST             |
+   +------+------+-----------------------------------------------------+
+   | $64  | $00  | BASE TREY BRAN RAZE ROXX YARB BYTE STYX SEBB ROXY   |
+   |      |      | SZZZ ZAXX XRXS SRYX NYET XRAY ZYBX BARE BREX BROT   |
+   |      |      | ZETA NEAR BOTZ STOB                                 |
+   +------+------+-----------------------------------------------------+
+   | $6E  | $00  | ANEX BOXX STAB NEST NEXA RATT NEAT                  |
+   +------+------+-----------------------------------------------------+
+   | $78  | $00  | TERA                                                |
+   +------+------+-----------------------------------------------------+
+   | $96  | $00  | BETA XTNT TENT ZEBA EYES YARR NYXX SNAX SECRET SSSS |
+   +------+------+-----------------------------------------------------+
+   | $A0  | $3C  | ZORT                                                |
+   +------+------+-----------------------------------------------------+
+   | $AA  | $00  | ZYRB                                                |
+   +------+------+-----------------------------------------------------+
+
+   [verified, tools/goz_rom.py stages]. Only ZORT pre-rolls beyond the
+   4 ticks, so its first drawn tick is $41.
+
+3.  The cart
+
+   The cart holds a directory of 8-byte entries, read through the
+   page counter with 512-byte pages: FUN_42c9(A) finds entry A from
+   page 1 offset 0, and FUN_4161 copies it to $4159-$4160 and seeks to
+   its data [verified]. The entry's bytes are: page, offset (2), flag,
+   load address (2), length (2); FUN_41d3 complements the length into
+   its counter [verified]. Page 0 is the encrypted boot.
+   tools/goz_rom.py reads all of it.
+
+   +-------------------------+---------------+
+   | What                    | Entry         |
+   +=========================+===============+
+   | the loader, at $6000    | 0             |
+   +-------------------------+---------------+
+   | the resident, at $0400  | 1             |
+   +-------------------------+---------------+
+   | type T ($01-$9D)        | T + 1         |
+   +-------------------------+---------------+
+   | stage S's pack          | S + $9F       |
+   +-------------------------+---------------+
+
+   The 218 entries fill the cart to $1FF2B; the last 212 bytes are
+   free [verified, the directory].
+
+   FUN_41d3(1) reads to X/Y, the heap's end, and returns the new end;
+   FUN_41d3(0) reads to the entry's own load address [verified].
+
+   A stage is read in one burst at load_stage - its pack, then each
+   type it needs - and nothing is read from the cart during play
+   [observed: NEXA, 6 reads; BASE's script $74AF-$7611, then t$5F t$66
+   t$2D t$7C, heap end $7BBC].
+
+   FUN_1a4c(T) [verified]: when T's record high byte is 0, entry T + 1
+   is read to the heap and the record points there. A heap end past
+   $C034 - into the frame buffer - restarts the game (JMP $0501). A
+   record whose image word is 0 gets the blank $14D8; otherwise the
+   image and AI words are made absolute ($1AAA).
+
+4.  The script
+
+   FUN_1766, each tick unless $0A bit 0 [verified]: lane 4 - the stage
+   script at $30 - runs, then each of lanes 3-0 whose $24+n is set.
+   Lanes 0-3 read page $0200 at their index $94+n. A lane runs only
+   when $0E is 0 and its wait $8E+n counts down to 0; then it reads
+   bytes, $35F6 := 1, until a spawn leaves a wait.
+
+   +-----------+-----------------------------------------------------------+
+   | Byte      | Does                                                      |
+   +===========+===========================================================+
+   | T < $F1   | spawn type T after the ship (after the background run of  |
+   |           | types $10-$1D when $0B is set); pods $0C-$0F go before    |
+   |           | it. X := $C8, the right edge; then Y (low byte), then     |
+   |           | w: Y's high byte is w bit 7, Y += $9D, the wait := w &    |
+   |           | $7F. $44 := the new actor. A wait of 0 reads on. T = $0B  |
+   |           | or a failed spawn skips the two bytes                     |
+   +-----------+-----------------------------------------------------------+
+   | $F1 p     | palette FUN_0968(p & $7F); $07 := p                       |
+   +-----------+-----------------------------------------------------------+
+   | $F2 i     | this lane's index := i                                    |
+   +-----------+-----------------------------------------------------------+
+   | $F3 n ... | copy n bytes to $0200; lanes 0-3 stop                     |
+   +-----------+-----------------------------------------------------------+
+   | $F4-$F7 i | start lane 0-3 at i                                       |
+   +-----------+-----------------------------------------------------------+
+   | $F8-$FA   | reserve class $35F6 := 0-2                                |
+   +-----------+-----------------------------------------------------------+
+   | $FB o v   | poke v into the last spawn at +o; o >= $80: XOR v into    |
+   |           | +(o & $7F)                                                |
+   +-----------+-----------------------------------------------------------+
+   | $FC       | $0B := 1                                                  |
+   +-----------+-----------------------------------------------------------+
+   | $FD ...   | the tile queue := the bytes up to and including $FF;      |
+   |           | $28 := 0                                                  |
+   +-----------+-----------------------------------------------------------+
+   | $FE       | free every tile ($10-$1D); spawn five pairs (FUN_191c),   |
+   |           | shifting the tiles $28 left between them                  |
+   +-----------+-----------------------------------------------------------+
+   | $FF       | lanes 0-3: the lane stops. Lane 4: $0E := 1, the script   |
+   |           | is over, and $10 := $13 - the life-loss countdown         |
+   |           | (functions/frame.txt 3)                                   |
+   +-----------+-----------------------------------------------------------+
+
+   Each run of a lane starts with class 1 ($35F6); $F8-$FA hold for
+   the rest of that run. A lane started by $F4-$F7 gets wait 1, so it
+   runs in the same tick when its number is lower than the starter's.
+   $F3 with n = 0 copies 256 bytes. $FB pokes whatever the last spawn
+   of any lane was [verified, $1784-$1A0D].
+
+   $F1's FUN_0968 copies template p to the target palette $0300-$031F
+   and sets $9B. FUN_0b7f, each tick, steps the shown palette
+   $0320-$033F one nibble toward the target and sets $9C for the
+   upload, until a pass changes nothing ($9B := 0). With $07 bit 7 set
+   it steps only when $08 & 7 = 0, an eighth as fast. It is $07's
+   only reader in the resident [verified, $0968, $0B7F].
+
+   No game stage reaches its lane-4 $FF in play: its exit stops the
+   script first (section 6). With the portal's park write removed,
+   BASE reaches its $FF at tick 2411: $0E := 1 and $10 := $13 ($187D),
+   the ship explodes, a life is lost at tick 2429 and the dock loads.
+   A script that runs out kills the player [observed].
+
+   tools/goz_stage.py lists a pack and runs its script into a timeline
+   of ticks. Fed the $0A gates and failed spawns of a Gearlynx run, it
+   gives the same spawns and tile pairs, tick for tick [observed,
+   verify on every stage, idle ship with nodamage, up to the first
+   lost life].
+
+5.  Background tiles
+
+   FUN_190e, each tick unless $0A bit 2 [verified]: INC $0382; every
+   $50 ticks ($43) FUN_191c spawns two tiles from the queue at $0340,
+   one with $A3 = 0 and one with $A3 = 4. A queue byte q:
+
+    type     (q & $3F) + $10
+    flips    q bits 7-6 -> SPRCTL0 bits 5-4 (H and V)
+    place    by the flips and $A3, from $1985 (X low), $198D (X high),
+             $1995 (Y low), $199D (Y high)
+
+   +-------+----+----+----+----+----+----+----+----+
+   | index | 0  | 1  | 2  | 3  | 4  | 5  | 6  | 7  |
+   +=======+====+====+====+====+====+====+====+====+
+   | X     | A0 | A0 | C7 | C7 | A0 | A0 | C7 | C7 |
+   +-------+----+----+----+----+----+----+----+----+
+   | Y     | 9D |100 | 9D |100 |101 |164 |101 |164 |
+   +-------+----+----+----+----+----+----+----+----+
+
+   load_stage sets $43 := 1, so the first pair comes on the first
+   tick; each pair, $FE's five included, sets it back to $50. The
+   queue wraps at its $FF. A tile is inserted before the first
+   actor, so it is drawn first, behind everything [verified, FUN_347d
+   with $3D the first actor].
+
+   A tile's AI jumps to $1750, which adds 1 to X every second tick
+   ($0382 bit 0): with the walk's 1 a tick, tiles move half as fast as
+   the actors - the background's parallax [verified].
+
+6.  The scroll and its gates
+
+   +--------+------------------------------------------------------------+
+   | Flag   | Stops                                                      |
+   +========+============================================================+
+   | $62    | the walk's scroll, the tiles' crawl (the dock)             |
+   +--------+------------------------------------------------------------+
+   | $0A b0 | the script                                                 |
+   +--------+------------------------------------------------------------+
+   | $0A b1 | nothing itself; t$08 spawners free themselves              |
+   |        | (functions/hostiles.txt 2)                                 |
+   +--------+------------------------------------------------------------+
+   | $0A b2 | the walk's scroll, the ship's compensation, the tiles'     |
+   |        | crawl, the tile queue                                      |
+   +--------+------------------------------------------------------------+
+   | $0E    | every lane: the script is over                             |
+   +--------+------------------------------------------------------------+
+
+   [verified]. The resident only clears $0A (load_stage); stage types
+   set it [verified, the resident's code; observed, write watches]:
+
+   +-------+-------------------------------------------------------+
+   | Type  | Writes $0A                                            |
+   +=======+=======================================================+
+   | t$09  | the portal: 2 from its spawn (+$1F), then 7 once      |
+   |       | parked (+$2B), each tick until the ship enters it     |
+   +-------+-------------------------------------------------------+
+   | t$22  | NEAR's script: bit 1 for 3 ticks, then 0, and frees   |
+   |       | itself                                                |
+   +-------+-------------------------------------------------------+
+   | t$87  | NEAR's end: 5 when spawned, at tick 3812              |
+   +-------+-------------------------------------------------------+
+   | t$8B  | ZETA's boss: 7 once its X is below $A0                |
+   +-------+-------------------------------------------------------+
+   | t$96  | FINAL (BRAIN loads it too): 7 on its first tick       |
+   +-------+-------------------------------------------------------+
+
+   A stage's last portal spawns 120 ticks before the lane-4 $FF and
+   parks by then, on the tick before it in BASE; with the world
+   stopped the portal waits as long as the ship does [observed, idle
+   runs with nodamage and the $22DC/$22E8 kills pinned off; RAZE's and
+   ZORT's idle ship enters their first portal instead].
+
+   The portal is two t$09 SCBs: the parent (+$1F = 2) gets the wide
+   body image, its record + $02D2, and the child (+$1F = 1) at X - 1
+   keeps the template's thin edge strip $6913. Its AI is $67A3; the
+   laser stops on it (FUN_2203 parks the beam tip there) [unsourced].
+
+7.  Open questions
+
+   o Types that write $0A in play beyond section 6's five: a byte scan
+     of the type files finds candidate writes in many more, most of
+     them image data.

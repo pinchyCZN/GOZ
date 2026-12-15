@@ -1,0 +1,219 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                       COLLISION, DAMAGE AND KILLS
+
+
+Abstract
+
+   Collision is two tests, both run by the hostile's own AI. FUN_2349
+   asks whether the running actor touches the player's box; FUN_2289
+   builds contact damage on it. FUN_1fff asks whether the player's
+   weapons - the laser, shots, the shield, the weapon pods - touch the
+   running actor, through a hit list the walk rebuilds every tick.
+   FUN_1fc9 turns a hit into points and a death.
+
+Table of Contents
+
+   1. Entry points
+   2. Screen boxes
+   3. The hostile touches the player
+   4. Damage and the lost life
+   5. Knockback
+   6. The player's weapons touch the hostile
+   7. Kills
+   8. Open questions
+
+1.  Entry points
+
+   +-------+-----------+-----------------------------------------------------+
+   | Guest | Port      | What                                                |
+   +=======+===========+=====================================================+
+   | $11A3 | FUN_11a3  | the box of the actor at $41 in screen space         |
+   +-------+-----------+-----------------------------------------------------+
+   | $2349 | FUN_2349  | the running actor touches the player? SEC yes       |
+   +-------+-----------+-----------------------------------------------------+
+   | $2289 | FUN_2289  | contact damage, easy's random gate first            |
+   +-------+-----------+-----------------------------------------------------+
+   | $2294 | -         | contact damage without the gate                     |
+   +-------+-----------+-----------------------------------------------------+
+   | $2308 | -         | contact damage; a hostile that hits dies            |
+   +-------+-----------+-----------------------------------------------------+
+   | $2311 | -         | weapons test, then a harmless bump on touch         |
+   +-------+-----------+-----------------------------------------------------+
+   | $1FFF | FUN_1fff  | the player's weapons touch the running actor? SEC   |
+   |       |           | and A = what hit                                    |
+   +-------+-----------+-----------------------------------------------------+
+   | $1FE9 | FUN_1fe9  | FUN_1fff, then contact damage without the gate      |
+   +-------+-----------+-----------------------------------------------------+
+   | $1FC9 | FUN_1fc9  | FUN_1fff; on a hit, explode, die, score A           |
+   +-------+-----------+-----------------------------------------------------+
+   | $1FC1 | FUN_1fc1  | the same with the other explosion                   |
+   +-------+-----------+-----------------------------------------------------+
+   | $1F93 | FUN_1f93  | die: type := $0B, +$1F := 3                         |
+   +-------+-----------+-----------------------------------------------------+
+   | $2F84 | FUN_2f84  | add the running actor to the hit list               |
+   +-------+-----------+-----------------------------------------------------+
+   | $2F88 | FUN_2f88  | the same; with 31 entries already, free it instead  |
+   +-------+-----------+-----------------------------------------------------+
+   | $217C | FUN_217c  | knock the ship away from the running actor          |
+   +-------+-----------+-----------------------------------------------------+
+
+   All [verified].
+
+2.  Screen boxes
+
+   FUN_11a3 takes the actor at $41/$42 and its box +$1B-$1E (above,
+   right, below, left of its X/Y; H flip swaps right and left, V flip
+   above and below) and writes [verified]:
+
+    $E8  top     Y - $9D - above, clipped to 0; off if >= $C8
+    $EA  bottom  Y - $9D + below, clipped to $C7
+    $EB  left    X - left, clipped to 0; off if >= $A0
+    $E9  right   X + right, clipped to $9F
+    $EC  1 when the box is off screen, else 0
+
+   Y is taken from the fixed $9D, not from the camera $C8.
+
+   The player AI writes its own box to $0368-$036C after each image
+   change ($2F33): top, right, bottom, left, off [verified]. $036C is
+   also written at $07ED [verified].
+
+3.  The hostile touches the player
+
+   FUN_2349, from the hostile's AI [verified]:
+
+    $9A or $6F set (a scripted screen, the score lock): miss
+    FUN_11a3 on the running actor; off screen, or $036C: miss
+    hit when the boxes overlap - $0368 < $EA, $E8 < $036A,
+    $036B < $E9, $EB < $0369 - and $10 = 0 (no life being lost)
+
+   Gearlynx's god mode makes the SEC at $2381 a CLC (game_notes.txt).
+
+   FUN_2289 [verified]:
+
+    easy ($63 = 0): go on only when FUN_1fa0 < $28
+    FUN_2349 misses, or $13 (a portal fade) or the player's +$1F is
+    set: CLC
+    with $3D = the player: FUN_3026 (the hit blast), FUN_36c6 (every
+    voice off), SFX $0E
+    three times
+    $67 = 2: the life is lost (section 4)
+    else INC $67 ($22CD), FUN_217c three times, SEC
+
+   FUN_3026 is the blast: with reserve class 4 it spawns a t$07 at the
+   ship, +$20 := 2, placed by FUN_1b59 and $3018 [unsourced].
+
+   $2294 is the same from the FUN_2349 call on. $2308 runs FUN_2289
+   and, on a hit, FUN_1f93: the hostile dies by ramming. $2311 runs
+   FUN_1fff, then on a touch plays SFX 0 and knocks the ship twice,
+   with no damage [verified]; YARB's rocky floor t$64 (AI $7E84) is a
+   JMP $2311 [unsourced].
+
+4.  Damage and the lost life
+
+   $67 counts hits: 0, then 1 and 2 [verified, $22CD]. The shield's AI
+   takes another path once $67 != 0 ($7238), and the laser test needs
+   $67 != 2 ($2012): the first hit costs the shield, the second the
+   laser [inferred; observed in play]. The dock's repair clears $67
+   (functions/dock.txt 3).
+
+   A hit at $67 = 2 ($22F0): $10 := $13, the player's +$1F := 1, the
+   ship is hidden (SPRCTL1 bit 2), $1B := 1, SEC [verified].
+   main_loop_tick counts $10 down and takes the life
+   (functions/frame.txt 3).
+
+   $22DC is another entry: SFX 6 three times, $67 := 2, $10 := 2, then
+   as $22F0 [verified]. NEAR's sucker t$67 bites with it
+   (functions/hostiles.txt 7). $2326 hides the ship and its parts $52 $54
+   $56 and sets $1B and the player's +$1F [verified].
+
+5.  Knockback
+
+   FUN_217c: FUN_24a8 gives the direction from the running actor to
+   the ship as one of 8 in $C4 (SEC, no push, when the actor has no
+   centre); then $21CE[d] is added to $1E and $21CC[d] to $1F. $2193
+   is the same with $21D8 and $21D6 [verified]. The player applies
+   $1E and $1F to its X and Y and clears them (@$2E11) [unsourced].
+
+   +------+--------------------------------------------+
+   | Tab  | d = 0 .. 7                                 |
+   +======+============================================+
+   | X    | $21CE: 00 02 04 02 00 FE FC FE             |
+   +------+--------------------------------------------+
+   | Y    | $21CC: FC FE 00 02 04 02 00 FE             |
+   +------+--------------------------------------------+
+
+   [verified, read across $21CC-$21D5 as two overlapping tables]
+
+6.  The player's weapons touch the hostile
+
+   update_objects empties the hit list ($61 := 0) at the start of every
+   tick; the ship's parts, shots and pods add themselves as their AIs
+   run (FUN_2f84, FUN_2f88), each with its FUN_11a3 box. A hostile's
+   FUN_1fff therefore sees what has already run this tick [verified,
+   $15CE and $2F94; the order's consequences inferred].
+
+   FUN_1fff, on the running actor's box [verified]:
+
+    $6A := 0; off screen: CLC
+    the laser, when $67 != 2 and B alone is held ($68 & 3 = 1): the
+      actor must span the ship's row (Y - $9D), have an X high byte
+      of 0 and reach right of the nose (+$07 of $52). The nearest such
+      actor is kept in $21/$22 with its left edge in $6B, where the
+      beam stops; $6A := 2 when it is hit
+    then every hit-list entry from the newest, skipping dropped and
+      off-screen ones, that overlaps the box: $6A := its type, and
+
+   +--------------+--------------------------------------------------+
+   | What hit     | Then                                             |
+   +==============+==================================================+
+   | t$04 shield  | FUN_217c: the ship is knocked                    |
+   +--------------+--------------------------------------------------+
+   | t$0C-$0E pod | outside a fade and the dock: 4 times in 256 the  |
+   |              | pod is destroyed (FUN_3031, freed) and its       |
+   |              | weapon $70 + (type - $0C) lost; else the pod is  |
+   |              | pushed away (FUN_2143)                           |
+   +--------------+--------------------------------------------------+
+   | t$05 shot    | its +$24 kind: 2 passes through; otherwise the   |
+   |              | entry is dropped and the shot freed, after       |
+   |              | FUN_3080 unless the kind is 3                    |
+   +--------------+--------------------------------------------------+
+   | other        | nothing more                                     |
+   +--------------+--------------------------------------------------+
+
+    SEC with A = $6A when anything hit, else CLC
+
+   t$0F, the hunter, is not in the pod row: it is tested as "other"
+   [verified, $20CF].
+
+   t$03, the ship's rear, adds itself to the hit list every tick
+   except during a stage exit; the shield t$04 only while it is up
+   (functions/ship.txt 6). So a hostile that runs FUN_1fc9 dies when
+   it touches the ship's rear or the shield, and the shield also
+   knocks the ship away from it [verified, $7376, $7248].
+
+   A culled t$05 is dropped from the hit list ($161C) [verified].
+
+7.  Kills
+
+   FUN_1fc9, A = points [verified]: $BB := A; FUN_1fff; on a hit,
+   FUN_3058 explodes the actor (FUN_1fc1: FUN_3031), the caller's AI is
+   abandoned (two PLAs), FUN_1f93 makes it a t$0B with +$1F = 3, and
+   FUN_2269 adds $BB to the score.
+
+   An AI that ends in JMP $1FC9 rather than JSR has no return of its
+   own on the stack, so the two PLAs drop the object walk's and a kill
+   ends the walk: every actor after it skips that tick [verified]. The
+   tail calls pass A = $07, $27, $34, $90 or $99 (the secret level's
+   t$97 face, $761C); the port sets s_walk_abort at each.
+
+   FUN_2269 adds A in BCD to $32-$35 unless $6F bit 7, then redraws the
+   score (FUN_1265) [verified].
+
+   A t$0B counts +$1F down each tick and frees itself at 0 ($6744)
+   [unsourced].
+
+8.  Open questions
+
+   o $C7, the shot kind a new t$05 gets at $2F7B.

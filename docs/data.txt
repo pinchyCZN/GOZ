@@ -1,0 +1,566 @@
+GATES OF ZENDOCON                                          Analysis Note
+
+
+                              THE GAME'S DATA
+
+
+Abstract
+
+   Every location the game gives a meaning: the memory map, zero
+   page, the fixed low-memory blocks, the tables in the code, and the
+   Lynx registers it programs. The port keeps the whole address space
+   in g_ram and names zero page in goz_pc/goz_map.h; the Port name
+   column is that file's struct.field. goz_map.h's comments are
+   labels; the meaning and its evidence live here.
+
+Table of Contents
+
+   1. Memory map
+   2. Zero page
+   3. Low-memory blocks
+   4. Tables in the code
+   5. Lynx registers
+   6. Open questions
+
+1.  Memory map
+
+   +---------------+-------------------------------------------------------+
+   | Range         | What                                                  |
+   +===============+=======================================================+
+   | $0000-$00FF   | zero page (section 2)                                 |
+   +---------------+-------------------------------------------------------+
+   | $0100-$01FF   | stack. FUN_1faf's PRNG walks it (README-agent 7)      |
+   +---------------+-------------------------------------------------------+
+   | $0200-$02FF   | page for script lanes 0-3, filled by $F3              |
+   +---------------+-------------------------------------------------------+
+   | $0300-$03FF   | HUD digit banks, palette, spawn queue, collision box, |
+   |               | IRQ vectors (section 3)                               |
+   +---------------+-------------------------------------------------------+
+   | $0400-$444F   | code and fixed data, the same in every stage          |
+   +---------------+-------------------------------------------------------+
+   | $4450-$62C7   | the actor pool: 200 slots of $27 bytes, each a Suzy   |
+   |               | SCB (functions/actors.txt 2)                          |
+   +---------------+-------------------------------------------------------+
+   | $62C8-$63C3   | the hit list                                          |
+   +---------------+-------------------------------------------------------+
+   | $63C4-$C033   | the stage pack load_stage reads from the cart: common |
+   |               | AI $63D5-$7402, then the stage heap from $74AF        |
+   |               | (script, AI, templates, songs)                        |
+   +---------------+-------------------------------------------------------+
+   | $C034-$E013   | frame buffer, 8160 bytes                              |
+   +---------------+-------------------------------------------------------+
+   | $E018-$FFF7   | frame buffer, 8160 bytes                              |
+   +---------------+-------------------------------------------------------+
+   | $FC00-$FCFF   | Suzy; $FD00-$FDFF Mikey (section 5)                   |
+   +---------------+-------------------------------------------------------+
+
+   [unsourced], except the frame buffers [verified, $36B0-$36B3 and
+   FUN_0576] and the pool's count and stride [observed, the GOZ verb].
+
+   The hit list is $24 entries as seven arrays: actor low $62C8 and
+   high $62EC (0 drops the entry), then the $E8-$EC box - top $6310,
+   right $6334, bottom $6358, left $637C, off screen $63A0. $2F84 and
+   $2F88 add the actor at $3D ($61 counts them); FUN_1fff tests a
+   hostile against each. The port holds it as g_hit_list [unsourced].
+
+   load_stage fills the stage pack; its fill pointer is $4E, the heap
+   start $50/$51 [verified].
+
+2.  Zero page
+
+   FUN_1faf's PRNG reads $0000-$7FFF as its table, one byte a call, so
+   a scratch byte's value changes the numbers it draws [verified].
+
+   Evidence: v verified, o observed, u unsourced (docs/README.txt 2).
+
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | Addr    | Port name                 | What it holds                                                | E |
+   +=========+===========================+==============================================================+===+
+   | $00 $01 | cart.dst                  | FUN_41fe's store pointer; it ends past the last byte, the    | v |
+   |         |                           | next fill point. The palette copies ($04CF $0600 $093F) set  |   |
+   |         |                           | it to $0320 for their LDA ($00),Y                            |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $06     | palette.stage             | the stage's palette, from its header (load_stage)            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $07     | palette.fade              | the last $F1 palette byte; bit 7 slows fades to every 8th    | v |
+   |         |                           | frame                                                        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $08     | camera.frame              | frame count: every frame loop INCs it                        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $09     | rng.index                 | FUN_1fa0's index                                             | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0A     | camera.scroll_gate        | gates: bit 0 stops the script, bit 2 the scroll and the      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   |         |                           | tile queue (functions/stage.txt 6)                           |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0B     | script.in_list            | 1: the next spawn goes after the tiles, not the ship ($FC)   | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0C     | session.boss_dead         | 1: ZETA's t$8E died; t$8B-t$8E count down and free           | v |
+   |         |                           | themselves. load_stage clears $06-$2C                        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0D     | session.object_song       | an object's song is playing (goz_music_arm, $3286); a pause  | v |
+   |         |                           | exit ($0694) or $DE clears it                                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0E     | script.ended              | 1: the stage script reached its $FF; no lane runs            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $0F     | session.portal_seen       | 1 once a portal sign's AI runs; t$92 then drifts left and    | v |
+   |         |                           | stops hunting the ship                                       |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $10     | session.coda_timer        | life-loss countdown; at 0 FUN_0954, DEC $82 ($0551)          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $11     | ship.fire_armed           | a bomb may go this tick (FUN_21aa); cleared each tick        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $12     | ship.fire_cooldown        | ticks until the next bomb: 8 after each                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $13     | session.xfer_timer        | portal fade countdown: at $10 FUN_0968(0), at 0 the dock     | v |
+   |         |                           | ($052B)                                                      |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $14     | dock.auto_park            | t$4A touched: the ship is walked onto the pad                | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $15     | dock.land_arm             | landed, or the dock after a crash or lost life               | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $16 $17 | dock.elev_dy, elev_timer  | elevator step and countdown (t$46)                           | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $18     | palette.no_flash          | a t$56 crystal with +$22 set: goz_0bed ($0BED) flashes no    | v |
+   |         |                           | more this stage                                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $19 $1A | dock.pilot_dx, pilot_timer| pilot step and countdown (t$48)                              | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $1B     | session.exit_armed        | 1 while a stage exit is under way                            | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $1C     | dock.auto_fly             | nonzero: the dock ship auto-flies right                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $1D     | session.pickups_off       | nonzero: weapon pickups free themselves                      | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $1E $1F | ship.knock_x, knock_y     | knock impulse; applied @$2E15 / @$2E1C                       | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $20     | palette.blackout          | 1 while FUN_0954 fades to black ($0958-$0965); blocks the    | v |
+   |         |                           | $0BED flash, the dock landing and the digi's eye pens        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $21 $22 | ship.laser_next           | the laser's target, the nearest actor in the beam            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $23     | ship.tilt_phase           | move speed: += 2 a tick while pushed, below $1E; 0 when      | v |
+   |         |                           | released (functions/ship.txt 3)                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $24-$27 | script.active             | lanes 0-3 running ($F4-$F7 start one, $FF stops it)          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $28     | script.queue_at           | the tile queue's next entry ($0340)                          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $29     | password.opened           | INC at each password entry ($1064); nothing after boot       | v |
+   |         |                           | clears it. Nonzero: the letter at $86 blinks                 |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $2A-$2C | session.idle_timer        | idle power-off timer, VBL IRQ @$40E8: any input clears it;   | u |
+   |         |                           | at $2C = $0D, STZ $FD87                                      |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $2D     | actor_sys.ai_vector       | the running type's AI entry                                  | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $2F     | session.stage             | stage id; 0 is the dock, 4 BASE                              | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $30     | camera.script_ptr         | lane 4's read pointer: the stage script in the heap          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $32-$35 | session.score             | score, BCD, $32 lowest                                       | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $36     | actor_sys.free_slots      | free pool slots; 200 after FUN_33d8                          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $37     | actor_sys.pool_scan       | where FUN_34b1's next free-slot scan starts                  | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $39 $3A | scratch.ptr               | a guest pointer: the neighbour FUN_3420 and FUN_347d link    | v |
+   |         |                           | past, the digit glyph FUN_1265 writes next, the face table   |   |
+   |         |                           | of $248A                                                     |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $3B $3C | scratch.ptr2              | FUN_362a: the freed actor's next, beside $39's back          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $3D     | actor_sys.cur             | the actor whose AI runs                                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $3F     | actor_sys.player          | the player's actor                                           | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $41 $42 | box.actor                 | FUN_11a3's actor, set by its five callers; read only by      | v |
+   |         |                           | FUN_11a3                                                     |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $43     | camera.tile_wait          | ticks to the next tile pair, from $50                        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $44     | script.poke_target        | the actor the last spawn made                                | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $46 $47 | scratch.tmp               | the temp word of about 15 routines; each sets it before it   | v |
+   |         |                           | reads it. FUN_0576 parks the VBLs per tick in $46 ($05E2),   |   |
+   |         |                           | which the port does not keep (goz_noise.h)                   |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $48 $49 | scratch.image             | SPRIMAGE offset, lo then hi: FUN_276e and FUN_2784 store it, | v |
+   |         |                           | FUN_2772 adds it to $4A - $100                               |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $4A     | actor_sys.type_rec        | type record                                                  | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $4C     | actor_sys.type_slot       | type table entry                                             | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $4E $4F | cart.fill                 | where the next cart load goes; $63C4 at boot ($0767), then   | v |
+   |         |                           | past each load (cart.dst, $0824 $1A7B)                       |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $50 $51 | cart.heap                 | the heap's start: $4E after the 15 common types ($0777);     | v |
+   |         |                           | load_stage resets $4E to it ($0804)                          |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $52-$59 | actor_sys.nose_part,      | the ship's parts: t$02 nose, t$06 tip, t$04 shield, t$03     | u |
+   |         | tip_part, shield_part,    | rear hit part                                                |   |
+   |         | exhaust_part              |                                                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $5A     | camera.phase3             | 3-tick phase: DEC each tick, 2 after 0 ($0517)               | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $5B $5C | path.base                 | the path VM's script: $25FF from FUN_261f, the type record + | v |
+   |         |                           | A from FUN_262f/FUN_262b ($2631)                             |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $5D     | password.repeat           | auto-repeat delay: 10 while neither up nor down is held      | v |
+   |         |                           | ($10A4), DEC while one is ($10AA); at 0 the letter steps     |   |
+   |         |                           | every tick. t$5A and the digi t$95 borrow it                 |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $5E     | scratch.page              | t$5A's board page: with $5D its ($5D),Y pointer              | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $5F $60 | rng.walk_lo, walk_hi      | FUN_1faf's walk pointer                                      | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $61     | actor_sys.hit_count       | hit list entries                                             | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $62     | camera.docked             | nonzero in the dock: its clamps @$747C apply                 | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $63     | session.difficulty        | difficulty: 0 easy, 1 hard (functions/frame.txt 6)           | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $64     | script.lane               | the lane running: 4 the stage script, 0-3 page $0200         | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $65     | actor_sys.cull_skip       | FUN_15cc clears it per actor; ship parts INC it so $1613     | u |
+   |         |                           | skips their cull                                             |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $66     | box.hit_kind              | FUN_1fff: the hit t$05's +$24 ($20F3); its callers read it   | v |
+   |         |                           | beside $6A = 5                                               |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $67     | session.damage            | damage 0/1/2; INC @$22CD on a hit; the dock clears it        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $68     | ship.buttons              | ($FCB0 ^ $FF) & 3: 3 none, 2 A alone, 1 B alone, 0 both      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $69     | session.pause_pad         | $FCB0 last read, for the Opt2 edge ($06FF)                   | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $6A     | box.hit_type              | what FUN_1fff found: 0 nothing, 2 the laser, else the type   | v |
+   |         |                           | of the hit-list entry                                        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $6B     | ship.laser_x              | the laser's end X; $C8 when it has no target                 | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $6C-$6E | path.pc, op, event        | the path VM's index (kept in +$1A between ticks), the        | v |
+   |         |                           | opcode, and the operand of a goto with condition $1E         |   |
+   |         |                           | ($26FD): cleared at $2631, AIs copy it to their state        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $6F     | session.score_lock        | bit 7 blocks the score adds; nonzero, FUN_2349 misses        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $70-$73 | ship.weapons              | weapons owned: twin eye t$0C, sonic beam t$0D, vertical      | v |
+   |         |                           | laser t$0E, hunter t$0F. $07BB clears them                   |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $74-$77 | password.shown            | the code shown, one letter index each; [0] is the rightmost  | v |
+   |         |                           | letter (functions/screens.txt 3)                             |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $78-$7B | password.trial            | FUN_103c's unpacked code                                     | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $7C-$7F | password.saved            | the code last accepted or shown in the dock; $0B blank.      | v |
+   |         |                           | $0501 zeroes it while [0] is $0B; t$96 sets ZETA when the    |   |
+   |         |                           | last life ends in its coda                                   |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $80     | password.stage            | the stage, stored with $2F at $0781 and $1129; nothing in    | v |
+   |         |                           | the resident code or the port reads it                       |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $81     | password.pad_last         | FUN_1156's last pad ($FCB0 ^ $FF), for its new presses       | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $82     | session.lives             | lives; init 4, DEC @$0560                                    | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $83     | dock.blink                | nonzero: the dock's lives digit blinks                       | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $84     | session.saved_stage       | the stage a lost life restarts                               | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $85     | dock.gate_passed          | the ship crossed X >= $8C; the dock exits                    | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $86     | password.cursor           | the letter being edited, 0-3; 3 is the leftmost on screen    | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $87     | session.next_stage        | the dock's destination                                       | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $88     | session.dock_crashed      | crash in the dock: zap, or a landing off the pad             | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $89-$8B | dock.y_max, y_min, x_min  | the dock's clamps (functions/dock.txt 3)                     | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $8C     | session.restarted         | 1 at game start ($0CE3) and after a lost life ($0F59); no    | v |
+   |         |                           | resident or port code reads it                               |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $8D     | script.cull_left          | $FE: tile pairs left to spawn                                | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $8E-$92 | script.wait               | ticks until each lane, 0-4, reads again                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $93     | ship.shield_pulse         | shield grow: $10 while down, -2 a tick when raised           | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $94-$97 | script.read               | lanes 0-3's index into page $0200                            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $98     | ship.start_y              | the ship's start Y - $9D, from the stage header              | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $99     | session.preroll           | the stage's pre-roll ticks, from its header                  | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $9A     | session.scripted          | 1 during load_stage's pre-roll: FUN_2349 misses              | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $9B     | hud.anim_busy             | a fade is running: set by FUN_0968, cleared when FUN_0b7f    | v |
+   |         |                           | moves no nibble                                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $9C     | palette.dirty             | nonzero: FUN_0576 copies $0320 to the palette                | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $9D-$A0 | scratch.seg_x, seg_y      | the t$41 tentacle whip's last segment X and Y, as it lays    | v |
+   |         |                           | the segments along its back links                            |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $A3     | script.queue_side         | FUN_1935's placement half: 0 or 4                            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $A4     | script.copy_left          | $F3: bytes left to copy into page $0200                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $A5-$A8 | scratch.add_sign,         | FUN_1aba's delta high byte, fraction and velocity offsets,   | v |
+   |         | add_frac, add_vel, sign   | old high nibble; $A8 is also FUN_1afe-FUN_1b1d's sign byte   |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $A9-$AC | scratch.pen, pen_first,   | pen rotation (FUN_1c37, FUN_1c55): FUN_1c6f's nibble, the    | v |
+   |         | pen_last, pen_saved       | range, the pen carried round                                 |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $AD     | session.dock_flags        | the touched portal's +$22: DOCK_NO_ZAP $80, DOCK_NO_PAD $40, | v |
+   |         |                           | DOCK_SKIP $20 (functions/dock.txt 5)                         |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $AE     | ship.shield_energy        | shield energy: +2 a tick to $F0 down, -1 up, -$14 to raise   | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $AF     | session.warn_pending      | 1 from a new game until the first dock's warning sign        | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B0     | session.warn_arm          | $AF copied at dock entry                                     | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B1 $B2 | ship.tilt_row,            | tilt 0 level, 1 moving down, 2 up; then + 3 x $67, the       | v |
+   |         | tilt_row_prev             | image index (functions/ship.txt 5)                           |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B3 $B4 | ship.pad_prev, pad_new    | the buttons inverted last tick; this tick's presses as 0s    | v |
+   |         |                           | ($2E35); FUN_21aa reads $B4                                  |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B5 $B6 | scratch.size              | t$87 NEAR heart's size word: HSIZE >> 5 as the beat's step,  | v |
+   |         |                           | then HSIZE; $32D4 multiplies it                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B7     | path.pick                 | the path VM's pick: 0 from FUN_261f/FUN_262f, X from         | v |
+   |         |                           | FUN_262b; a conditional goto ($26FD) always jumps at 2,      |   |
+   |         |                           | never at other nonzero                                       |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B8     | scratch.seg               | t$2F dragon's segment counter: $2D + 6n at spawn, 1-n at     | v |
+   |         |                           | death                                                        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $B9     | session.spare             | $FF from load_stage ($07D4); no resident or port code reads  | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BA     | actor_sys.redispatch      | an AI asks to run again                                      | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BB     | session.kill_points       | score pending for FUN_2269                                   | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BC     | box.kill_alt              | nonzero: FUN_1fc1's kill, FUN_3031's FX; 0: FUN_1fc9's,      | v |
+   |         |                           | FUN_3058's ($1FD2)                                           |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BD     | actor_sys.brain_ran       | 1: the BRAIN's AI ran this tick ($7633); the walk clears it  | v |
+   |         |                           | ($15CC); ai_station_774d opens its gate only at 0            |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BE     | ship.shield_on            | 1 while A alone holds the shield                             | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $BF     | scratch.find_type         | the type FUN_23b6 walks the list to                          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $C0-$C3 | aim.y_side, x_side,       | $24A8's working: 3 when the aim is below, 5 when it is left, | v |
+   |         | dx, dy                    | then the distances' low bytes, unsigned; they pick the       |   |
+   |         |                           | heading from $251C and $2512                                 |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $C4     | aim.dir                   | the heading, 0-15: $24A8 from $2512, $256B from $259D; 0     | v |
+   |         |                           | when $24A8 fails; AIs index their tables with it             |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $C5 $C6 | aim.spring_dx, spring_dy  | $28F5's offset from the target it springs toward             | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $C7     | scratch.shot_kind         | FUN_2f48's A: the new t$05's +$24 ($2F79)                    | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $C8 $C9 | camera.y                  | camera word; VOFF each frame (FUN_0576)                      | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $CA $CB | camera.y_prev             | $C8 before the ship's camera follow ($2E69)                  | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $CC     | ship.step_count           | steps this tick: $23 >> 2, plus one                          | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $CD     | ship.joy_dir              | pad direction 0-7, 0 up, clockwise ($2FE4)                   | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $CE $CF | scratch.jitter_mask,      | $30DD's A and (A + 1) >> 1: $310E draws (rng & mask) - half, | v |
+   |         | jitter_half               | nudging t$32's drift                                         |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $D0 $D1 | session.song_off,         | goz_music_arm ($3286): the song offset and the $FD18 value   | v |
+   |         | song_fd18                 | its caller passed                                            |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $D2 $D3 | scratch.cell, born        | t$5A's cell being scanned, and 1 when a cell was born this   | v |
+   |         |                           | generation (else its generations end)                        |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $D4-$D6 | scratch.bounced, floor    | FUN_288f: $FF when the actor hit the floor and bounced, else | v |
+   |         |                           | 0; the floor A + $9D, one less after a bounce                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $D7-$D9 | scratch.eye_x, eye_y      | t$3B's X low byte and Y each tick; its t$3C arms start there | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $DA $DB | box.edge                  | FUN_11a3's last edge sum tested against the screen           | v |
+   |         |                           | ($16A5-$1708)                                                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $DC     | hud.digits_on             | FUN_1265 clears it, FUN_129d sets it at the first nonzero    | v |
+   |         |                           | digit; until then a 0 draws blank                            |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $DD     | scratch.retarget          | t$0F: 0 at the top of its AI, 1 once it takes the ship as    | v |
+   |         |                           | its target; a second retarget in the tick hovers instead     |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $DE     | session.music_off         | music off while nonzero; Opt2 alone toggles bit 7            | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $DF     | dock.bonus_countup        | bonus-life count-up: $14 at a bonus dock, DEC by t$4D, SFX 4 | v |
+   |         |                           | at 0; while set the lives digit shows $82 - 1                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E1     | session.opt_pad           | $FCB1 last read, for FUN_0715's new presses                  | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E2     | cart.load_type            | the type FUN_1a45 and FUN_1a4c hand FUN_1a58 to load         | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E3 $E4 | scratch.child_1f,         | goz_3182's A and Y: the new t$7B's +$1F and +$0F             | v |
+   |         | child_0f                  |                                                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E5     | session.bombs_off         | nonzero: t$05 bombs free themselves                          | u |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E6 $E7 | ship.laser_target         | this tick's laser target: FUN_2203 copies $21 here, FUN_1fff | v |
+   |         |                           | compares with it ($2041); $0101 at stage load                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $E8-$EC | box.top, right, bottom,   | FUN_11a3's box: top, right, bottom, left; $EC off screen     | v |
+   |         | left, off                 |                                                              |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $ED-$F0 | scratch.ext_base          | FUN_27e2's copy of +$1B..+$1E, added back N - 1 times; t$6E  | v |
+   |         |                           | puts its -ext - 1 step in $ED                                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $F1-$F4 | box.mid_x, mid_y          | $1B78's box centre: X (high byte 0) and Y + $9D; FUN_1b59    | v |
+   |         |                           | places a child there, $24A8 aims from it                     |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $F5     | session.paused            | 1 while paused                                               | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $F6     | actor_sys.work            | working actor pointer: a new actor, a link                   | v |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $F8 $F9 | music.ptr                 | the sound engine's pointer: a sound stream ($36E4, FUN_382c) | v |
+   |         |                           | or the voice's pattern ($3C39); set again after each call    |   |
+   |         |                           | into $36E4                                                   |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $FA-$FD | music.periods, envelopes  | the voice's period and envelope tables ($3F55/$3F59,         | v |
+   |         |                           | $3F5D/$3F61), set per note ($3C4F); a note's low nibble      |   |
+   |         |                           | indexes ($FA), bits 6-4 ($FC)                                |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+   | $FE $FF | music.tab                 | the song's table, its descriptor + 9 ($3A71, $3AA6); the     | v |
+   |         |                           | patterns jump through it                                     |   |
+   +---------+---------------------------+--------------------------------------------------------------+---+
+
+3.  Low-memory blocks
+
+   +-------------+------------------------------------------------------------+---+
+   | Range       | What                                                       | E |
+   +=============+============================================================+===+
+   | $0300-$031F | the target palette: 16 green bytes, then 16 blue-red       | v |
+   +-------------+------------------------------------------------------------+---+
+   | $0320-$033F | the palette shown; FUN_0576 copies it to $FDA0 when $9C    | v |
+   |             | (functions/render.txt 3)                                   |   |
+   +-------------+------------------------------------------------------------+---+
+   | $0340       | the tile queue: bytes up to $FF from the script's $FD      | v |
+   +-------------+------------------------------------------------------------+---+
+   | $0382       | camera.crawl_phase: INC each tick; bit 0 halves the tiles  | v |
+   |             | crawl ($1750)                                              |   |
+   +-------------+------------------------------------------------------------+---+
+   | $0368-$036B | ship.hit_box: the player's screen box - top, right,        | v |
+   |             | bottom, left                                               |   |
+   |             | (functions/collision.txt 2)                                |   |
+   +-------------+------------------------------------------------------------+---+
+   | $036C       | ship.hit_box_off: the player's box is off screen; nonzero, | v |
+   |             | FUN_2349 misses                                            |   |
+   +-------------+------------------------------------------------------------+---+
+   | $0372-$0381 | irq.vector, by timer: 2 -> $40E8 (VBL), 6 -> $3B36         | v |
+   |             | (music), the rest -> $0612, an RTS                         |   |
+   +-------------+------------------------------------------------------------+---+
+   | $0720-$0729 | the pause sprite's SCB; $1576 links it while paused        | u |
+   +-------------+------------------------------------------------------------+---+
+   | $14F2-$1573 | the score HUD: ten SCBs of type $FF that end the actor     | v |
+   |             | list (FUN_1265 fills the digits, FUN_12cb pins them)       |   |
+   +-------------+------------------------------------------------------------+---+
+   | $33D0       | the list head's record (FUN_33d8)                          | v |
+   +-------------+------------------------------------------------------------+---+
+   | $35CA-$35F0 | the 39-byte default every new actor starts from            | v |
+   +-------------+------------------------------------------------------------+---+
+   | $4314       | type table: 2 bytes a type, the record's address; high     | v |
+   |             | byte 0 = not loaded (functions/actors.txt 5)               |   |
+   +-------------+------------------------------------------------------------+---+
+   | $3688       | actor_sys.link                                             | u |
+   +-------------+------------------------------------------------------------+---+
+   | $35C9       | the type being allocated (FUN_345d)                        | v |
+   +-------------+------------------------------------------------------------+---+
+   | $35F6       | the reserve class of the next allocation ($35F1); the walk | v |
+   |             | clears it before each AI                                   |   |
+   +-------------+------------------------------------------------------------+---+
+   | $36A8-$36B4 | video shadows: SPRSYS, DISPCTL, the draw and shown buffer  | v |
+   |             | bases, the buffer table $36B0-$36B3, flip $36B4 (bit 7     |   |
+   |             | which buffer, bit 5 VBL seen)                              |   |
+   +-------------+------------------------------------------------------------+---+
+   | $39B4-$3A57 | the four voices' soft state; $39B9,n priority, 0 free      | v |
+   |             | (functions/audio.txt 2)                                    |   |
+   +-------------+------------------------------------------------------------+---+
+   | $3F34-$40AB | the song's four voices: active $3F34,n, pattern            | v |
+   |             | pointers $3F6D/$3F71, the song $3FC6                       |   |
+   +-------------+------------------------------------------------------------+---+
+   | $40CD       | VBL count; FUN_0576 waits for $46 and clears it            | v |
+   +-------------+------------------------------------------------------------+---+
+   | $4151-$4158 | irq.chain, cart.seek, page, count                          | u |
+   +-------------+------------------------------------------------------------+---+
+   | $4159-$4160 | the cart directory entry being read: page, offset, flag,   | v |
+   |             | load address, length (functions/stage.txt 3)               |   |
+   +-------------+------------------------------------------------------------+---+
+
+4.  Tables in the code
+
+   +-------+-----+-----------------------------------------------------------+---+
+   | Addr  | Len | What                                                      | E |
+   +=======+=====+===========================================================+===+
+   | $0981 | 32  | palette template addresses, 16 words: $099F + 32n         | v |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $099F | 512 | the 16 palette templates; 0 is black                      | v |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $0D66 | 2x3 | game-start dock by $63: elevator $17 ($18 $40), pilot +9  | v |
+   |       |     | at $0D68 ($E8 $C0), pilot walk $1A at $0D6A ($32 $23)     |   |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $0DBA | 8   | dock palette by $87 & 7: 02 01 0E 0C 02 07 0D 02          | v |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $0FC2 | 4   | bonus-life destinations: $2F $0B $30 $31                  | v |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $0FC6 | -   | passwords, packed nibbles, two bytes a stage (FUN_103c);  | v |
+   |       |     | alphabet ABENORSTXYZ (game_notes.txt)                     |   |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $14DC | 11  | digit glyph SCB lows; $14E7 the highs                     | v |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $35F1 | 5   | free slots an allocation must leave, by $35F6: $85 $42    | v |
+   |       |     | $01 $50 $1E (functions/actors.txt 6)                      |   |
+   +-------+-----+-----------------------------------------------------------+---+
+   | $21EA | -   | shield size by $93 (AI $71B3)                             | u |
+   +-------+-----+-----------------------------------------------------------+---+
+
+5.  Lynx registers
+
+   +-------------+-----------------------+-----------------------------------------+
+   | Addr        | Name                  | How the game uses it                    |
+   +=============+=======================+=========================================+
+   | $FC06 $FC07 | VOFF                  | camera $C8/$C9, each frame (FUN_0576)   |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FC08 $FC09 | VIDBAS                | the buffer to draw, from $36AC          |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FC10 $FC11 | SCBNEXT               | $4450, the pool's head                  |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FC91       | SPRGO                 | 1 starts the frame's sprites            |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FC92       | SPRSYS                | bit 0 read: Suzy busy                   |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FCB0 $FCB1 | JOYSTICK, SWITCHES    | read once a frame and by the AIs        |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FD00-$FD03 | TIM0                  | reload $9E, 1 us: a 159 us line         |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FD08-$FD0B | TIM2                  | reload $68: 105 lines, 59.9 Hz          |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FD87       | SYSCTL1               | STZ powers off (idle timer)             |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FD90 $FD91 | SDONEACK, CPUSLEEP    | acknowledged around SPRGO               |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FD92       | DISPCTL               | shadowed at $36A9                       |
+   +-------------+-----------------------+-----------------------------------------+
+   | $FDA0-$FDBF | GREEN0-F, BLUERED0-F  | the palette, from $0320                 |
+   +-------------+-----------------------+-----------------------------------------+
+
+   [verified, FUN_0576 and boot], the timers [observed].
+
+6.  Open questions
+
+   o $8C session.restarted: a reader in a stage overlay.
+   o Every u row above.

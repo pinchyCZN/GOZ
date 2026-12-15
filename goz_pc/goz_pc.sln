@@ -1,0 +1,39 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 15
+VisualStudioVersion = 15.0.27428.2027
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "goz_pc", "goz_pc.vcxproj", "{32FFB8BE-829C-4054-8227-85485463520B}"
+EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "goz_test", "goz_test\goz_test.vcxproj", "{56DBA874-9AFB-4C53-86ED-42B82B498845}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{32FFB8BE-829C-4054-8227-85485463520B}.Debug|x64.ActiveCfg = Debug|x64
+		{32FFB8BE-829C-4054-8227-85485463520B}.Debug|x64.Build.0 = Debug|x64
+		{32FFB8BE-829C-4054-8227-85485463520B}.Debug|x86.ActiveCfg = Debug|Win32
+		{32FFB8BE-829C-4054-8227-85485463520B}.Debug|x86.Build.0 = Debug|Win32
+		{32FFB8BE-829C-4054-8227-85485463520B}.Release|x64.ActiveCfg = Release|x64
+		{32FFB8BE-829C-4054-8227-85485463520B}.Release|x64.Build.0 = Release|x64
+		{32FFB8BE-829C-4054-8227-85485463520B}.Release|x86.ActiveCfg = Release|Win32
+		{32FFB8BE-829C-4054-8227-85485463520B}.Release|x86.Build.0 = Release|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Debug|x64.ActiveCfg = Debug|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Debug|x86.ActiveCfg = Debug|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Debug|x86.Build.0 = Debug|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Release|x64.ActiveCfg = Release|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Release|x86.ActiveCfg = Release|Win32
+		{56DBA874-9AFB-4C53-86ED-42B82B498845}.Release|x86.Build.0 = Release|Win32
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {22727040-386D-43E6-BA72-7F58C798C690}
+	EndGlobalSection
+EndGlobal
