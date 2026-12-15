@@ -32,6 +32,7 @@ void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void goz_host_frame(void);
 int goz_stage_select_step(int dir);
+int goz_weapon_toggle(int i);
 /* video.c */
 int goz_video_init(void);
 void goz_video_present(void);
@@ -63,14 +64,19 @@ static int s_shift_hold, s_godmode_saved;
 /* OURS. Tell the page every setting it shows, after any change. */
 static void web_state(void)
 {
+	int weapons = 0, n;
+
+	for(n = 0; n < 4; n++)
+		if(g_game.ship.weapons[n] != 0)
+			weapons |= 1 << n;
 	EM_ASM({
 		if(Module.onState)
 			Module.onState({ playfield: $0, damage: $1, godmode: $2,
 				shift_hold: $3, speed_num: $4, speed_den: $5, overlay: $6,
-				volume: $7, mute: $8, paused: $9 });
+				volume: $7, mute: $8, paused: $9, weapons: $10 });
 	}, goz_video_get_playfield(), g_damage_enable, g_godmode, s_shift_hold,
 		s_speed_num, s_speed_den, goz_video_get_overlay(), g_audio_volume,
-		g_audio_mute, g_host_paused);
+		g_audio_mute, g_host_paused, weapons);
 }
 
 /* OURS. The page's playfield checkbox: on 1 or 0, as F2 would set it. */
@@ -192,6 +198,12 @@ static void web_key(const SDL_KeyboardEvent *k)
 	case SDLK_r:
 		if(s_rom_loaded)
 			web_boot();
+		break;
+	case SDLK_5:
+	case SDLK_6:
+	case SDLK_7:
+	case SDLK_8:
+		(void)goz_weapon_toggle((int)(sym - SDLK_5));
 		break;
 	case SDLK_f:
 		(void)goz_video_toggle_fullscreen();

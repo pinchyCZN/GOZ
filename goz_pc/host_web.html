@@ -153,6 +153,10 @@
     <td class="state" id="s-mute"></td></tr>
   <tr><td><kbd>+</kbd> <kbd>-</kbd></td><td>Stage select (dock or password screen)</td>
     <td class="state"></td></tr>
+  <tr><td><kbd>5</kbd> <kbd>6</kbd> <kbd>7</kbd> <kbd>8</kbd></td>
+    <td>Twin eye / sonic beam / vertical laser / hunter, from the next stage
+      (password screen, menu or dock)</td>
+    <td class="state" id="s-weapons"></td></tr>
   <tr><td><kbd>R</kbd></td><td>Restart from the menu</td>
     <td class="state"></td></tr>
 </table>
@@ -256,7 +260,11 @@
     show('s-overlay', OVERLAYS[s.overlay] || '?', s.overlay);
     show('s-volume', s.volume + '/10', !s.mute);
     show('s-mute', s.mute ? 'ON' : 'OFF', s.mute);
+    var held = WEAPONS.filter(function (name, i) { return s.weapons & (1 << i); });
+    show('s-weapons', held.length ? held.join('+') : 'none', held.length);
   }
+
+  var WEAPONS = ['twin', 'sonic', 'vlaser', 'hunter'];
 
   var Module = {
     onState: onState,

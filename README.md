@@ -128,6 +128,7 @@ Press **F1** in the game for this list.
 | U / I | Volume down / up |
 | M | Mute |
 | Numpad + / - (or = / -) | Stage select: the dock's next stage, or a stage's password on the password screen |
+| 5 / 6 / 7 / 8 | Twin eye / sonic beam / vertical laser / hunter on or off for the next stage (password screen, menu or dock) |
 | 1-4 | Load save slot `goz_saveN.bin` |
 | Ctrl+1-4 | Save to slot |
 | R | Reload dump (or cold boot if none) |

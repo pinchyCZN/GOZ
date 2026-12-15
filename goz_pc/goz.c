@@ -2337,6 +2337,41 @@ int goz_stage_select_step(int dir)
 }
 
 /*
+ * OURS. Keys 5-8: toggle weapon i (0 twin eye, 1 sonic beam, 2 vertical
+ * laser, 3 hunter), its flag $70+i, on the password screen, the menu or
+ * in the dock. The next stage load ($07C3) spawns an attached pod for
+ * each set flag, as at any stage start; a wrong password's FUN_0765 and
+ * a death's FUN_07bb clear them as they clear weapons won in play.
+ * Returns the flags as bits 0-3, or -1 elsewhere.
+ */
+int goz_weapon_toggle(int i)
+{
+	static const char *const names[4] = { "twin", "sonic", "vlaser", "hunter" };
+	char text[32];
+	int n, mask = 0;
+
+	if(i < 0 || i > 3)
+		return -1;
+	if(s_attract_phase != GOZ_ATTRACT_MENU && s_attract_phase != GOZ_ATTRACT_PASSWORD &&
+		g_game.camera.docked == 0) {
+		glog("goz: weapons are set on the password screen, the menu or in the dock\n");
+		return -1;
+	}
+	g_game.ship.weapons[i] = (byte)(g_game.ship.weapons[i] == 0);
+	text[0] = 0;
+	for(n = 0; n < 4; n++) {
+		if(g_game.ship.weapons[n] == 0)
+			continue;
+		mask |= 1 << n;
+		if(text[0] != 0)
+			strcat(text, "+");
+		strcat(text, names[n]);
+	}
+	glog("goz: weapons %s (from the next stage start)\n", text[0] != 0 ? text : "none");
+	return mask;
+}
+
+/*
  * OURS. goz_sync_from_ram / goz_sync_to_ram - the hardware registers the
  * port keeps as C variables, to and from g_ram, and the host pointers
  * cached from guest words; to_ram also packs g_game, so g_ram is a whole

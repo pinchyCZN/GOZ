@@ -39,6 +39,8 @@ extern int g_godmode;
 extern int g_damage_enable;
 /* +/- stage select: the dock's next stage, or the password screen's letters. */
 int goz_stage_select_step(int dir);
+/* Keys 5-8: a weapon's flag, for the next stage start (goz.c). */
+int goz_weapon_toggle(int i);
 void goz_host_clear_dock_fsms(void);
 void goz_dock_reapply_stage_override(void);
 
@@ -259,6 +261,8 @@ static const char s_help[] =
 	"U / I - Volume down / up\n"
 	"M - Mute\n"
 	"Numpad + / - (or = / -) - Stage select (dock or password screen)\n"
+	"5 / 6 / 7 / 8 - Twin eye / sonic beam / vertical laser / hunter\n"
+	"    on or off for the next stage (password screen, menu or dock)\n"
 	"R - Reload the boot dump (cold boot if none)\n"
 	"Ctrl+R - Cold boot to the menu\n"
 	"1-4 - Load save slot goz_saveN.bin\n"
@@ -412,6 +416,9 @@ void main_loop(void)
 						glog("goz: reloaded %s\n",
 							g_boot_dump);
 					}
+				} else if(ev.key.keysym.sym >= SDLK_5 &&
+					ev.key.keysym.sym <= SDLK_8) {
+					(void)goz_weapon_toggle((int)(ev.key.keysym.sym - SDLK_5));
 				} else if(!ev.key.repeat &&
 					ev.key.keysym.sym >= SDLK_1 &&
 					ev.key.keysym.sym <= SDLK_4) {
