@@ -38,6 +38,7 @@ void goz_video_reclaim_focus(void);
 int goz_video_async_escape(void);
 int goz_video_toggle_fullscreen(void);
 int goz_video_toggle_playfield(void);
+int goz_video_get_playfield(void);
 int goz_video_help(const char *title, const char *text);
 
 /* Lynx framebuffer size; window scaled up so 2-digit type IDs stay readable. */
@@ -478,6 +479,12 @@ int goz_video_toggle_fullscreen(void)
 		glog("video: fullscreen OFF\n");
 	}
 	return g_fullscreen;
+}
+
+/* OURS. 1 while F2's whole-playfield view is on. */
+int goz_video_get_playfield(void)
+{
+	return s_playfield;
 }
 
 /*

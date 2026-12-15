@@ -40,10 +40,14 @@
     background: #000;
     line-height: 0;
   }
+  /* SDL sets the canvas's size inline; auto keeps its shape inside the
+     caps, so F2's double height still fits the window. */
   canvas {
     display: block;
-    max-width: 100%;
-    height: auto;
+    width: auto !important;
+    height: auto !important;
+    max-width: calc(100vw - 34px);
+    max-height: calc(100vh - 120px);
     image-rendering: pixelated;
     outline: none;
   }
@@ -83,6 +87,25 @@
     font-size: 13px;
     text-align: center;
   }
+  #view { margin-top: 10px; color: var(--text); cursor: pointer; }
+  #view input { margin-right: 6px; vertical-align: -2px; }
+  #settings {
+    margin-top: 12px;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  #settings td {
+    padding: 3px 10px;
+    border-top: 1px solid var(--line);
+  }
+  #settings td:first-child { text-align: right; white-space: nowrap; }
+  #settings td:nth-child(2) { color: var(--dim); }
+  .state {
+    font: 12px ui-monospace, Consolas, monospace;
+    min-width: 7em;
+  }
+  .on { color: #7ddc8a; }
+  .off { color: var(--dim); }
   kbd {
     font: 12px ui-monospace, Consolas, monospace;
     color: var(--text);
@@ -110,8 +133,29 @@
   <kbd>Arrows</kbd> move &nbsp; <kbd>Z</kbd> fire / A &nbsp; <kbd>X</kbd> shield / B
   &nbsp; <kbd>A</kbd> <kbd>S</kbd> Option 1 / 2 &nbsp; <kbd>Space</kbd> pause
   &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>F2</kbd> whole playfield
-  &nbsp; <kbd>F1</kbd> all keys. Drop another ROM at any time to restart.
 </p>
+<label id="view"><input id="playfield" type="checkbox">Whole playfield
+  (two screens tall) <kbd>F2</kbd></label>
+<table id="settings">
+  <tr><td><kbd>H</kbd></td><td>Ship damage on / off</td>
+    <td class="state" id="s-damage"></td></tr>
+  <tr><td><kbd>G</kbd></td><td>Godmode (nothing hits the ship)</td>
+    <td class="state" id="s-godmode"></td></tr>
+  <tr><td><kbd>Left Shift</kbd> hold</td><td>Godmode off while held</td>
+    <td class="state" id="s-shift"></td></tr>
+  <tr><td><kbd>[</kbd> <kbd>]</kbd></td><td>Slower / faster game</td>
+    <td class="state" id="s-speed"></td></tr>
+  <tr><td><kbd>O</kbd></td><td>Sprite overlay: none / ID / ID+box</td>
+    <td class="state" id="s-overlay"></td></tr>
+  <tr><td><kbd>U</kbd> <kbd>I</kbd></td><td>Volume down / up</td>
+    <td class="state" id="s-volume"></td></tr>
+  <tr><td><kbd>M</kbd></td><td>Mute</td>
+    <td class="state" id="s-mute"></td></tr>
+  <tr><td><kbd>+</kbd> <kbd>-</kbd></td><td>Stage select (in the dock)</td>
+    <td class="state"></td></tr>
+  <tr><td><kbd>R</kbd></td><td>Restart from the menu</td>
+    <td class="state"></td></tr>
+</table>
 <script>
   // The page's side of host_web.c: get the ROM into the port, wake the audio.
   var drop = document.getElementById('drop');
@@ -175,7 +219,8 @@
     if (e.dataTransfer.files.length) loadRom(e.dataTransfer.files[0]);
   });
 
-  // Keep the game's keys from scrolling the page or opening browser help.
+  // Keep the game's keys from scrolling the page or opening browser help;
+  // F1 does nothing here (host_web.c says why).
   var GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ',
                    'F1', 'F2'];
   window.addEventListener('keydown', function (e) {
@@ -184,7 +229,37 @@
   });
   window.addEventListener('mousedown', wakeAudio);
 
+  // The playfield checkbox and F2 set one flag; host_web.c reports it back.
+  var playfieldEl = document.getElementById('playfield');
+  playfieldEl.addEventListener('change', function () {
+    if (ready) Module.ccall('web_set_playfield', null, ['number'],
+                            [playfieldEl.checked ? 1 : 0]);
+    canvas.focus();  // so Space pauses the game, not ticks the box
+  });
+
+  function show(id, text, on) {
+    var el = document.getElementById(id);
+    el.textContent = text;
+    el.className = 'state ' + (on ? 'on' : 'off');
+  }
+
+  var OVERLAYS = ['none', 'ID', 'ID+box'];
+
+  // host_web.c web_state, after every change of a setting.
+  function onState(s) {
+    playfieldEl.checked = !!s.playfield;
+    show('s-damage', s.damage ? 'ON' : 'OFF', s.damage);
+    show('s-godmode', s.godmode ? 'ON' : 'OFF', s.godmode);
+    show('s-shift', s.shift_hold ? 'held' : '-', s.shift_hold);
+    show('s-speed', s.speed_num + '/' + s.speed_den,
+         s.speed_num !== 1 || s.speed_den !== 1);
+    show('s-overlay', OVERLAYS[s.overlay] || '?', s.overlay);
+    show('s-volume', s.volume + '/10', !s.mute);
+    show('s-mute', s.mute ? 'ON' : 'OFF', s.mute);
+  }
+
   var Module = {
+    onState: onState,
     canvas: canvas,
     print: function (s) { console.log(s); },
     printErr: function (s) { console.warn(s); },

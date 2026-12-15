@@ -123,7 +123,7 @@ WEB_QUIET = ('-Wno-char-subscripts', '-Wno-bitwise-op-parentheses',
              '-Wno-unknown-pragmas', '-Wno-unused-function',
              '-Wno-unused-but-set-variable', '-Wno-unused-but-set-global')
 WEB_LINK = ('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0',
-            '-sEXPORTED_FUNCTIONS=_main,_web_load_rom',
+            '-sEXPORTED_FUNCTIONS=_main,_web_load_rom,_web_set_playfield',
             '-sEXPORTED_RUNTIME_METHODS=FS,ccall')
 
 

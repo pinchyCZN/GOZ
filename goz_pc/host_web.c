@@ -5,6 +5,10 @@
  * the music and draws, then returns. The game starts when the page
  * hands the player's ROM to web_load_rom - no ROM is packaged.
  * Built by tools/build.py web; the page is host_web.html.
+ *
+ * No F1 box here: a browser alert stops the page's one thread, audio's
+ * refill with it, and the last sound buffer loops until it closes. The
+ * page lists the keys and shows each setting through Module.onState.
  */
 #include <SDL.h>
 #include <emscripten.h>
@@ -34,7 +38,8 @@ void goz_video_present(void);
 int goz_video_cycle_overlay(void);
 int goz_video_toggle_fullscreen(void);
 int goz_video_toggle_playfield(void);
-int goz_video_help(const char *title, const char *text);
+int goz_video_get_playfield(void);
+int goz_video_get_overlay(void);
 /* audio.c */
 int goz_audio_init(void);
 void goz_pcm_stop(void);
@@ -55,29 +60,26 @@ static Uint64 s_owed_us;
 static Uint64 s_last;
 static int s_shift_hold, s_godmode_saved;
 
-/* The F1 list: goz_pc.c's s_help less what the browser has no use for. */
-static const char s_help[] =
-	"Game (Lynx buttons)\n"
-	"Arrow keys - D-pad\n"
-	"Z - A (fire / menu confirm)\n"
-	"X - B (shield / menu alternate)\n"
-	"A - Option 1 (password from the menu)\n"
-	"S - Option 2\n"
-	"\n"
-	"Host\n"
-	"F1 - This help\n"
-	"Space - Pause / resume\n"
-	"[ / ] - Slow down / speed up the logic\n"
-	"F - Toggle fullscreen\n"
-	"F2 - Toggle the whole playfield / the screen\n"
-	"G - Toggle godmode\n"
-	"Left Shift (hold) - Godmode off while held\n"
-	"H - Toggle damage staging\n"
-	"O - Cycle the sprite overlay (none / ID / ID+box)\n"
-	"U / I - Volume down / up\n"
-	"M - Mute\n"
-	"Numpad + / - (or = / -) - Stage select in the dock\n"
-	"R - Cold boot to the menu\n";
+/* OURS. Tell the page every setting it shows, after any change. */
+static void web_state(void)
+{
+	EM_ASM({
+		if(Module.onState)
+			Module.onState({ playfield: $0, damage: $1, godmode: $2,
+				shift_hold: $3, speed_num: $4, speed_den: $5, overlay: $6,
+				volume: $7, mute: $8, paused: $9 });
+	}, goz_video_get_playfield(), g_damage_enable, g_godmode, s_shift_hold,
+		s_speed_num, s_speed_den, goz_video_get_overlay(), g_audio_volume,
+		g_audio_mute, g_host_paused);
+}
+
+/* OURS. The page's playfield checkbox: on 1 or 0, as F2 would set it. */
+EMSCRIPTEN_KEEPALIVE void web_set_playfield(int on)
+{
+	if(!on != !goz_video_get_playfield())
+		(void)goz_video_toggle_playfield();
+	web_state();
+}
 
 /* OURS. The port's log: the browser console. */
 int glog(const char *fmt, ...)
@@ -114,10 +116,11 @@ EMSCRIPTEN_KEEPALIVE int web_load_rom(const char *path)
 	web_boot();
 	s_rom_loaded = 1;
 	glog("goz: ROM %s loaded, cold boot\n", path);
+	web_state();
 	return 1;
 }
 
-/* OURS. goz_pc.c main_loop's keys, less quit, reload and save slots. */
+/* OURS. goz_pc.c main_loop's keys, less quit, reload, save slots and F1. */
 static void web_key(const SDL_KeyboardEvent *k)
 {
 	SDL_Keycode sym = k->keysym.sym;
@@ -126,6 +129,7 @@ static void web_key(const SDL_KeyboardEvent *k)
 		if(sym == SDLK_LSHIFT && s_shift_hold) {
 			s_shift_hold = 0;
 			g_godmode = s_godmode_saved;
+			web_state();
 		}
 		return;
 	}
@@ -192,18 +196,13 @@ static void web_key(const SDL_KeyboardEvent *k)
 	case SDLK_f:
 		(void)goz_video_toggle_fullscreen();
 		break;
-	case SDLK_F1:
-		if(!goz_video_help("Gates of Zendocon - hotkeys", s_help) && s_shift_hold) {
-			s_shift_hold = 0;
-			g_godmode = s_godmode_saved;
-		}
-		break;
 	case SDLK_F2:
 		(void)goz_video_toggle_playfield();
 		break;
 	default:
-		break;
+		return;
 	}
+	web_state();
 }
 
 /*
@@ -264,6 +263,7 @@ int main(void)
 		return 1;
 	(void)goz_audio_init();
 	glog("goz: waiting for a ROM\n");
+	web_state();
 	emscripten_set_main_loop(web_frame, 0, 1);
 	return 0;
 }
