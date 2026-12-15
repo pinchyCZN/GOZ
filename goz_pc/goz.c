@@ -5875,6 +5875,7 @@ void FUN_0d79(void)
 static void goz_host_enter_dock_from_portal(void)
 {
 	ushort pl;
+	byte bVar1;
 	char cVar2;
 	byte ad;
 
@@ -5882,6 +5883,21 @@ static void goz_host_enter_dock_from_portal(void)
 	g_game.dock.blink = 0;
 	ad = g_game.session.dock_flags;
 
+	/* Guest $0DE7..: the stage bonus, and a life on the $0FC2 stages. */
+	if((4 < g_game.session.stage) && (g_game.session.stage != 4)) {
+		FUN_225e(5);
+		g_game.dock.bonus_countup = 0;
+		bVar1 = 3;
+		do {
+			if(g_game.session.stage == g_ram[(ushort)(bVar1 + 0xfc2)]) {
+				g_game.session.lives = g_game.session.lives + 1;
+				g_game.dock.blink = g_game.dock.blink + 1;
+				g_game.dock.bonus_countup = 0x14;
+				break;
+			}
+			bVar1 = bVar1 - 1;
+		} while(-1 < (char)bVar1);
+	}
 	FUN_0d79();
 
 	/* Keep C + RAM clamps on upper bay (sync_from_ram can otherwise
@@ -5910,9 +5926,7 @@ static void goz_host_enter_dock_from_portal(void)
 	g_game.session.coda_timer = 0;
 	g_game.session.scripted = 0;
 	g_game.dock.auto_park = 0;
-	g_game.session.damage = 0;
 	g_game.camera.docked = 1;
-	g_game.ship.buttons = (byte)((DAT_fcb0 ^ 0xFF) & 3);
 	g_game.dock.land_arm = 0;
 	g_game.camera.docked = 1;
 	/* Cancel any in-progress host dock-exit fade / land cutscene. */
@@ -5931,7 +5945,6 @@ static void goz_host_enter_dock_from_portal(void)
 	pl = goz_find_player();
 	if(pl != 0) {
 		set_player_addr(pl);
-		set_cur_addr(pl);
 		RAM(pl + 0x1f) = 0;
 	}
 }
@@ -7041,6 +7054,8 @@ void main_loop_frame(void)
 				}
 				g_game.session.exit_armed = 0;
 				g_game.session.xfer_timer = 0;
+				/* $0DE7 does not return to this pass while docked. */
+				return;
 			} else {
 				/* Death / ending ($AD bit5) / clear-$1B: guest $0DE7+$07C3 */
 				FUN_0de7();

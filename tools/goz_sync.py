@@ -61,8 +61,8 @@ trace ring holds 131072 lines, about 30 minutes of play at ~3 a tick.
 
 RUN. Gearlynx loads start.state, the port loads start.bin, the test
 cheats whose bytes stand in start.bin are turned on in both and every
-other one off (tools/goz_cheats.py; the port's own default has god mode
-on, which makes every touch test miss), and each tick
+other one off (tools/goz_cheats.py; the port's G key or the agent can
+leave one on), and each tick
 both get the tick's keys and STEP ticks=1. Then both GOZ reports
 (goz_report.c, in both programs) and both RAM dumps are compared, with
 the ranges of goz_pc/goz_noise.h masked, and every frame buffer
