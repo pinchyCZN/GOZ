@@ -31,7 +31,7 @@ int goz_cold_boot(void);
 void goz_sync_from_ram(void);
 void goz_sync_to_ram(void);
 void goz_host_frame(void);
-int goz_dock_stage_step(int dir);
+int goz_stage_select_step(int dir);
 /* video.c */
 int goz_video_init(void);
 void goz_video_present(void);
@@ -183,11 +183,11 @@ static void web_key(const SDL_KeyboardEvent *k)
 		break;
 	case SDLK_KP_PLUS:
 	case SDLK_EQUALS:
-		(void)goz_dock_stage_step(1);
+		(void)goz_stage_select_step(1);
 		break;
 	case SDLK_KP_MINUS:
 	case SDLK_MINUS:
-		(void)goz_dock_stage_step(-1);
+		(void)goz_stage_select_step(-1);
 		break;
 	case SDLK_r:
 		if(s_rom_loaded)

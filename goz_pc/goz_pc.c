@@ -37,8 +37,8 @@ void goz_host_frame(void);
 void goz_audio_tick(void);
 extern int g_godmode;
 extern int g_damage_enable;
-/* Dock level-select: poke $87 + CODE HUD; numpad +/- steps playable rows. */
-int goz_dock_stage_step(int dir);
+/* +/- stage select: the dock's next stage, or the password screen's letters. */
+int goz_stage_select_step(int dir);
 void goz_host_clear_dock_fsms(void);
 void goz_dock_reapply_stage_override(void);
 
@@ -258,7 +258,7 @@ static const char s_help[] =
 	"O - Cycle the sprite overlay (none / ID / ID+box)\n"
 	"U / I - Volume down / up\n"
 	"M - Mute\n"
-	"Numpad + / - (or = / -) - Stage select in the dock\n"
+	"Numpad + / - (or = / -) - Stage select (dock or password screen)\n"
 	"R - Reload the boot dump (cold boot if none)\n"
 	"Ctrl+R - Cold boot to the menu\n"
 	"1-4 - Load save slot goz_saveN.bin\n"
@@ -376,13 +376,12 @@ void main_loop(void)
 						g_audio_volume);
 				} else if(ev.key.keysym.sym == SDLK_KP_PLUS ||
 					ev.key.keysym.sym == SDLK_EQUALS) {
-					/* Dock level-select (Gear GOZ level select). */
-					if(goz_dock_stage_step(1) < 0)
-						glog("goz: stage step needs dock ($62)\n");
+					if(goz_stage_select_step(1) < 0)
+						glog("goz: stage select needs the dock or the password screen\n");
 				} else if(ev.key.keysym.sym == SDLK_KP_MINUS ||
 					ev.key.keysym.sym == SDLK_MINUS) {
-					if(goz_dock_stage_step(-1) < 0)
-						glog("goz: stage step needs dock ($62)\n");
+					if(goz_stage_select_step(-1) < 0)
+						glog("goz: stage select needs the dock or the password screen\n");
 				} else if(ev.key.keysym.sym == SDLK_r) {
 					/*
 					 * Ctrl+R: always cold boot -> menu.

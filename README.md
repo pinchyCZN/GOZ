@@ -127,7 +127,7 @@ Press **F1** in the game for this list.
 | O | Cycle sprite overlay (none / ID / ID+rect) |
 | U / I | Volume down / up |
 | M | Mute |
-| Numpad + / - (or = / -) | Dock stage select |
+| Numpad + / - (or = / -) | Stage select: the dock's next stage, or a stage's password on the password screen |
 | 1-4 | Load save slot `goz_saveN.bin` |
 | Ctrl+1-4 | Save to slot |
 | R | Reload dump (or cold boot if none) |

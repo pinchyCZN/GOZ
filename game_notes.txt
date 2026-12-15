@@ -26,9 +26,12 @@ Audio PC:     the sound engine is goz_pc/goz_sound.c (music IRQ $3B36,
 Intro probe:  Menu->A/B->portal on BOTH; do NOT skip.
               Diff soft dur + 382c_* (ch0 fe->01 before 1CAD); then
               soft fb/ctl/a46 + host O/lfsr/int. Then WAVs + compare.
-Dock stage:   numpad +/- (or =/-) while docked -- goz_dock_set_stage /
-              goz_dock_stage_step poke $87/$84/$80 + HUD $74..$77 (Gear
-              "GOZ level select"). Fly-out loads selected index.
+Stage select: numpad +/- (or =/-), goz_stage_select_step. Docked:
+              goz_dock_set_stage pokes $87/$84/$80 + HUD $74..$77 (Gear
+              "GOZ level select"); fly-out loads selected index. Password
+              screen: the stage's password into $74..$77 with SFX $04,
+              cursor kept; A/B checks it as typed letters. Only passwords
+              the check leads back to their own stage (so not 55 TRYX).
 Boot:         default cold boot (goz_cold_boot -> menu attract). Pass a
               64KB dump path as argv[1] to jump mid-run; "-" / "cold" forces
               cold. R reloads g_boot_dump, or re-cold-boots if none.

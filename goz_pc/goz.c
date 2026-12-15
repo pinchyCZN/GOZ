@@ -2224,14 +2224,92 @@ static byte goz_playable_stage_step(byte cur, int dir)
 }
 
 /*
- * goz_dock_stage_step - numpad +/- browse. dir>0 next, dir<0 prev.
- * Returns new index, or -1 if not docked / no change possible.
+ * OURS. The stage the letters (mem order, as $74..$77) lead to: the
+ * first of 58..1 whose password they spell, as FUN_1064's A/B check
+ * finds it; 0 for none. Leaves the last trial in $78..$7B.
  */
-int goz_dock_stage_step(int dir)
+static byte goz_password_stage(const byte *letters)
+{
+	char trial, c;
+
+	for(trial = 58; trial != 0; trial--) {
+		FUN_103c(trial);
+		for(c = 3; c >= 0 && letters[c] == g_game.password.trial[c]; c--)
+			;
+		if(c < 0)
+			return (byte)trial;
+	}
+	return 0;
+}
+
+/*
+ * OURS. Stage idx's password into letters, when it can be typed (no
+ * blank $0B) and the A/B check leads it back to idx - a password two
+ * stages share goes to the higher one.
+ */
+static int goz_password_stage_ok(byte idx, byte *letters)
+{
+	char c;
+
+	if(idx < 4 || idx > 58 || !goz_stage_slot_set(idx))
+		return 0;
+	FUN_103c((char)idx);
+	for(c = 3; c >= 0; c--) {
+		letters[c] = g_game.password.trial[c];
+		if(letters[c] > 10)
+			return 0;
+	}
+	return goz_password_stage(letters) == idx;
+}
+
+/*
+ * OURS. +/- on the password screen: the next or previous stage's
+ * password into the letters $74..$77, with the letter sound (SFX $04);
+ * the cursor stays. A/B checks them as it checks typed letters, so no
+ * stage is set here. Returns the stage, or -1 when none can be offered.
+ */
+static int goz_password_stage_step(int dir)
+{
+	static const char alpha[] = "ABENORSTXYZ";
+	byte letters[4];
+	byte i;
+	char c;
+	int n;
+
+	i = goz_password_stage(g_game.password.shown);
+	if(i < 4 || i > 58)
+		i = (dir > 0) ? (byte)3 : (byte)59;
+	for(n = 0; n < 56; n++) {
+		if(dir > 0)
+			i = (i >= 58) ? (byte)4 : (byte)(i + 1);
+		else
+			i = (i <= 4) ? (byte)58 : (byte)(i - 1);
+		if(!goz_password_stage_ok(i, letters))
+			continue;
+		for(c = 3; c >= 0; c--)
+			g_game.password.shown[c] = letters[c];
+		(void)FUN_1cad(4);
+		glog("password %u %c%c%c%c\n", (unsigned)i, alpha[letters[3]],
+			alpha[letters[2]], alpha[letters[1]], alpha[letters[0]]);
+		return (int)i;
+	}
+	return -1;
+}
+
+/*
+ * goz_stage_select_step - +/- stage select, dir>0 next, dir<0 prev.
+ * OURS. In the dock: the next stage the bay
+ * flies out to (goz_dock_set_stage). On the password screen: that
+ * stage's password typed in (goz_password_stage_step). Returns the new
+ * index, or -1 elsewhere / when no change is possible.
+ */
+int goz_stage_select_step(int dir)
 {
 	byte cur;
 	byte next;
 
+	if(s_attract_phase == GOZ_ATTRACT_PASSWORD)
+		return goz_password_stage_step(dir);
 	if(g_game.camera.docked == 0)
 		return -1;
 	cur = g_game.session.next_stage;
