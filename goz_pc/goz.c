@@ -6983,6 +6983,24 @@ LAB_0f37:
 }
 
 /*
+ * OURS. A docked tick, one pass of guest FUN_0de7's LAB_0E3F loop (and
+ * of $0F53's wait): FUN_0f9d, then the dock's checks - the crash and the
+ * land cutscene (goz_host_dock_land_tick), the fly-out
+ * (goz_dock_exit_to_stage). The main loop's scroll, script, spawn queue,
+ * laser tip and $10 coda do not run in the dock. During the zap pause
+ * the settle count is $10, which ai_player_7402 reads.
+ */
+static void goz_dock_pass(void)
+{
+	if(s_dock_land_phase == 1 && s_dock_land_settle != 0)
+		g_game.session.coda_timer = (char)s_dock_land_settle;
+	FUN_0f9d();
+	goz_host_dock_land_tick();
+	if(s_dock_land_phase == 0)
+		goz_dock_exit_to_stage();
+}
+
+/*
  * main_loop_frame - guest LAB_0515 ($0515): one gameplay frame, run from
  * the host SDL loop.
  * Guest frame (dump_level1): INC $08 / $5A; $1766; $190E; $15CC; $12CB;
@@ -7000,6 +7018,10 @@ LAB_0f37:
 void main_loop_frame(void)
 {
 	FUN_40e8();
+	if(g_game.camera.docked != 0) {
+		goz_dock_pass();
+		return;
+	}
 	g_game.camera.frame = g_game.camera.frame + 1;
 	g_guest_passes++;
 	g_play_passes++;
@@ -7009,22 +7031,8 @@ void main_loop_frame(void)
 	}
 	FUN_1766();
 	FUN_190e();
-	/*
-	 * Zap wait (s_dock_land_phase==1): publish settle as $10 before
-	 * listwalk so ai_player_7402 sees the guest countdown ($13..$01).
-	 * Guest nested FUN_0f9d keeps $10 live; host main_loop would clear
-	 * it when $62!=0 (below) unless phase 1 is exempt.
-	 */
-	if(s_dock_land_phase == 1 && s_dock_land_settle != 0) {
-		g_game.session.coda_timer = (char)s_dock_land_settle;
-	}
 	update_objects();
 	FUN_12cb();
-	/* Dock land / $88 first (may clear phase on $85 handoff). */
-	goz_host_dock_land_tick();
-	/* Fly-out X>=$8C — idle dock only (land tick owns cutscene). */
-	if(s_dock_land_phase == 0)
-		goz_dock_exit_to_stage();
 
 	/* Guest $052B..$0544 — $13 fade: JSR $0954 / $0DE7 / $07C3.
 	 * Portal (t$09): $1B=1, no $AD bit5 → $0DE7 dock stay (upper bay
@@ -7071,40 +7079,27 @@ void main_loop_frame(void)
 
 	/* Guest $0551..$0570 — $10 coda (death arm / script $FF) */
 	if(g_game.session.coda_timer != 0) {
-		/*
-		 * Host stays in main_loop while docked; guest is nested in $0F53
-		 * wait. Dock stream $FF must not re-enter FUN_0f53 / burn lives /
-		 * cascade $87 (seen: 04→06→07→08 with no fly-out).
-		 * Zap pause keeps $10 for ai_player (settle owns the countdown).
-		 */
-		if(g_game.camera.docked != 0) {
-			if(s_dock_land_phase != 1) {
-				g_game.session.coda_timer = 0;
-				g_game.script.ended = 0;
-			}
-		} else {
-			g_game.session.coda_timer = (char)(g_game.session.coda_timer - 1);
-			if(g_game.session.coda_timer == 0) {
-				g_game.session.coda_timer = 1;
-				FUN_0954();
-				g_game.session.coda_timer = 0;
-				g_game.session.lives = (char)(g_game.session.lives - 1);
-				if(g_game.session.lives >= 0) {
-					byte stage_clear = (byte)g_game.script.ended;
+		g_game.session.coda_timer = (char)(g_game.session.coda_timer - 1);
+		if(g_game.session.coda_timer == 0) {
+			g_game.session.coda_timer = 1;
+			FUN_0954();
+			g_game.session.coda_timer = 0;
+			g_game.session.lives = (char)(g_game.session.lives - 1);
+			if(g_game.session.lives >= 0) {
+				byte stage_clear = (byte)g_game.script.ended;
 
-					g_game.session.stage = g_game.session.saved_stage;
-					FUN_0f53();
-					/*
-					 * Script $FF ($0E!=0): fly-out loads next playable.
-					 * Death coda leaves $0E=0 so $87 stays retry stage.
-					 */
-					if(stage_clear) {
-						byte n = goz_next_playable_stage(g_game.session.next_stage);
-						g_game.session.next_stage = n;
-						g_game.session.saved_stage = (char)n;
-					}
-					g_game.session.xfer_timer = 0;
+				g_game.session.stage = g_game.session.saved_stage;
+				FUN_0f53();
+				/*
+				 * Script $FF ($0E!=0): fly-out loads next playable.
+				 * Death coda leaves $0E=0 so $87 stays retry stage.
+				 */
+				if(stage_clear) {
+					byte n = goz_next_playable_stage(g_game.session.next_stage);
+					g_game.session.next_stage = n;
+					g_game.session.saved_stage = (char)n;
 				}
+				g_game.session.xfer_timer = 0;
 			}
 		}
 	}
