@@ -1,0 +1,203 @@
+<!doctype html>
+<!--
+  OURS. The page of the browser host (host_web.c): the canvas, and the
+  ROM the player drops on it or opens. The ROM is not shipped; the file
+  is written into emscripten's in-memory file system and handed to
+  web_load_rom, and it never leaves the browser. tools/build.py web
+  copies this file to goz_pc/Web/index.html beside goz.js and goz.wasm.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gates of Zendocon</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #151923;
+    --line: #2a3142;
+    --text: #d8dde8;
+    --dim: #8a93a6;
+    --accent: #5aa9ff;
+    --bad: #ff7a6b;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+  #stage {
+    position: relative;
+    max-width: 100%;
+    border: 1px solid var(--line);
+    background: #000;
+    line-height: 0;
+  }
+  canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+    outline: none;
+  }
+  #drop {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    text-align: center;
+    line-height: 1.5;
+    background: rgba(11, 13, 18, 0.92);
+    border: 2px dashed var(--line);
+  }
+  #drop.over { border-color: var(--accent); }
+  #drop.hidden { display: none; }
+  #drop p { margin: 0; max-width: 36em; }
+  #drop .small { color: var(--dim); font-size: 13px; }
+  #status.bad { color: var(--bad); }
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 6px 14px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--accent); }
+  #keys {
+    margin-top: 12px;
+    max-width: 800px;
+    color: var(--dim);
+    font-size: 13px;
+    text-align: center;
+  }
+  kbd {
+    font: 12px ui-monospace, Consolas, monospace;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+  }
+</style>
+</head>
+<body>
+<h1>Gates of Zendocon</h1>
+<div id="stage">
+  <canvas id="canvas" width="800" height="510" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="drop">
+    <p id="status">Loading...</p>
+    <p>Drop your Gates of Zendocon ROM (<b>.lnx</b>) here, or</p>
+    <button id="open" type="button">Open ROM...</button>
+    <p class="small">The ROM is not included. The file stays in this
+      browser; nothing is uploaded.</p>
+  </div>
+</div>
+<input id="file" type="file" accept=".lnx" hidden>
+<p id="keys">
+  <kbd>Arrows</kbd> move &nbsp; <kbd>Z</kbd> fire / A &nbsp; <kbd>X</kbd> shield / B
+  &nbsp; <kbd>A</kbd> <kbd>S</kbd> Option 1 / 2 &nbsp; <kbd>Space</kbd> pause
+  &nbsp; <kbd>F</kbd> fullscreen &nbsp; <kbd>F2</kbd> whole playfield
+  &nbsp; <kbd>F1</kbd> all keys. Drop another ROM at any time to restart.
+</p>
+<script>
+  // The page's side of host_web.c: get the ROM into the port, wake the audio.
+  var drop = document.getElementById('drop');
+  var statusEl = document.getElementById('status');
+  var fileEl = document.getElementById('file');
+  var canvas = document.getElementById('canvas');
+  var ready = false;
+  var running = false;
+
+  function setStatus(text, bad) {
+    statusEl.textContent = text;
+    statusEl.className = bad ? 'bad' : '';
+  }
+
+  // Browsers start audio suspended until a click or key press.
+  function wakeAudio() {
+    var sdl = Module.SDL2;
+    if (sdl && sdl.audioContext && sdl.audioContext.state === 'suspended')
+      sdl.audioContext.resume();
+  }
+
+  function loadRom(file) {
+    if (!ready) {
+      setStatus('Still loading the game - try again in a moment.', true);
+      return;
+    }
+    file.arrayBuffer().then(function (buf) {
+      Module.FS.writeFile('/rom.lnx', new Uint8Array(buf));
+      if (Module.ccall('web_load_rom', 'number', ['string'], ['/rom.lnx'])) {
+        running = true;
+        drop.classList.add('hidden');
+        wakeAudio();
+        canvas.focus();
+      } else {
+        drop.classList.remove('hidden');
+        setStatus(file.name + ' is not a Lynx ROM (.lnx).', true);
+      }
+    });
+  }
+
+  document.getElementById('open').addEventListener('click', function () {
+    fileEl.click();
+  });
+  fileEl.addEventListener('change', function () {
+    if (fileEl.files.length) loadRom(fileEl.files[0]);
+    fileEl.value = '';
+  });
+
+  // A drop anywhere on the page, before or during play.
+  window.addEventListener('dragover', function (e) {
+    e.preventDefault();
+    drop.classList.add('over');
+  });
+  window.addEventListener('dragleave', function (e) {
+    if (e.target === document.documentElement || e.target === drop)
+      drop.classList.remove('over');
+  });
+  window.addEventListener('drop', function (e) {
+    e.preventDefault();
+    drop.classList.remove('over');
+    if (e.dataTransfer.files.length) loadRom(e.dataTransfer.files[0]);
+  });
+
+  // Keep the game's keys from scrolling the page or opening browser help.
+  var GAME_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ',
+                   'F1', 'F2'];
+  window.addEventListener('keydown', function (e) {
+    wakeAudio();
+    if (running && GAME_KEYS.indexOf(e.key) >= 0) e.preventDefault();
+  });
+  window.addEventListener('mousedown', wakeAudio);
+
+  var Module = {
+    canvas: canvas,
+    print: function (s) { console.log(s); },
+    printErr: function (s) { console.warn(s); },
+    onRuntimeInitialized: function () {
+      ready = true;
+      setStatus('Ready.');
+    },
+    onAbort: function (what) {
+      drop.classList.remove('hidden');
+      setStatus('The game stopped: ' + what, true);
+    }
+  };
+</script>
+<script src="goz.js"></script>
+</body>
+</html>
