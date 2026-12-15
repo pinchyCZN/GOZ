@@ -425,7 +425,7 @@ void main_loop(void)
 					ev.key.keysym.sym == SDLK_f) {
 					(void)goz_video_toggle_fullscreen();
 				} else if(ev.key.keysym.sym == SDLK_F1) {
-					if(!goz_video_help("Gates of Zendecon - hotkeys", s_help) &&
+					if(!goz_video_help("Gates of Zendocon - hotkeys", s_help) &&
 						godmode_shift_hold) {
 						godmode_shift_hold = 0;
 						g_godmode = godmode_saved;

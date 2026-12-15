@@ -518,7 +518,7 @@ Table of Contents
    | $0FC2 | 4   | bonus-life destinations: $2F $0B $30 $31                  | v |
    +-------+-----+-----------------------------------------------------------+---+
    | $0FC6 | -   | passwords, packed nibbles, two bytes a stage (FUN_103c);  | v |
-   |       |     | alphabet ABENORSTXYZ (game_notes.txt)                     |   |
+   |       |     | alphabet ABENORSTXYZ (functions/screens.txt 3)            |   |
    +-------+-----+-----------------------------------------------------------+---+
    | $14DC | 11  | digit glyph SCB lows; $14E7 the highs                     | v |
    +-------+-----+-----------------------------------------------------------+---+

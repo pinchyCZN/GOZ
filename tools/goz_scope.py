@@ -3,8 +3,8 @@
     import goz_scope       (the checks run as py -3.10 tools/X.py, so
                             tools/ is already on sys.path)
 
-GOZ is two repositories. N:/DEV/GOZ holds the port, the tools and the
-notes. Gearlynx_src/ is the emulator fork, its own git repository, and
+GOZ is two repositories. This one, ROOT, holds the port, the tools and
+the docs. Gearlynx_src/ is the emulator fork, its own git repository, and
 is gitignored here. Most of Gearlynx_src is upstream code we only
 patch; a check that walked all of it would police somebody else's
 prose. So each check asks this module, and they all agree.
@@ -45,7 +45,7 @@ GEAR_OURS_TABS = (
 )
 
 # Documents: ASCII-only (rule 7), journal-checked (rule 9).
-DOC_FILES = ('README.md', 'game_notes.txt', 'port_plan.txt')
+DOC_FILES = ('README.md',)
 DOC_DIRS = ('docs',)
 
 

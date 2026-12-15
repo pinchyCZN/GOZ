@@ -1,4 +1,4 @@
-"""Offline check of the state map (goz_pc/goz_map.h, port_plan D2/D3).
+"""Offline check of the state map (goz_pc/goz_map.h).
 
     py -3.10 tools/goz_maptest.py            every dump; exit 0 = pass
     py -3.10 tools/goz_maptest.py --map      print the map table
@@ -10,7 +10,7 @@ Needs neither Gearlynx nor a running port: it runs the port's exe as
 `goz_pc.exe --maptest DUMP...`, which checks that no guest byte is in two
 map entries, and that game_unpack then game_pack gives back each dump and
 game_peek reads it.
-Dumps: captures/_stages/*.bin and the canonical dump_*.bin.
+Dumps: captures/_stages/*.bin, and any dump_*.bin at the repo root.
 
 Here it also checks the sources: an owned byte (g_game, g_actor_pool) has
 no DAT_ macro in goz_ram.h, and goz_pc/*.c|h names no owned address as a

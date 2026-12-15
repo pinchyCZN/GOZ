@@ -1,4 +1,4 @@
-GATES OF ZENDECON                                              Tool Note
+GATES OF ZENDOCON                                              Tool Note
 
    copied from spin tools/README-commentbudget.txt (itself from rupture)
 
@@ -23,7 +23,7 @@ GATES OF ZENDECON                                              Tool Note
        py -3.10 tools/commentbudget.py --blocks   oversized blocks
        py -3.10 tools/commentbudget.py --selftest prove the rule fires
 
-   It reads `git diff -U0' in BOTH repositories - N:/DEV/GOZ and
+   It reads `git diff -U0' in BOTH repositories - this one and
    Gearlynx_src/ - plus every untracked .c/.h/.cpp/.py, counted as
    wholly added. It reports per file and in total the NET comment and
    code lines, added minus removed, and exits non-zero when net

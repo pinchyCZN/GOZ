@@ -89,7 +89,7 @@ Table of Contents
    The letters are indexes into ABENORSTXYZ, $0B blank. Index 0 is the
    rightmost letter on screen: the screen shows $77 $76 $75 $74
    [verified; observed]. The codes are two packed bytes a stage at
-   $0FC6 (data.txt 4); game_notes.txt lists them.
+   $0FC6 (data.txt 4).
 
    The letters are t$4D actors, the AI the dock's code uses too
    ($7FDB). The one at the cursor blinks while $29 is nonzero, and

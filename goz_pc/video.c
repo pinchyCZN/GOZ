@@ -365,7 +365,7 @@ int goz_video_init(void)
 	SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
 
 	g_window = SDL_CreateWindow(
-		"Gates of Zendecon - PC port",
+		"Gates of Zendocon - PC port",
 		SDL_WINDOWPOS_CENTERED,
 		SDL_WINDOWPOS_CENTERED,
 		LYNX_W * WIN_SCALE,

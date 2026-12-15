@@ -86,9 +86,9 @@ Table of Contents
    |                          | types seen in play                           |
    +--------------------------+----------------------------------------------+
 
-   Outside docs/: game_notes.txt holds the passwords, cheats and
-   Gearlynx breakpoints; port_plan.txt the port's phases;
-   tools/README-agent.txt the agent pipe and the comparison tools.
+   Outside docs/: README.md holds the port's keys and how to build and
+   run it; tools/README-agent.txt the agent pipe and the comparison
+   tools.
 
 3.  Open questions
 

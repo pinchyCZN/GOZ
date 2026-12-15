@@ -1,5 +1,5 @@
 /*
- * OURS. The state map (port_plan D2/D3): each piece of game state, its
+ * OURS. The state map: each piece of game state, its
  * guest bytes, and the field of g_game that owns it. One list per
  * subsystem makes the struct and the map table, so they cannot drift.
  *   N(field, type, addr)          one value

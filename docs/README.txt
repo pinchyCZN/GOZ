@@ -126,9 +126,7 @@ Table of Contents
    +-----------------------------------------------+------------------------------------------+
    | the game in one page; the open list           | overview.txt                             |
    +-----------------------------------------------+------------------------------------------+
-   | passwords, cheats, Gearlynx breakpoints, keys | game_notes.txt                           |
-   +-----------------------------------------------+------------------------------------------+
-   | the port's strategy and phases                | port_plan.txt                            |
+   | the port's keys; building and running it      | README.md                                |
    +-----------------------------------------------+------------------------------------------+
    | why the C is shaped this way; divergences     | the goz_pc/ comment                      |
    +-----------------------------------------------+------------------------------------------+

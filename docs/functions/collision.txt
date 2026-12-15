@@ -88,7 +88,7 @@ Table of Contents
     hit when the boxes overlap - $0368 < $EA, $E8 < $036A,
     $036B < $E9, $EB < $0369 - and $10 = 0 (no life being lost)
 
-   Gearlynx's god mode makes the SEC at $2381 a CLC (game_notes.txt).
+   Gearlynx's god mode makes the SEC at $2381 a CLC (tools/goz_cheats.py).
 
    FUN_2289 [verified]:
 

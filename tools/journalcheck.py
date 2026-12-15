@@ -37,8 +37,8 @@ CLAUDE.md IS EXEMPT. A rule needs its rationale, and "this cost three
 renames of one symbol" is what stops the next person undoing it. That
 licence does not extend to anything else.
 
-WHAT IS READ is goz_scope: the notes (game_notes.txt, port_plan.txt,
-README.md, docs/), the port's C, and
+WHAT IS READ is goz_scope: the documents (README.md, docs/), the
+port's C, and
 the Gearlynx files that are ours. Upstream Gearlynx is not our prose.
 """
 import io

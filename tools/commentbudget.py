@@ -29,7 +29,7 @@ THE DEFAULT GATE PERMITS GROWTH AND THAT IS DELIBERATE: net comment
 may not exceed net code, so a change that adds code may explain it.
 --reduce requires the net to be NEGATIVE and ignores the code delta.
 
-TWO REPOSITORIES ARE READ. N:/DEV/GOZ, and Gearlynx_src/, which is its
+TWO REPOSITORIES ARE READ. This one, and Gearlynx_src/, which is its
 own repository and is gitignored here. Both are measured against their
 last commit. UNTRACKED files are counted as wholly added: spin's copy
 read only `git diff', so a new file was invisible to it until somebody

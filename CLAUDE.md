@@ -1,16 +1,16 @@
-# GOZ - Gates of Zendecon: Atari Lynx reverse engineering and PC port
+# GOZ - Gates of Zendocon: Atari Lynx reverse engineering and PC port
 
 **`README.md` is what this project is. This file is the rules for
 working in it.** It is the one document exempt from rule 9's journal
 ban - a rule needs its rationale.
 
-The rules are adopted from `n:/DEV/PCDEMOS/spin` (which took them from
-rupture and relic). The rule numbers are cited by the tools, so do not
+The rules are adopted from the author's spin project (which took them
+from rupture and relic). The rule numbers are cited by the tools, so do not
 renumber them.
 
 ## Project context
 
-Reverse engineering **Gates of Zendecon** (Atari Lynx, 65C02) well
+Reverse engineering **Gates of Zendocon** (Atari Lynx, 65C02) well
 enough to build a **modern PC port** that preserves gameplay, feel and
 content - not a ROM wrapper. Evidence comes from the guest code (the
 `tools/` disassemblers over RAM dumps), Gearlynx's traces and golden
@@ -19,7 +19,7 @@ recordings, the cart's assets and the emulator's behaviour.
 **Two git repositories, one working tree:**
 
 ```
-N:/DEV/GOZ/                 this repo: the port, tools, notes
+GOZ/                        this repo (its root): the port, tools, docs
   goz_pc/                   the PC port (C, SDL2, MSVC x86)
     goz.c                   the transcription - guest code as C
     goz_pc.c video.c        the host: window, input, pacing, audio out
@@ -28,8 +28,7 @@ N:/DEV/GOZ/                 this repo: the port, tools, notes
   decomp/GOZ.gpr            the old Ghidra project - retired, not used
   docs/                     the analysis: data.txt, functions/*.txt,
                             overview.txt; docs/README.txt says how
-  game_notes.txt            passwords, cheats, Gear breakpoints, keys
-  port_plan.txt             strategy and phases only
+  notes/                    scratch, gitignored (rule 9.2)
 Gearlynx_src/               the emulator fork - ITS OWN git repo,
                             gitignored here; mostly upstream code
 gearlynx/                   a prebuilt upstream Gearlynx; not ours
@@ -141,10 +140,7 @@ docs/`); the guest label stays beside it.
   a subsystem's flow, the state it shares, what selects each variant.
 - **`docs/data.txt`** - what a RAM location, table or register holds.
 - **`docs/overview.txt`** - the game in one page and the document map.
-- **`game_notes.txt`**: passwords, godmode patches, Gear breakpoints,
-  keyboard defaults.
-- **`port_plan.txt`**: strategy and phases only. Edit it only when a
-  phase goal is wrong.
+- **`README.md`** - the port's keys and how to build and run it.
 
 Every claim in docs/ carries an evidence tag - `[verified]`,
 `[inferred]`, `[observed]`, `[guess]`, `[open]` or `[unsourced]`
@@ -365,8 +361,8 @@ py -3.10 tools/build.py stop gear|port         only what run started
 - **`stop` kills only a pid that `run` started.** Never `Stop-Process`
   or `taskkill` a program by name: the user may have their own
   instance open.
-- **The originals are stock.** Never write to `goz_pc/gates.lnx`, the
-  `dump_*.bin` and `gates.state*` files, or anything under `gearlynx/`
+- **The originals are stock.** Never write to `goz_pc/gates.lnx`, a
+  `dump_*.bin` or `gates.state*` file, or anything under `gearlynx/`
   or `decomp/GOZ.rep/`. A tool that transforms one writes a new file
   in the scratch directory.
 - **Say what you ran and how**, so the result can be reproduced.
