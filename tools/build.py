@@ -7,6 +7,7 @@
                                   [-- ARG ...]
     py -3.10 tools/build.py stop  gear|port
     py -3.10 tools/build.py test  [--debug] [-- ARG ...]
+    py -3.10 tools/build.py web
     py -3.10 tools/build.py status
 
 gear is Gearlynx_src/platforms/windows/Gearlynx.sln, x64; its Debug
@@ -44,6 +45,21 @@ working directory, where it finds gates.lnx; an ARG is a boot dump, or
 
 The runtime DLL is copied next to an exe that lacks it after a build -
 an output-directory step, not a project change (rule 2).
+
+web is the emscripten build of the port, for a browser: WEB_SOURCES,
+compiled one by one into goz_pc/Web/obj, then linked with the browser
+host goz_pc/host_web.c into goz_pc/Web/goz.js and goz.wasm beside a
+copy of the page goz_pc/host_web.html. Until host_web.c exists it
+compiles and stops. emcc is $EMCC, else emcc on PATH (emcc.bat on
+Windows, which shutil.which finds), else
+%EMSDK%/upstream/emscripten/emcc.bat. SDL2 is emscripten's own port
+(-sUSE_SDL=2); the first build fetches it into emsdk's cache. The ROM is
+not packaged: the page hands the player's file to the port. Serve the
+folder (py -3.10 -m http.server); a file:// page cannot load the wasm.
+WEB_QUIET turns off warnings that mean the same under clang as under
+MSVC, the Ghidra idioms of the transcription (char subscripts, & inside
+|, MSVC pragmas, unused locals); what is left is a real portability
+finding.
 """
 import argparse
 import glob
@@ -98,6 +114,17 @@ TARGETS = {
 }
 
 SRC_EXT = ('.c', '.h', '.cpp', '.inl', '.vcxproj')
+
+WEB_SOURCES = ('goz.c', 'goz_tick.c', 'audio.c', 'goz_map.c')
+WEB_HOST = 'host_web.c'
+WEB_PAGE = 'host_web.html'
+WEB_OUT = 'goz_pc/Web'
+WEB_QUIET = ('-Wno-char-subscripts', '-Wno-bitwise-op-parentheses',
+             '-Wno-unknown-pragmas', '-Wno-unused-function',
+             '-Wno-unused-but-set-variable', '-Wno-unused-but-set-global')
+WEB_LINK = ('-sENVIRONMENT=web', '-sEXIT_RUNTIME=0',
+            '-sEXPORTED_FUNCTIONS=_main,_web_load_rom',
+            '-sEXPORTED_RUNTIME_METHODS=FS,ccall')
 
 
 def p(rel):
@@ -273,6 +300,49 @@ def test(cfg, args):
     return subprocess.run([exe_path('test', cfg)] + args).returncode
 
 
+def emcc():
+    """emcc: $EMCC, PATH, then emsdk's own copy."""
+    exe = os.environ.get('EMCC') or shutil.which('emcc')
+    if not exe and os.environ.get('EMSDK'):
+        exe = os.path.join(os.environ['EMSDK'], 'upstream', 'emscripten',
+                           'emcc.bat')
+    if not exe or not os.path.isfile(exe):
+        sys.exit('build.py: no emcc - install emsdk and run emsdk_env, or set EMCC')
+    return exe
+
+
+def web():
+    cc = emcc()
+    src = p('goz_pc')
+    obj = p(os.path.join(WEB_OUT, 'obj'))
+    os.makedirs(obj, exist_ok=True)
+    flags = ['-O2', '-sUSE_SDL=2', '-Wall'] + list(WEB_QUIET)
+    print('build web (%s)' % cc, flush=True)
+    t0 = time.time()
+    objs = []
+    for s in WEB_SOURCES:
+        o = os.path.join(obj, os.path.splitext(s)[0] + '.o')
+        r = subprocess.run([cc, '-c', s] + flags + ['-o', o], cwd=src)
+        if r.returncode:
+            print('build web FAILED compiling %s' % s)
+            return r.returncode
+        objs.append(o)
+    if not os.path.isfile(os.path.join(src, WEB_HOST)):
+        print('build web: compiled %d sources in %.0fs; no %s yet, not linked'
+              % (len(objs), time.time() - t0, WEB_HOST))
+        return 0
+    out = p(os.path.join(WEB_OUT, 'goz.js'))
+    r = subprocess.run([cc, WEB_HOST] + objs + flags + list(WEB_LINK)
+                       + ['-o', out], cwd=src)
+    if r.returncode:
+        print('build web FAILED linking')
+        return r.returncode
+    shutil.copy2(os.path.join(src, WEB_PAGE), p(os.path.join(WEB_OUT, 'index.html')))
+    print('build web ok in %.0fs -> %s (serve it: py -3.10 -m http.server)'
+          % (time.time() - t0, WEB_OUT))
+    return 0
+
+
 def status():
     for t in TARGETS:
         for cfg in ('Debug', 'Release'):
@@ -298,7 +368,8 @@ def main():
         i = argv.index('--')
         argv, extra = argv[:i], argv[i + 1:]
     ap = argparse.ArgumentParser()
-    ap.add_argument('verb', choices=('build', 'run', 'stop', 'status', 'test'))
+    ap.add_argument('verb', choices=('build', 'run', 'stop', 'status', 'test',
+                                     'web'))
     ap.add_argument('target', nargs='?', choices=('gear', 'port', 'test', 'all'))
     ap.add_argument('--release', action='store_true')
     ap.add_argument('--rebuild', action='store_true')
@@ -309,6 +380,8 @@ def main():
     a = ap.parse_args(argv)
     if a.verb == 'status':
         return status()
+    if a.verb == 'web':
+        return web()
     if a.verb == 'test':
         return test('Debug' if a.debug else 'Release', extra)
     if not a.target:

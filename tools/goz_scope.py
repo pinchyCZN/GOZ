@@ -24,7 +24,7 @@ CODE_EXT = ('.c', '.h', '.cpp')
 
 # Never ours, wherever they sit.
 SKIP_DIRS = {'.git', '.vs', '__pycache__', 'Debug', 'Release', 'debug',
-             'release', 'x64', 'SDL', 'dependencies', 'build'}
+             'release', 'x64', 'SDL', 'dependencies', 'build', 'Web'}
 
 # The port. Every C file here is ours and tab-indented.
 PORT_DIRS = ('goz_pc',)
